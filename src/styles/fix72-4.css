@@ -1,0 +1,226 @@
+/* Fix 72.4: admin Orders list — the month bar and the column list on a
+   computer. Every class starts with ol- and sits under .adm (the admin
+   root), so nothing in the shop is touched. Colours use the admin tokens
+   (admin.css), which already switch for dark mode; the status pills get
+   their own dark values at the bottom. */
+
+.adm .ol-month {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  background: var(--adm-card, #fff);
+  border: 1px solid var(--adm-line, #ebeae7);
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.adm .ol-month__step { display: flex; align-items: center; gap: 4px; }
+.adm .ol-month__arrow {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--adm-line, #ebeae7);
+  background: transparent;
+  color: var(--adm-text, #1b1b1a);
+  cursor: pointer;
+}
+.adm .ol-month__arrow:disabled { opacity: 0.35; cursor: default; }
+.adm .ol-month__arrow svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.adm .ol-month__name {
+  font: inherit;
+  font-weight: 800;
+  font-size: 16px;
+  min-width: 150px;
+  text-align: center;
+  background: none;
+  border: 0;
+  color: var(--adm-text, #1b1b1a);
+  cursor: pointer;
+}
+.adm .ol-month__all {
+  font: inherit;
+  border: 1px solid var(--adm-line, #ebeae7);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 13px;
+  background: transparent;
+  color: var(--adm-muted, #6f6e6b);
+  cursor: pointer;
+}
+/* Selected like the "All" status chip. */
+.adm .ol-month__all[aria-pressed='true'] {
+  background: var(--adm-chip-on-bg, #1b1b1a);
+  color: var(--adm-chip-on-text, #fff);
+  border-color: var(--adm-chip-on-bg, #1b1b1a);
+}
+.adm .ol-stats { display: flex; gap: 28px; margin-left: auto; }
+.adm .ol-stat { display: flex; flex-direction: column; gap: 2px; text-align: right; }
+.adm .ol-stat__v { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; color: var(--adm-text, #1b1b1a); }
+.adm .ol-stat__k {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--adm-muted, #6f6e6b);
+}
+.adm .ol-searchnote { margin: 0 0 8px; font-size: 13px; color: var(--adm-muted, #6f6e6b); }
+
+@media (max-width: 899px) {
+  .adm .ol-month { gap: 10px 12px; padding: 10px 12px; }
+  .adm .ol-month__name { min-width: 0; flex: 1; }
+  .adm .ol-stats { margin-left: 0; width: 100%; justify-content: space-between; gap: 12px; }
+  .adm .ol-stat { text-align: left; }
+}
+
+/* The list is drawn only at 900px and wider (OrdersTab's useWideList). */
+.adm .ol-list {
+  border: 1px solid var(--adm-line, #ebeae7);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--adm-card, #fff);
+}
+.adm .ol-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 14px 18px;
+  border-top: 1px solid var(--adm-row-line, #ebeae7);
+}
+.adm .ol-row:first-child { border-top: 0; }
+/* Customer | Status | Payment | Total — the header uses the same grid. */
+.adm .ol-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+}
+.adm .ol-head {
+  padding-block: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--adm-muted, #9a9894);
+  background: var(--adm-th, #f1f0ee);
+}
+.adm .ol-head__total { text-align: right; }
+.adm .ol-item { cursor: pointer; }
+.adm .ol-item:hover { background: var(--adm-th, #f7f7f9); }
+.adm .ol-check { display: flex; align-items: center; justify-content: center; }
+.adm a.ol-open { color: inherit; text-decoration: none; border-radius: 8px; }
+.adm a.ol-open:focus-visible { outline: 2px solid var(--adm-text, #1b1b1a); outline-offset: 4px; }
+.adm .ol-cell { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.adm .ol-name {
+  max-width: 100%;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--adm-text, #1b1b1a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.adm .ol-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  color: var(--adm-muted, #6f6e6b);
+  font-size: 13px;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.adm .ol-sub b { color: var(--adm-text, #1b1b1a); font-weight: 700; }
+.adm .ol-printed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--adm-muted, #9a9894);
+}
+.adm .ol-printed svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.adm .ol-pay { font-weight: 600; font-size: 13px; color: var(--adm-text, #1b1b1a); }
+.adm .ol-pay__sub { color: var(--adm-muted, #6f6e6b); font-weight: 500; font-size: 12.5px; margin-top: 2px; }
+.adm .ol-pay--due { color: #c2410c; }
+.adm .ol-pay--muted { color: var(--adm-muted, #9a9894); }
+.adm .ol-total {
+  text-align: right;
+  font-weight: 800;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--adm-text, #1b1b1a);
+}
+
+/* Status pill: its own icon and colour, left-aligned so the icons line up. */
+.adm .ol-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 6px 14px 6px 6px;
+  font-weight: 700;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.adm .ol-st__dot { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.adm .ol-st__dot svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.adm .ol-st--grey { background: #f1f0ee; color: #3d3c3a; }
+.adm .ol-st--grey .ol-st__dot { background: #6f6e6b; }
+.adm .ol-st--blue { background: #eaf1fc; color: #2f6fd6; }
+.adm .ol-st--blue .ol-st__dot { background: #2f6fd6; }
+.adm .ol-st--amber { background: #fdf3e1; color: #a86a00; }
+.adm .ol-st--amber .ol-st__dot { background: #c98200; }
+.adm .ol-st--purple { background: #f2ecfc; color: #7a4fd0; }
+.adm .ol-st--purple .ol-st__dot { background: #7a4fd0; }
+.adm .ol-st--green { background: #e8f5ed; color: #1f8a4c; }
+.adm .ol-st--green .ol-st__dot { background: #1f8a4c; }
+.adm .ol-st--red { background: #fdeee6; color: #c2410c; }
+.adm .ol-st--red .ol-st__dot { background: #c2410c; }
+.adm .ol-st--muted { background: #f1f0ee; color: #9a9894; }
+.adm .ol-st--muted .ol-st__dot { background: #b5b3ae; }
+
+/* Dark mode: the admin's switch (data-theme) and the phone's own setting. */
+:root[data-theme='dark'] .adm .ol-st--grey { background: #262624; color: #e0ded9; }
+:root[data-theme='dark'] .adm .ol-st--blue { background: #1c2a40; color: #8db4f5; }
+:root[data-theme='dark'] .adm .ol-st--amber { background: #3a2b10; color: #f0c060; }
+:root[data-theme='dark'] .adm .ol-st--purple { background: #2a2140; color: #c2a8f5; }
+:root[data-theme='dark'] .adm .ol-st--green { background: #16301f; color: #6fd39a; }
+:root[data-theme='dark'] .adm .ol-st--red { background: #3a2014; color: #f4a07a; }
+:root[data-theme='dark'] .adm .ol-st--muted { background: #262624; color: #7c7a76; }
+:root[data-theme='dark'] .adm .ol-pay--due { color: #f4a07a; }
+:root[data-theme='dark'] .adm .ol-head { background: #222220; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .adm .ol-st--grey { background: #262624; color: #e0ded9; }
+  :root:not([data-theme='light']) .adm .ol-st--blue { background: #1c2a40; color: #8db4f5; }
+  :root:not([data-theme='light']) .adm .ol-st--amber { background: #3a2b10; color: #f0c060; }
+  :root:not([data-theme='light']) .adm .ol-st--purple { background: #2a2140; color: #c2a8f5; }
+  :root:not([data-theme='light']) .adm .ol-st--green { background: #16301f; color: #6fd39a; }
+  :root:not([data-theme='light']) .adm .ol-st--red { background: #3a2014; color: #f4a07a; }
+  :root:not([data-theme='light']) .adm .ol-st--muted { background: #262624; color: #7c7a76; }
+  :root:not([data-theme='light']) .adm .ol-pay--due { color: #f4a07a; }
+  :root:not([data-theme='light']) .adm .ol-head { background: #222220; }
+}

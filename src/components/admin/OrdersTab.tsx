@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { adminPath, isNewTabClick, openInNewTab } from '../../lib/adminPages';
-import { useUrlParam } from '../../hooks/useUrlParams';
+import { useUrlParam, useUrlParams } from '../../hooks/useUrlParams';
 import { formatTaka } from '../../lib/format';
 import { ORDER_SOURCE_LABELS, computeMonthlySummary } from '../../lib/manualOrders';
 import { adminDeleteOrders, isEarlyStageOrder, refreshSteadfastStatus } from '../../lib/orders';
@@ -23,6 +23,8 @@ import { AdminPageHeader, AdminSearch, BulkBar, ChipRow, EmptyState, type MenuIt
 import { AdminIcon } from './ui/AdminIcon';
 import type { Order, OrderStatus } from '../../types';
 import { PAYMENT_METHOD_LABELS } from '../../lib/orderStatus';
+import { dhakaMonthKey, isValidMonthKey, orderMonthStats, shiftMonth } from '../../lib/orderMonth';
+import { MonthBar, PrinterIcon, StatusPill, paymentText, useWideList } from './OrdersListParts';
 
 // 'due' (Batch 30): orders with money still due, whatever their status.
 type StatusFilter = OrderStatus | 'all' | 'due';
@@ -125,6 +127,19 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
     PAYMENT_OPTIONS.map((opt) => opt.value)
   );
   const [search, setSearch] = useUrlParam<string>('oq', '');
+  // Fix 72.4: the month bar — ?month=YYYY-MM or ?month=all; missing, wrong
+  // or a future month means this month (Bangladesh time).
+  const [urlParams, updateUrl] = useUrlParams();
+  const currentMonth = dhakaMonthKey(new Date());
+  const rawMonth = urlParams.get('month');
+  const month =
+    rawMonth === 'all' ? 'all' : isValidMonthKey(rawMonth) && rawMonth <= currentMonth ? rawMonth : currentMonth;
+  const setMonth = (next: string) =>
+    updateUrl((params) => {
+      if (next === currentMonth) params.delete('month');
+      else params.set('month', next);
+    });
+  const isWide = useWideList();
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [selectedForDelete, setSelectedForDelete] = useState<Set<string>>(new Set());
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -228,18 +243,36 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
 
   const monthlySummary = useMemo(() => computeMonthlySummary(orders), [orders]);
 
+  const monthOf = useMemo(() => new Map(orders.map((o) => [o.id, dhakaMonthKey(o.created_at)])), [orders]);
+  const earliestMonth = useMemo(() => {
+    let earliest = currentMonth;
+    for (const key of monthOf.values()) if (key < earliest) earliest = key;
+    return earliest;
+  }, [monthOf, currentMonth]);
+  const monthOrders = useMemo(
+    () => (month === 'all' ? orders : orders.filter((o) => monthOf.get(o.id) === month)),
+    [orders, month, monthOf]
+  );
+  const monthStats = useMemo(() => orderMonthStats(monthOrders, dueOf), [monthOrders, dueOf]);
+
   const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: orders.length };
-    for (const o of orders) counts[o.status] = (counts[o.status] ?? 0) + 1;
-    counts.due = dueOf.size;
+    const counts: Record<string, number> = { all: monthOrders.length, due: 0 };
+    for (const o of monthOrders) {
+      counts[o.status] = (counts[o.status] ?? 0) + 1;
+      if (dueOf.has(o.id)) counts.due += 1;
+    }
     return counts;
-  }, [orders, dueOf]);
+  }, [monthOrders, dueOf]);
+
+  const searching = search.trim() !== '';
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     // "+880 17…", "017…" and "17…" all find the same phone number.
     const digits = phoneSearchCore(term);
-    return orders.filter((o) => {
+    // Fix 72.4: a search looks through every month, so an old order
+    // number is always found.
+    return (term === '' ? monthOrders : orders).filter((o) => {
       if (statusFilter === 'due') {
         if (!dueOf.has(o.id)) return false;
       } else if (statusFilter !== 'all' && o.status !== statusFilter) return false;
@@ -253,7 +286,7 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
         o.customer_name.toLowerCase().includes(term)
       );
     });
-  }, [orders, statusFilter, sourceFilter, paymentFilter, search, dueOf]);
+  }, [orders, monthOrders, statusFilter, sourceFilter, paymentFilter, search, dueOf]);
 
   // Batch 20: every shipped order that's actually been booked with
   // Steadfast (a shipped order without a consignment id was marked shipped
@@ -410,6 +443,17 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
         }
       />
 
+      <MonthBar
+        month={month}
+        currentMonth={currentMonth}
+        earliestMonth={earliestMonth}
+        onMonth={setMonth}
+        onShift={(delta) => setMonth(shiftMonth(month === 'all' ? currentMonth : month, delta))}
+        stats={monthStats}
+        showMoney={canSeeSales}
+        paymentsReady={payments !== null}
+      />
+
       <div className="adm-filter-row">
         <AdminSearch
           value={search}
@@ -481,12 +525,105 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
         )}
       />
 
+      {searching && orders.length > 0 && (
+        <p className="ol-searchnote" data-testid="orders-search-note">
+          Showing results from all months
+        </p>
+      )}
+
       {filtered.length === 0 ? (
         <EmptyState
           icon="orders"
           title={orders.length === 0 ? 'No orders yet' : 'No orders match'}
-          hint={orders.length === 0 ? 'New orders from the shop appear here.' : 'Try another status or search.'}
+          hint={orders.length === 0 ? 'New orders from the shop appear here.' : 'Try another month, status or search.'}
         />
+      ) : isWide ? (
+        <div className="ol-list" role="list" aria-label="Orders" data-testid="orders-wide-list">
+          <div className="ol-row ol-head" aria-hidden="true">
+            <span />
+            <span className="ol-cols">
+              <span>Customer</span>
+              <span>Status</span>
+              <span>Payment</span>
+              <span className="ol-head__total">Total</span>
+            </span>
+          </div>
+          {filtered.map((order) => {
+            const summary = payments ? summarizePayments(order.total, payments.get(order.id) ?? []) : null;
+            const due = summary ? summary.due : order.payment_status === 'paid' ? 0 : order.total;
+            const pay = paymentText(order, due);
+            const status = savedTrack(order, { storedStep: latestSteps.get(order.id) ?? null }).status;
+            return (
+              <div
+                key={order.id}
+                role="listitem"
+                className="ol-row ol-item"
+                data-testid="order-row"
+                onClick={(e) => {
+                  if (isNewTabClick(e)) openInNewTab(adminPath.order(order.order_number));
+                  else openOrder(order);
+                }}
+              >
+                {/* Always there, so every name starts in the same place. */}
+                <span className="ol-check" onClick={(e) => e.stopPropagation()}>
+                  {printMode ? (
+                    <input
+                      type="checkbox"
+                      className="adm-check"
+                      checked={selectedForPrint.has(order.id)}
+                      onChange={() => togglePrint(order.id)}
+                      aria-label={`Select order ${order.order_number} to print`}
+                      data-testid="print-check"
+                    />
+                  ) : (
+                    anyDeletable &&
+                    canDeleteNow(order) && (
+                      <input
+                        type="checkbox"
+                        className="adm-check admin-order-row__select"
+                        checked={selectedForDelete.has(order.id)}
+                        onChange={() => toggleSelected(order.id)}
+                        aria-label={`Select order ${order.order_number} for deletion`}
+                      />
+                    )
+                  )}
+                </span>
+                <Link
+                  to={adminPath.order(order.order_number)}
+                  state={{ fromList: true }}
+                  className="ol-cols ol-open"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isNewTabClick(e)) rememberScroll();
+                  }}
+                  aria-label={`Open order ${order.order_number}`}
+                  data-testid="order-row-link"
+                >
+                  <span className="ol-cell">
+                    <span className="ol-name">{order.customer_name}</span>
+                    <span className="ol-sub">
+                      <b>{order.order_number}</b> · {orderDay(order.created_at)} · {ORDER_SOURCE_LABELS[order.source]}
+                      {printedAt?.has(order.id) && (
+                        <span className="ol-printed" data-testid="order-printed-mark">
+                          <PrinterIcon />
+                          Printed
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="ol-cell">
+                    <StatusPill status={status} label={TRACK_STATUS[status].admin} />
+                  </span>
+                  <span className="ol-cell" data-testid="order-payment">
+                    <span className={`ol-pay${pay.due ? ' ol-pay--due' : ''}${pay.muted ? ' ol-pay--muted' : ''}`}>{pay.main}</span>
+                    {pay.sub && <span className="ol-pay__sub">{pay.sub}</span>}
+                  </span>
+                  <span className="ol-total">{formatTakaBd(order.total)}</span>
+                </Link>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className={`adm-list adm-olist2${showChecks ? ' adm-olist2--checks' : ''}`} role="list" aria-label="Orders">
           {filtered.map((order) => {

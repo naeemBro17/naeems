@@ -75,6 +75,8 @@ import '../styles/batch63.css';
 import '../styles/batch65-admin.css';
 // Batch 66: Campaigns list and editor.
 import '../styles/batch66-admin.css';
+// Fix 72.4: the Orders list's month bar and computer columns.
+import '../styles/fix72-4.css';
 
 export function AdminPage() {
   const navigate = useNavigate();
