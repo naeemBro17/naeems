@@ -1,0 +1,95 @@
+FIX 72.4 — Admin Orders list: month bar, clear status, clean columns
+Branch: fix/batch-72-4-orders-list   Version: 1.72.4
+
+1. WHAT I DID
+- New month bar under the Orders title: < November 2026 >, an "All time" chip,
+  and three numbers (Orders, Sales, Unpaid). Opens on this month (Bangladesh
+  time). The choice is kept in the address (&month=2026-10 or &month=all), so
+  a refresh keeps it. This month needs no address part. ">" stops at this
+  month, "<" stops at the oldest month with an order. In All time the arrows
+  are off; tapping the month name (or the All time chip again) goes back to
+  this month.
+- The list, the status chip counts and the "All statuses (N)" count follow the
+  chosen month. Source and payment filters combine with it.
+- Search looks through ALL months, with a small line "Showing results from
+  all months". Clear the search and the month applies again.
+- On a computer (900px and wider) the list is now neat columns: [tick box]
+  Customer | Status | Payment | Total. The tick box column is always kept, so
+  every name starts in the same place. The "Printed" mark is now a small
+  printer icon at the end of the order-number line.
+- On a phone the order cards are unchanged; the month bar sits above them and
+  its numbers wrap under the month name.
+- Files: src/lib/orderMonth.ts (+ test), src/components/admin/OrdersListParts.tsx,
+  src/styles/fix72-4.css, changes in OrdersTab.tsx, one import in AdminPage.tsx.
+
+Rules reused for the three numbers:
+- Orders: every order except cancelled. That's the same rule as the "This month"
+  box on this page (computeMonthlySummary in lib/manualOrders.ts) and the
+  dashboard's order count. Returned orders still count as orders.
+- Sales: Reports -> Sales (report_sales in migration-044): cancelled orders left
+  out, a returned order counts as ৳0, everything else its total (the same
+  total each row shows).
+- Unpaid: the sum of the Due chip's own "still owed" map (dueOf in OrdersTab:
+  total minus payments and refunds, cancelled and returned left out). That's
+  the same as Reports -> Sales "unpaid". If the payments list cannot load, it
+  shows "—".
+- Sales and Unpaid show only to people with "See sales figures", like the
+  "This month" box. Orders always shows.
+- Checked on the live shop: November shows 34 orders and ৳98,595, exactly
+  what the existing "This month" box says.
+
+Every status the list can show (orderTracking TRACK_STATUS) and its pill:
+- Processing (saved status "pending", the "To confirm" chip): clock, grey
+- Confirmed: check, blue
+- In transit (saved "shipped"): truck, purple
+- Out for delivery (also saved "shipped", still with the courier): truck, purple
+- Delivered: home, green
+- Cancelled: x, grey with muted text
+- Returned: return arrow, red
+Payment column: Cash on delivery / Collect ৳X; red Due / Pays later; Paid;
+delivered but money still owed: red "৳X due" (today's text); cancelled or
+returned: a muted dash (today these show nothing).
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed.
+
+3. WHAT I COULD NOT FINISH
+- No new e2e test. There is no Orders-list e2e file to extend; the list's tests
+  sit inside large batch files that create live test orders. I checked the
+  behaviour once with a temporary, read-only browser script on the live data.
+  That script is deleted, and its screenshots are in reports/fix-72-4-screens/.
+  It checked: November shown, ">" disabled, All time = 60 orders vs 34 (chip
+  count followed), "<" to October with the address updated, refresh keeps
+  October, and a search finds an October order from the November view.
+- Existing tests did not need changes. They run at phone width (cards and
+  test labels unchanged), use orders made today (this month), and none check
+  chip counts.
+
+4. WHAT I FOUND ALONG THE WAY
+- The old "This month" box under the list now repeats part of the month bar
+  and always shows the current month. I left it as it was (it also shows
+  discount, free items and sources). Its "Total sales" counts returned orders
+  at full price, so in a month with returns it will differ from the bar's
+  Sales, which follows Reports.
+- The phone's "All statuses" dropdown is cut off ("All statuse"). That was
+  already so before this fix.
+
+5. DESIGN DECISIONS
+- "Processing" got the To confirm clock (grey), not the amber box. In this
+  app "Processing" IS the to-confirm state, and there is no separate packing
+  status. The phone list's amber "Processing" pill is unchanged.
+- The column list is drawn only on screens 900px and wider, so phone tests and
+  phone cards stay exactly the same.
+- The selected All time chip uses the same colours as the selected "All"
+  status chip (white in dark mode).
+- Money uses the list's own ৳ format (Bangladeshi grouping: ৳1,23,456 above
+  one lakh).
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+- Merge the "This month" box into the month bar (one place, one rule for
+  sales). Small.
+- The Orders tab loads every order ever made. As orders grow, load one month at
+  a time from the database. Medium.
+
+BUILD AND TESTS
+npm run verify:quick: build OK, vitest 984/984, no browser test files touched.
