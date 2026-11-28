@@ -1,0 +1,226 @@
+FIX 72.5 - Steadfast payouts: orders not linked to payouts
+Version 1.72.5 · Branch fix/batch-72-5-payout-matching (from main) · 29 Nov 2026
+
+======================================================================
+WHAT NAEEM DOES, IN ORDER
+======================================================================
+ 1. Supabase -> SQL Editor -> paste ALL of supabase/migration-065-fix72-5.sql
+    (also copied below) -> Run. One transaction, safe to run twice.
+ 2. Admin -> Steadfast payouts -> press Refresh. That's it.
+    This works with the Edge Function that is live today, so nothing
+    needs deploying for the old payouts to be repaired.
+ 3. Merge the pull request (Vercel puts the new "Needs checking" label live).
+ 4. Deploy the two Edge Functions (steadfast, steadfast-refresh-all), so
+    this can never happen silently again. I did NOT deploy them: deploying
+    to the live project needs your OK. Say "deploy" and I will, or run:
+      npx supabase functions deploy steadfast --use-api
+      npx supabase functions deploy steadfast-refresh-all --use-api
+
+ Expected after step 2:
+ • 20 Nov payout #SFC-33372895: NM-3893, COD ৳7,000, fees ৳164
+   (৳95 delivery + ৳69 COD fee), you get ৳6,836. Matched.
+ • 25 Nov payout #SFC-33478667: its 4 parcels, "You get" adds up to
+   ৳15,642 (Steadfast collected ৳16,170, kept ৳158 COD fee + ৳370
+   delivery). Very likely NM-5298 (৳10,500), NM-5008 (৳4,780), NM-5299
+   (৳720) and one ৳170 parcel. Only Steadfast's lines will say for sure.
+ • The "1 order not paid after 7 days · NM-3893" warning disappears.
+ • NM-3893's page shows "Steadfast paid ৳6,836 on 20 Nov" and its real
+   fees in Profit, like NM-3917.
+ • If something still does not add up, the payout now says
+   "Needs checking" and why, never "Matched".
+
+======================================================================
+1. WHAT I DID
+======================================================================
+THE CAUSE (found in the live logs, not guessed)
+The 3-hourly Steadfast job wrote this error each time one of these
+payouts was first read (19 Nov 21:00 and 24 Nov 15:00 and 21:00, UTC):
+   "payouts sync failed: Reading delivery fees: permission denied for
+    table app_settings"
+The payout sync runs as the database's "service role" (the server's own
+key). On the live database that role is not allowed to read the
+app_settings table any more (it can delete it but not read it, a strange
+leftover). No file in the repo does this, so it was changed on the live
+database some other way. The sync reads the delivery fees there only to
+share a payout's delivery bills fairly between its parcels.
+The order of steps made it worse:
+  1. save the payout row, already marked "synced" (lines were read: 1 / 4)
+  2. read the orders
+  3. read the delivery fees  <- failed here, the whole sync stopped
+  4. save the order lines    <- never happened
+On every later Refresh the payout looked "synced" and had nothing marked
+"to check", so it was skipped forever, and the error went away (the
+skipped payout no longer failed). Batch 62 reset the 20 Nov payout, and it
+failed again in exactly the same way on 24 Nov.
+
+FIX 1: SQL (repairs the old payouts with today's live code)
+ • Lets the service role read app_settings again (read only).
+ • Marks every payout with fewer saved lines than parcels as "not synced",
+   so the next Refresh reads it again from Steadfast. Today that is only
+   20 Nov and 25 Nov; every other payout's lines add up to the paisa.
+
+FIX 2: Edge Function code (so it cannot hide again)
+ • A payout is marked "synced" only AFTER its lines are saved.
+ • If one payout fails, the others are still saved, and the error is
+   kept (Refresh shows it, and it is stored as the last sync error)
+   instead of disappearing.
+ • If the delivery fees cannot be read, the usual fees (৳70 / ৳130) are
+   used to share the bills. The payout total stays exact either way.
+ • A payout whose saved lines are fewer than its parcels is read again.
+ • Linking: Steadfast consignment ID first, then tracking code, then
+   invoice (order number), compared as trimmed text, case ignored. A
+   consignment ID or tracking code that two orders share is never used
+   to link. One order never gets two lines (as before).
+ • Re-reading a payout updates its lines in place (same key per parcel),
+   so running Refresh twice gives the same result, never duplicates.
+
+FIX 3: Honest label on the payouts list and payout page
+ "Matched" only when every parcel Steadfast counted has a line, every
+ line is linked to an order (or settled by you, or booked straight on
+ Steadfast's website), and their "You get" equals what Steadfast paid.
+ Otherwise an amber "Needs checking" pill (the same amber as "to check",
+ not orange) and one short line, for example:
+   "4 orders could not be linked: Steadfast's lines not saved yet, tap Refresh"
+   "1 order could not be linked: consignment 324659462"
+   "Orders add up to ৳6,000, Steadfast paid ৳6,836"
+ A payout page with no lines says so in the table instead of being empty.
+ I checked every one of the 37 payouts on the live database: only the 20
+ and 25 Nov payouts change label (to "Needs checking", until Refresh).
+
+Unchanged: the "not paid after 7 days" warning (its rule was already
+right: it hides an order as soon as any payout line has its id,
+consignment or invoice), fee sharing, order statuses, COD amounts,
+payments, stock, lots, booking, invoices, the shop.
+
+TESTS
+ • npm run verify:quick: build OK · vitest 1000/1000 · e2e 2 passed
+   (e2e/fix-72-5.spec.ts). Full verify not run (as asked).
+ • New unit tests (src/lib/fix72-5.payouts.test.ts, 16, all fakes, no
+   Steadfast calls): consignment as number vs string, tracking code,
+   invoice, consignment beats invoice, shared consignment never links,
+   no double-linking, delivery fees unreadable -> NM-3893 still linked
+   with ৳6,836 / ৳164, a failed save leaves the payout unsynced and the
+   next payout saved, the live "synced with no lines" state is re-read,
+   running twice gives the same lines, Matched vs Needs checking.
+ • Screens: reports/fix-72-5-screens/ (390 px, light and dark).
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+-- What it does: lets the payout sync read the delivery-fee settings
+-- again, and makes the next Refresh re-read the payouts saved without
+-- their order lines (20 and 25 Nov).
+
+BEGIN;
+
+GRANT SELECT ON public.app_settings TO service_role;
+
+UPDATE steadfast_payouts p
+SET items_synced = false
+WHERE p.items_synced
+  AND (SELECT count(*) FROM steadfast_payout_items i WHERE i.payout_id = p.id) < p.parcel_count;
+
+DO $$
+BEGIN
+  IF NOT has_table_privilege('service_role', 'public.app_settings', 'SELECT') THEN
+    RAISE EXCEPTION 'Fix 72.5 check failed: service_role still cannot read app_settings';
+  END IF;
+END
+$$;
+
+COMMIT;
+
+Before the SQL is run, everything works as today (the two payouts just
+show "Needs checking" instead of a false "Matched").
+I did NOT run it on the live database (only read queries).
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+ • I could not see Steadfast's lines for the 25 Nov payout: they come
+   only from Steadfast, and they appear after you run the SQL and press
+   Refresh. So which 4 orders are in it is my best estimate (above).
+ • Edge Functions not deployed (needs your OK, see step 4). The SQL alone
+   repairs the two payouts.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+THE INVESTIGATION, STEP BY STEP
+ • Code: Refresh = supabase/functions/steadfast (action payouts_sync);
+   every 3 hours = supabase/functions/steadfast-refresh-all. Both use
+   _shared/steadfastPayouts.ts (reading and matching) and
+   _shared/payoutStoreSupabase.ts (saving). Screens: PayoutsTab.tsx,
+   pages/PayoutPage.tsx, src/lib/payouts.ts. Warning: database function
+   steadfast_unpaid_orders. The live functions are identical to the repo.
+ • Tables: steadfast_payouts (one row per payout) and
+   steadfast_payout_items (one row per parcel), plus order_courier_costs
+   (per order fees, read by Profit).
+ • SFC-33478667 (25 Nov, ৳15,642): payout row, items_synced = true,
+   parcel_count 4, ZERO line rows.
+ • SFC-33372895 (20 Nov, ৳6,836): payout row, items_synced = true,
+   parcel_count 1, ZERO line rows. The parcel count can only come from the
+   number of lines Steadfast sent, so Steadfast did send them. They were
+   just never saved.
+ • SFC-33351521 (19 Nov, ৳886): 2 lines, both linked and correct:
+   consignment 320649485 / invoice NM-3890 / SFR261114STE5D0DA0BD -> NM-3890
+   consignment 321957858 / invoice NM-3917 / SFR261117ST2006034BD -> NM-3917
+ • NM-3893: consignment 322066276 (orders.steadfast_consignment_id),
+   tracking SFR261117STBA0E544BD (orders.steadfast_tracking_code),
+   invoice = order number NM-3893. All correct, so matching was never the
+   problem. The lines were simply never saved.
+ • NM-3890: consignment 320649485, tracking SFR261114STE5D0DA0BD.
+ • Not the cause (checked): Steadfast sends consignment_id as a number on
+   all 172 saved lines, and the code turns it into text correctly. No
+   missing table or column. No database trigger blocks a line.
+WHY NM-3890 SHOWS COD ৳0
+ It is correct. NM-3890 is a "pay later" order the customer paid in full
+ (৳4,570, marked paid by hand), so it was booked on Steadfast with ৳0 to
+ collect. Steadfast only delivered it. Its ৳65 delivery bill was among the
+ payout's "paid_bills" (paid outside this payout), so the line shows
+ COD ৳0, fees 0, you get ৳0, and Profit counts the ৳65 as its delivery
+ cost. Not a return, not an exchange, not a matching mistake.
+WHY A PAYOUT WITH NO LINES SAID "MATCHED"
+ The old label only looked for lines marked "to check". A payout with no
+ lines has none, so it fell through to "Matched". Fixed (section 1).
+MONEY TOTALS
+ • Money page / books: unaffected. A Steadfast payout gets into Money when
+   you place it in an account, using Steadfast's payout total, not the
+   lines. The 20 Nov ৳6,836 is there. The 25 Nov ৳15,642 has not been
+   placed yet (that is waiting on you, not this bug).
+ • "This month" box on the payouts page adds up the lines, so for
+   November it was too low. Before: Received ৳26,314. After Refresh:
+   ৳48,792 (+৳6,836 +৳15,642). No code change was needed for this.
+OTHER
+ • The service role cannot read 27 tables on the live database (profiles,
+   promo_codes, app_settings, order_item_costs, product_buying_prices,
+   combos, reviews...). The repo never did this. Any server function that
+   reads one of these with the service key will fail the same way. I only
+   fixed app_settings. Worth checking whether the admin-team function
+   (reads profiles?) still works.
+ • A failed Refresh used to say "Has the Batch 36 database step been
+   run?", which is misleading. It now shows the real error.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+ • Settled lines (courier only, returned, settled by hand) and parcels
+   booked straight on Steadfast count as "accounted for". Otherwise old
+   payouts that are correct would flip to "Needs checking".
+ • "N to check" (an existing line problem) still shows first. "Needs
+   checking" covers missing or unlinked lines and totals that differ.
+ • The reason line uses the existing amber text colour, no orange.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+ 1. Alert on sync errors (medium impact, small): the 3-hourly job failed
+    for 10 days and nobody saw it. Send a Telegram message (the bot
+    already exists) whenever the payout sync fails.
+ 2. Database permissions health check (high impact, small): a test that
+    lists which tables the service role cannot read, run each batch.
+    Changes made on the live database outside the repo are invisible
+    otherwise.
+ 3. Reconciliation view (medium, medium): one screen comparing
+    Steadfast's balance + payouts with delivered COD orders, so a gap
+    shows as a number, not a missing warning.

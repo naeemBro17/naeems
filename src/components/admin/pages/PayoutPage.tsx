@@ -8,6 +8,7 @@ import {
   isOutsideParcel,
   isSettled,
   itemFeesPaisa,
+  payoutCheckLine,
   payoutOrderCount,
   payoutPill,
   reasonText,
@@ -103,6 +104,7 @@ function PayoutDetail({
   const [settling, setSettling] = useState<PayoutItem | null>(null);
   const [undoing, setUndoing] = useState<string | null>(null);
   const pill = payoutPill(payout, booksStart);
+  const checkLine = payoutCheckLine(payout);
   // Batch 51: paid before the money start date — in the opening balances.
   const covered = coveredByOpening(payout.paid_at, booksStart);
 
@@ -146,6 +148,11 @@ function PayoutDetail({
         <p className="adm-ocard__muted">
           Payout #{payout.steadfast_payment_id} · {orders} order{orders === 1 ? '' : 's'}
         </p>
+        {checkLine && (
+          <p className="adm-payouts__check-line" data-testid="payout-check-line">
+            {checkLine}
+          </p>
+        )}
       </div>
 
       <div className="adm-ocard adm-payouts__table-card">
@@ -159,6 +166,13 @@ function PayoutDetail({
             </tr>
           </thead>
           <tbody>
+            {payout.items.length === 0 && (
+              <tr data-testid="payout-no-lines">
+                <td colSpan={4} className="adm-payouts__no-lines">
+                  Steadfast's order lines for this payout are not saved yet. Tap Refresh on the payouts page.
+                </td>
+              </tr>
+            )}
             {payout.items.map((item) => {
               // Booked on Steadfast's website: grey, never "to check".
               // Batch 47: settled (by hand or Batch 46): green, with why,
