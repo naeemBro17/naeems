@@ -316,16 +316,66 @@ export function coveredByOpening(paidAt: string | null, booksStart: string | nul
   return day < booksStart.slice(0, 10);
 }
 
+/** Fix 72.5: a line is accounted for when it is linked to an order, was
+ *  settled by hand (or Batch 46), or was booked straight on Steadfast. */
+export function lineAccounted(item: PayoutItem): boolean {
+  return item.order_id !== null || isSettled(item) || isOutsideParcel(item);
+}
+
+type PayoutForCheck = Pick<Payout, 'items'> & { parcel_count?: number; total_amount?: number; paid_at?: string | null };
+
+export interface PayoutCheck {
+  /** Parcels Steadfast counted that have no saved line at all. */
+  missingLines: number;
+  /** Saved lines linked to no order (and not settled or booked outside). */
+  unlinked: PayoutItem[];
+  /** "You get" of the accounted lines, and what Steadfast paid. */
+  linkedNetPaisa: number;
+  amountPaisa: number | null;
+  ok: boolean;
+}
+
+/** Fix 72.5: the payout adds up only when every parcel has a line, every
+ *  line is accounted for, and their "You get" equals what Steadfast paid. */
+export function payoutCheck(payout: PayoutForCheck): PayoutCheck {
+  const missingLines = payout.parcel_count === undefined ? 0 : Math.max(0, payout.parcel_count - payout.items.length);
+  const unlinked = payout.items.filter((i) => !lineAccounted(i));
+  const linkedNetPaisa = payout.items.filter(lineAccounted).reduce((sum, i) => sum + toPaisa(i.net_paid), 0);
+  const amountPaisa = payout.total_amount === undefined ? null : toPaisa(payout.total_amount);
+  const ok = missingLines === 0 && unlinked.length === 0 && (amountPaisa === null || linkedNetPaisa === amountPaisa);
+  return { missingLines, unlinked, linkedNetPaisa, amountPaisa, ok };
+}
+
+/** Fix 72.5: the one short line under "Needs checking" (null when the
+ *  payout adds up). */
+export function payoutCheckLine(payout: PayoutForCheck): string | null {
+  const check = payoutCheck(payout);
+  if (check.ok) return null;
+  const parts: string[] = [];
+  const notLinked = check.missingLines + check.unlinked.length;
+  if (notLinked > 0) {
+    const ids = check.unlinked.map((i) => i.consignment_id ?? i.invoice).filter((v): v is string => !!v);
+    const known = ids.length > 0 ? `: consignment ${ids.join(', ')}` : '';
+    const missing = check.missingLines > 0 ? `${ids.length > 0 ? ' and' : ':'} Steadfast's lines not saved yet, tap Refresh` : '';
+    parts.push(`${notLinked} order${notLinked === 1 ? '' : 's'} could not be linked${known}${missing}`);
+  } else if (check.amountPaisa !== null) {
+    parts.push(`Orders add up to ${takaWhole(check.linkedNetPaisa)}, Steadfast paid ${takaWhole(check.amountPaisa)}`);
+  }
+  return parts.join(' · ');
+}
+
 /** The pill on a payout row / the detail page. "Booked on Steadfast" (grey)
  *  = every parcel in it was booked straight on Steadfast's website, so none
  *  is an order of this site; Batch 51: such a payout from before the money
- *  start date is covered by the opening balances and reads "Matched". */
+ *  start date is covered by the opening balances and reads "Matched".
+ *  Fix 72.5: "Matched" only when the payout adds up (payoutCheck). */
 export function payoutPill(
-  payout: Pick<Payout, 'items'> & { paid_at?: string | null },
+  payout: PayoutForCheck,
   booksStart: string | null = null
 ): { tone: 'green' | 'amber' | 'grey'; text: string } {
   const open = payoutToCheck(payout);
   if (open > 0) return { tone: 'amber', text: `${open} to check` };
+  if (!payoutCheck(payout).ok) return { tone: 'amber', text: 'Needs checking' };
   if (payout.items.length > 0 && payout.items.every(isOutsideParcel) && !coveredByOpening(payout.paid_at ?? null, booksStart)) {
     return { tone: 'grey', text: 'Booked on Steadfast' };
   }

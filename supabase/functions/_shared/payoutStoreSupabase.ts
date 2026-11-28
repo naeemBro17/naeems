@@ -22,6 +22,7 @@ interface OrderRow {
   total: number | string;
   collect_mode: string | null;
   steadfast_consignment_id: string | null;
+  steadfast_tracking_code?: string | null;
   steadfast_cod_amount: number | string | null;
   delivery_fee: number | string | null;
   delivery_zone: string | null;
@@ -46,13 +47,35 @@ export function supabasePayoutStore(db: SupabaseClient): PayoutStore {
       if (paymentIds.length === 0) return out;
       const { data, error } = await db
         .from('steadfast_payouts')
-        .select('id, steadfast_payment_id, items_synced, steadfast_status')
+        .select('id, steadfast_payment_id, items_synced, steadfast_status, parcel_count')
         .in('steadfast_payment_id', paymentIds);
       if (error) fail('Reading payouts', error.message);
-      const rows = (data ?? []) as { id: string; steadfast_payment_id: string; items_synced: boolean; steadfast_status: string | null }[];
+      const rows = (data ?? []) as {
+        id: string;
+        steadfast_payment_id: string;
+        items_synced: boolean;
+        steadfast_status: string | null;
+        parcel_count: number | null;
+      }[];
       const ids = rows.map((r) => r.id);
       const toCheck = new Set<string>();
+      const lines = new Map<string, number>();
       if (ids.length > 0) {
+        // Fix 72.5: a payout with fewer saved lines than its parcels was
+        // never saved in full (20 and 25 Nov 2026) — it is read again.
+        const pageSize = 1000;
+        for (let from = 0; ; from += pageSize) {
+          const { data: some, error: someErr } = await db
+            .from('steadfast_payout_items')
+            .select('payout_id')
+            .in('payout_id', ids)
+            .order('id')
+            .range(from, from + pageSize - 1);
+          if (someErr) fail('Reading payout items', someErr.message);
+          const page = (some ?? []) as { payout_id: string }[];
+          for (const r of page) lines.set(r.payout_id, (lines.get(r.payout_id) ?? 0) + 1);
+          if (page.length < pageSize) break;
+        }
         const { data: open, error: openErr } = await db
           .from('steadfast_payout_items')
           .select('payout_id')
@@ -76,7 +99,7 @@ export function supabasePayoutStore(db: SupabaseClient): PayoutStore {
       for (const r of rows) {
         out.set(r.steadfast_payment_id, {
           id: r.id,
-          itemsSynced: r.items_synced,
+          itemsSynced: r.items_synced && (lines.get(r.id) ?? 0) >= (r.parcel_count ?? 0),
           hasToCheck: toCheck.has(r.id),
           steadfastStatus: r.steadfast_status,
         });
@@ -100,13 +123,16 @@ export function supabasePayoutStore(db: SupabaseClient): PayoutStore {
       if (error) fail('Updating a payout', error.message);
     },
 
-    async findOrders(invoices: string[], consignmentIds: string[]): Promise<OrderForMatch[]> {
+    async findOrders(invoices: string[], consignmentIds: string[], trackingCodes: string[] = []): Promise<OrderForMatch[]> {
       const oldColumns = 'id, order_number, status, total, collect_mode, steadfast_consignment_id, steadfast_cod_amount, delivery_fee, delivery_zone';
       // Batch 65: return_delivery_paid (migration-062). Until that SQL is run
       // the column is missing ("42703") and the older list is read instead.
-      const columns = `${oldColumns}, return_delivery_paid`;
-      const read = async (field: 'order_number' | 'steadfast_consignment_id', values: string[]): Promise<OrderRow[]> => {
+      // Fix 72.5: the tracking code too (second way to find an order).
+      const columns = `${oldColumns}, steadfast_tracking_code, return_delivery_paid`;
+      type Field = 'order_number' | 'steadfast_consignment_id' | 'steadfast_tracking_code';
+      const read = async (field: Field, values: string[]): Promise<OrderRow[]> => {
         const first = await db.from('orders').select(columns).in(field, values);
+        if (first.error?.code === '42703' && field === 'steadfast_tracking_code') return [];
         const res = first.error?.code === '42703' ? await db.from('orders').select(oldColumns).in(field, values) : first;
         if (res.error) fail('Reading orders', res.error.message);
         return (res.data ?? []) as OrderRow[];
@@ -117,6 +143,9 @@ export function supabasePayoutStore(db: SupabaseClient): PayoutStore {
       }
       if (consignmentIds.length > 0) {
         for (const o of await read('steadfast_consignment_id', consignmentIds)) found.set(o.id, o);
+      }
+      if (trackingCodes.length > 0) {
+        for (const o of await read('steadfast_tracking_code', trackingCodes)) found.set(o.id, o);
       }
       const ids = [...found.keys()];
       const paid = new Map<string, number>();
@@ -140,6 +169,7 @@ export function supabasePayoutStore(db: SupabaseClient): PayoutStore {
         total: Number(o.total),
         collect_mode: o.collect_mode,
         steadfast_consignment_id: o.steadfast_consignment_id,
+        steadfast_tracking_code: o.steadfast_tracking_code ?? null,
         steadfast_cod_amount: o.steadfast_cod_amount === null ? null : Number(o.steadfast_cod_amount),
         paid_before_courier: Math.round((paid.get(o.id) ?? 0) * 100) / 100,
         delivery_fee: o.delivery_fee === null ? null : Number(o.delivery_fee),

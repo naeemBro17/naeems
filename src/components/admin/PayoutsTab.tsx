@@ -14,6 +14,7 @@ import {
   payoutOrderCount,
   overdueOrders,
   payoutFeesPaisa,
+  payoutCheckLine,
   payoutPill,
   shortDhakaDate,
   syncPayouts,
@@ -182,6 +183,7 @@ export function PayoutsTab({ onOpenPayout, onOpenOrder }: PayoutsTabProps) {
               {list.map((p) => {
                 const pill = payoutPill(p, booksStart);
                 const orders = payoutOrderCount(p);
+                const checkLine = payoutCheckLine(p);
                 return (
                   <ActionLink key={p.id} className="adm-payouts__row" to={adminPath.payout(p.id)} onOpen={() => onOpenPayout(p.id)}>
                     <span className="adm-payouts__row-main">
@@ -191,6 +193,11 @@ export function PayoutsTab({ onOpenPayout, onOpenOrder }: PayoutsTabProps) {
                       <span className="adm-payouts__row-sub">
                         {orders} order{orders === 1 ? '' : 's'} · fees {takaWhole(payoutFeesPaisa(p))}
                       </span>
+                      {checkLine && (
+                        <span className="adm-payouts__check-line" data-testid="payout-check-line">
+                          {checkLine}
+                        </span>
+                      )}
                     </span>
                     <span className="adm-payouts__row-side">
                       <b title={takaExact(toPaisa(p.total_amount))}>{takaWhole(toPaisa(p.total_amount))}</b>

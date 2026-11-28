@@ -160,6 +160,21 @@
   color: var(--adm-text-2);
 }
 
+/* Fix 72.5: why a payout "Needs checking" — one short neutral line. */
+.adm-payouts__check-line {
+  display: block;
+  margin: 4px 0 0;
+  font-size: var(--adm-fs-small);
+  color: var(--adm-amber-text);
+  overflow-wrap: anywhere;
+}
+
+.adm-payouts__no-lines {
+  color: var(--adm-text-2);
+  font-size: var(--adm-fs-small);
+  white-space: normal;
+}
+
 .adm-payouts__pill {
   display: inline-block;
   padding: 2px 9px;

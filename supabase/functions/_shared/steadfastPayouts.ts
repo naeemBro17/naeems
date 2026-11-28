@@ -176,6 +176,9 @@ export function parsePaymentsList(body: unknown, page = 1): { payouts: PayoutSum
 export interface PayoutItem {
   consignmentId: string | null;
   invoice: string | null;
+  /** Fix 72.5: Steadfast's tracking code ("SFR2611…"), a second way to find
+   *  the order when the consignment id is not on it. */
+  trackingCode?: string | null;
   codPaisa: number;
   deliveryChargePaisa: number;
   codFeePaisa: number;
@@ -216,7 +219,8 @@ const NET_KEYS = ['payable_amount', 'net_amount', 'net_payable', 'amount_payable
 export function readPayoutItem(obj: Json): PayoutItem | null {
   const consignmentId = text(pick(obj, ['consignment_id', 'cid', 'consignment']));
   const invoice = text(pick(obj, ['invoice', 'merchant_invoice', 'invoice_id', 'order_id']));
-  if (!consignmentId && !invoice) return null;
+  const trackingCode = text(pick(obj, ['tracking_code', 'tracking_id']));
+  if (!consignmentId && !invoice && !trackingCode) return null;
   // Batch 46: `cod_amount` is what the parcel was BOOKED with. On a parcel
   // Steadfast returned, nothing was collected (the payout's own "amount"
   // leaves it out), so it collected ৳0.
@@ -243,6 +247,7 @@ export function readPayoutItem(obj: Json): PayoutItem | null {
   return {
     consignmentId,
     invoice,
+    trackingCode,
     codPaisa,
     deliveryChargePaisa,
     codFeePaisa,
@@ -305,6 +310,8 @@ export interface OrderForMatch {
   total: number;
   collect_mode: string | null;
   steadfast_consignment_id: string | null;
+  /** Fix 72.5: the tracking code saved when the parcel was booked. */
+  steadfast_tracking_code?: string | null;
   steadfast_cod_amount: number | null;
   /** Payments and refunds, minus the "COD via Steadfast" row itself. */
   paid_before_courier: number;
@@ -530,31 +537,85 @@ export interface MatchedItem extends PayoutItem {
   reason: MatchReason | null;
 }
 
+/** Fix 72.5: how ids are compared — as trimmed text, case ignored
+ *  (Steadfast sends the consignment id as a number, we store text). */
+export function matchKey(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return null;
+  const key = value.trim().toUpperCase();
+  return key === '' ? null : key;
+}
+
+/** Fix 72.5: our orders by consignment id, tracking code and order number.
+ *  A key two different orders share is left out, so one parcel is never
+ *  linked to the wrong one of them. */
+export interface OrderIndex {
+  byCid: Map<string, OrderForMatch>;
+  byTracking: Map<string, OrderForMatch>;
+  byNumber: Map<string, OrderForMatch>;
+}
+
+function uniqueBy(orders: readonly OrderForMatch[], keyOf: (o: OrderForMatch) => unknown): Map<string, OrderForMatch> {
+  const out = new Map<string, OrderForMatch>();
+  const shared = new Set<string>();
+  for (const o of orders) {
+    const key = matchKey(keyOf(o));
+    if (key === null) continue;
+    const before = out.get(key);
+    if (before && before.id !== o.id) shared.add(key);
+    else out.set(key, o);
+  }
+  for (const key of shared) out.delete(key);
+  return out;
+}
+
+export function indexOrders(orders: readonly OrderForMatch[]): OrderIndex {
+  return {
+    byCid: uniqueBy(orders, (o) => o.steadfast_consignment_id),
+    byTracking: uniqueBy(orders, (o) => o.steadfast_tracking_code),
+    byNumber: uniqueBy(orders, (o) => o.order_number),
+  };
+}
+
+/** Fix 72.5: the order a parcel belongs to — consignment id first, then
+ *  tracking code, then invoice (our order number). */
+export function findOrderFor(
+  item: Pick<PayoutItem, 'consignmentId' | 'invoice' | 'trackingCode'>,
+  index: OrderIndex
+): OrderForMatch | null {
+  const cid = matchKey(item.consignmentId);
+  const tracking = matchKey(item.trackingCode);
+  const invoice = matchKey(item.invoice);
+  return (
+    (cid !== null ? index.byCid.get(cid) : undefined) ??
+    (tracking !== null ? index.byTracking.get(tracking) : undefined) ??
+    (invoice !== null ? index.byNumber.get(invoice) : undefined) ??
+    null
+  );
+}
+
 /**
- * Invoice → our order (the order number is the invoice we booked with);
- * the consignment id is the fallback. `paidElsewhere` = orders already in a
- * different payout.
+ * Each parcel → our order (findOrderFor). `paidElsewhere` = orders already
+ * in a different payout; an order gets at most one line.
  */
 export function matchItems(
   items: readonly PayoutItem[],
   orders: readonly OrderForMatch[],
   paidElsewhere: ReadonlySet<string>
 ): MatchedItem[] {
-  const byNumber = new Map(orders.map((o) => [o.order_number.toUpperCase(), o]));
-  const byCid = new Map(
-    orders.filter((o) => o.steadfast_consignment_id).map((o) => [String(o.steadfast_consignment_id), o])
-  );
+  const index = indexOrders(orders);
   const seenOrders = new Set<string>();
   const seenKeys = new Map<string, number>();
   return items.map((item) => {
-    const baseKey = item.consignmentId ? `c:${item.consignmentId}` : `i:${(item.invoice ?? '').toUpperCase()}`;
+    const baseKey = item.consignmentId
+      ? `c:${item.consignmentId}`
+      : item.invoice || !item.trackingCode
+        ? `i:${(item.invoice ?? '').toUpperCase()}`
+        : `t:${item.trackingCode.toUpperCase()}`;
     const repeat = seenKeys.get(baseKey) ?? 0;
     seenKeys.set(baseKey, repeat + 1);
     const itemKey = repeat === 0 ? baseKey : `${baseKey}#${repeat + 1}`;
-    const order =
-      (item.invoice ? byNumber.get(item.invoice.toUpperCase()) : undefined) ??
-      (item.consignmentId ? byCid.get(item.consignmentId) : undefined) ??
-      null;
+    const order = findOrderFor(item, index);
     if (!order) {
       return { ...item, itemKey, orderId: null, orderNumber: null, expectedCodPaisa: null, status: 'to_check', reason: 'order_not_found' };
     }
@@ -692,7 +753,8 @@ export interface PayoutStore {
    *  status, it also saves the status from Steadfast's list (a payout first
    *  read as "processing" that is "paid" now); nothing else changes. */
   touchPayout(paymentId: string, at: string, steadfastStatus?: string): Promise<void>;
-  findOrders(invoices: string[], consignmentIds: string[]): Promise<OrderForMatch[]>;
+  /** Fix 72.5: `trackingCodes` too, when Steadfast gave them. */
+  findOrders(invoices: string[], consignmentIds: string[], trackingCodes?: string[]): Promise<OrderForMatch[]>;
   /** Batch 53: the zone delivery fees in Settings (split weights only). */
   zoneFees?(): Promise<ZoneFees>;
   /** Order ids already in a payout other than `payoutId`. */
@@ -825,6 +887,7 @@ export async function syncSteadfastPayouts(
   result.payoutsSeen = all.length;
 
   const stored = await store.storedPayouts(all.map((p) => p.paymentId));
+  const failed: string[] = [];
   for (const summary of all) {
     const before = stored.get(summary.paymentId);
     const stamp = now().toISOString();
@@ -835,56 +898,92 @@ export async function syncSteadfastPayouts(
       await store.touchPayout(summary.paymentId, stamp, status !== null && status !== before.steadfastStatus ? status : undefined);
       continue;
     }
-
-    const detail = await get(`/payments/${encodeURIComponent(summary.paymentId)}`);
-    result.detailsFetched += 1;
-    if (!detail.ok) {
-      if (before) await store.touchPayout(summary.paymentId, stamp);
-      else await store.upsertPayout(baseRow(summary, false, stamp, null));
-      continue;
+    // Fix 72.5: one payout that cannot be saved no longer stops the others,
+    // and why is kept (last_sync_error) instead of being lost.
+    try {
+      await syncOnePayout(get, store, summary, before, stamp, result);
+    } catch (err) {
+      failed.push(`${summary.paymentId}: ${err instanceof Error ? err.message : String(err)}`);
     }
-    const { summary: more, items } = parsePaymentDetail(detail.body);
-    const merged: PayoutSummary = {
-      ...summary,
-      paidAt: summary.paidAt ?? more.paidAt ?? null,
-      amountPaisa: summary.amountPaisa || more.amountPaisa || 0,
-      parcelCount: summary.parcelCount ?? more.parcelCount ?? null,
-      codTotalPaisa: summary.codTotalPaisa ?? more.codTotalPaisa ?? null,
-      feeTotalPaisa: summary.feeTotalPaisa ?? more.feeTotalPaisa ?? null,
-      deliveryTotalPaisa: summary.deliveryTotalPaisa ?? more.deliveryTotalPaisa ?? null,
-      paidBillsPaisa: summary.paidBillsPaisa ?? more.paidBillsPaisa ?? null,
-    };
-    // Batch 62: done only once its parcel lines came back (or Steadfast says
-    // it is final and truly has none). A payout still "processing" with no
-    // lines yet is asked again on the next sync.
-    const payoutId = await store.upsertPayout(baseRow(merged, payoutLinesDone(merged, items.length), stamp, items.length));
-
-    const orders = await store.findOrders(
-      items.map((i) => i.invoice).filter((v): v is string => v !== null),
-      items.map((i) => i.consignmentId).filter((v): v is string => v !== null)
-    );
-    const elsewhere = await store.ordersInOtherPayouts(orders.map((o) => o.id), payoutId);
-    const fees = store.zoneFees ? await store.zoneFees() : DEFAULT_ZONE_FEES;
-    const weights = items.map((i) => {
-      const o = orders.find(
-        (x) =>
-          (i.invoice !== null && x.order_number.toUpperCase() === i.invoice.toUpperCase()) ||
-          (i.consignmentId !== null && x.steadfast_consignment_id === i.consignmentId)
-      );
-      return zoneWeight(o, fees);
-    });
-    const matched = matchItems(allocatePayoutTotals(items, merged, weights), orders, elsewhere);
-    await store.upsertItems(matched.map((m) => payoutItemRow(payoutId, m)));
-    const costs = matched
-      .map((m) => courierCostRow(payoutId, merged.paidAt, m, stamp))
-      .filter((r): r is CourierCostRow => r !== null);
-    if (costs.length > 0) await store.upsertCourierCosts(costs);
-    result.itemsSaved += matched.length;
-    result.toCheck += matched.filter((m) => m.status === 'to_check').length;
+  }
+  if (failed.length > 0) {
+    result.ok = false;
+    const first = `Payout ${failed[0]}`;
+    const more = failed.length > 1 ? ` (and ${failed.length - 1} more)` : '';
+    result.error = result.error ?? `Could not save ${failed.length === 1 ? 'a payout' : `${failed.length} payouts`}. ${first}${more}`;
   }
 
   await store.saveBalance(result.balance, result.error ?? balanceError, now().toISOString());
   return result;
+}
+
+/** Fix 72.5: the delivery fees only weigh how a payout's bills are shared;
+ *  when they cannot be read the usual fees are used, never a stopped sync. */
+async function readZoneFees(store: PayoutStore): Promise<ZoneFees> {
+  if (!store.zoneFees) return DEFAULT_ZONE_FEES;
+  try {
+    return await store.zoneFees();
+  } catch {
+    return DEFAULT_ZONE_FEES;
+  }
+}
+
+/** One payout's parcels: read, matched, saved. The payout is marked synced
+ *  only at the very end (Fix 72.5), so a payout whose lines were not saved
+ *  is read again next time instead of sitting empty as "synced". */
+async function syncOnePayout(
+  get: SteadfastGet,
+  store: PayoutStore,
+  summary: PayoutSummary,
+  before: StoredPayout | undefined,
+  stamp: string,
+  result: SyncResult
+): Promise<void> {
+  const detail = await get(`/payments/${encodeURIComponent(summary.paymentId)}`);
+  result.detailsFetched += 1;
+  if (!detail.ok) {
+    if (before) await store.touchPayout(summary.paymentId, stamp);
+    else await store.upsertPayout(baseRow(summary, false, stamp, null));
+    return;
+  }
+  const { summary: more, items } = parsePaymentDetail(detail.body);
+  const merged: PayoutSummary = {
+    ...summary,
+    paidAt: summary.paidAt ?? more.paidAt ?? null,
+    amountPaisa: summary.amountPaisa || more.amountPaisa || 0,
+    parcelCount: summary.parcelCount ?? more.parcelCount ?? null,
+    codTotalPaisa: summary.codTotalPaisa ?? more.codTotalPaisa ?? null,
+    feeTotalPaisa: summary.feeTotalPaisa ?? more.feeTotalPaisa ?? null,
+    deliveryTotalPaisa: summary.deliveryTotalPaisa ?? more.deliveryTotalPaisa ?? null,
+    paidBillsPaisa: summary.paidBillsPaisa ?? more.paidBillsPaisa ?? null,
+  };
+  const payoutId = await store.upsertPayout(baseRow(merged, false, stamp, items.length));
+
+  const present = (values: (string | null | undefined)[]): string[] =>
+    [...new Set(values.filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim()))];
+  const orders = await store.findOrders(
+    present(items.map((i) => i.invoice)),
+    present(items.map((i) => i.consignmentId)),
+    present(items.map((i) => i.trackingCode))
+  );
+  const elsewhere = await store.ordersInOtherPayouts(orders.map((o) => o.id), payoutId);
+  const fees = await readZoneFees(store);
+  const index = indexOrders(orders);
+  const weights = items.map((i) => zoneWeight(findOrderFor(i, index), fees));
+  const matched = matchItems(allocatePayoutTotals(items, merged, weights), orders, elsewhere);
+  await store.upsertItems(matched.map((m) => payoutItemRow(payoutId, m)));
+  const costs = matched
+    .map((m) => courierCostRow(payoutId, merged.paidAt, m, stamp))
+    .filter((r): r is CourierCostRow => r !== null);
+  if (costs.length > 0) await store.upsertCourierCosts(costs);
+  // Batch 62: done only once its parcel lines came back (or Steadfast says
+  // it is final and truly has none). A payout still "processing" with no
+  // lines yet is asked again on the next sync.
+  if (payoutLinesDone(merged, items.length)) {
+    await store.upsertPayout(baseRow(merged, true, stamp, items.length));
+  }
+  result.itemsSaved += matched.length;
+  result.toCheck += matched.filter((m) => m.status === 'to_check').length;
 }
 
 /** Batch 62: a payout counts as synced only when its parcel lines came
