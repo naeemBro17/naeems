@@ -24,6 +24,9 @@ import '../../styles/adminInventory.css';
 import '../../styles/adminMoney.css';
 import '../../styles/adminReports.css';
 
+/** Fix 72.10: Money's Add money form, opened on Expense. */
+const EXPENSE_FORM = { m: 'add', id: 'expense' };
+
 /** Batch 62: Home's last good copy. */
 interface HomeCopy {
   data: DashboardData | null;
@@ -65,6 +68,8 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
   // Batch 36 Part 1: Steadfast orders not paid after 7 days (only with
   // "View profit & costs"; the database answers nobody else).
   const canSeeCosts = can('view_profit_costs');
+  // Fix 72.10: the same people who may open Money may add an expense.
+  const canAddMoney = canSeeCosts || can('add_money_entries');
   const [unpaidCount, setUnpaidCount] = useState(homeCopy?.unpaidCount ?? 0);
   // Batch 60: "I sent money" wallet requests waiting for a Confirm.
   const [walletWaiting, setWalletWaiting] = useState<WaitingStoreWalletRequest[]>(homeCopy?.walletWaiting ?? []);
@@ -331,6 +336,20 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
           </span>
           <AdminIcon name="chevron-right" />
         </ActionLink>
+      )}
+
+      {canAddMoney && (
+        <div className="adm-home__quick" role="group" aria-label="Quick actions">
+          <ActionLink
+            className="adm-btn adm-home__quick-btn"
+            to={sectionPath('money', EXPENSE_FORM)}
+            onOpen={() => onOpen('money', EXPENSE_FORM)}
+            data-testid="home-add-expense"
+          >
+            <AdminIcon name="receipt" className="adm-icon--sm" />
+            Add expense
+          </ActionLink>
+        </div>
       )}
 
       {isLoading ? (

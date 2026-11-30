@@ -4128,3 +4128,18 @@ a.adm-lrow__open:focus-visible {
     font-feature-settings: normal;
   }
 }
+
+/* Fix 72.10: Home's quick actions (neutral; the page has no orange one). */
+.adm-home__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--adm-s2);
+  margin: 0 0 var(--adm-s3);
+}
+
+.adm-home__quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}

@@ -33,11 +33,12 @@ export function MoneyTab() {
   const openOrder = (orderNumber: string) => navigate(adminPath.order(orderNumber), { state: { fromList: true } });
   const openLot = (lotId: string) => navigate({ search: `?tab=inventory&inv=lot&lot=${encodeURIComponent(lotId)}` });
 
-  if (!can('view_profit_costs')) return <AddMoneyView />;
+  const startKind = view === 'add' && id && KINDS.has(id) ? (id as EntryKind) : null;
+  if (!can('view_profit_costs')) return <AddMoneyView startKind={startKind} />;
 
   switch (view) {
     case 'add':
-      return <AddMoneyView onBack={back} startKind={id && KINDS.has(id) ? (id as EntryKind) : null} />;
+      return <AddMoneyView onBack={back} startKind={startKind} />;
     case 'accounts':
       return <AccountsView onBack={back} onOpen={open} />;
     case 'account':

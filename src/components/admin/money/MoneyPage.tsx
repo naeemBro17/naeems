@@ -48,10 +48,17 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
   const p = data?.profit;
   const pos = data?.position;
 
+  // Fix 72.10: "Add expense" beside "Add money" (neutral: Add money stays
+  // the page's one orange button); it opens the same form on Expense.
   const addButton = (
-    <button type="button" className="adm-btn adm-btn--primary" onClick={() => onOpen('add')} data-testid="money-add">
-      Add money
-    </button>
+    <>
+      <button type="button" className="adm-btn" onClick={() => onOpen('add', 'expense')} data-testid="money-add-expense">
+        Add expense
+      </button>
+      <button type="button" className="adm-btn adm-btn--primary" onClick={() => onOpen('add')} data-testid="money-add">
+        Add money
+      </button>
+    </>
   );
 
   return (
