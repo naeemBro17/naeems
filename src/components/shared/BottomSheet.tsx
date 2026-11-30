@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import { useModalBackClose } from '../../hooks/useModalBackClose';
 
 interface BottomSheetProps {
@@ -15,6 +15,72 @@ interface BottomSheetProps {
   hideClose?: boolean;
   /** Batch 62: a finger dragging the sheet down closes it. */
   swipeToClose?: boolean;
+  /** Fix 72.9: a sheet with a search box. On a phone, once a text box in it
+   *  is focused the sheet fills the visible screen above the keyboard (the
+   *  results list scrolls there) until it closes. */
+  keyboardAware?: boolean;
+}
+
+/** The part of the screen the keyboard leaves visible. */
+interface VisibleArea {
+  top: number;
+  height: number;
+}
+
+function visibleArea(): VisibleArea {
+  const vv = window.visualViewport;
+  return vv ? { top: vv.offsetTop, height: vv.height } : { top: 0, height: window.innerHeight };
+}
+
+function isTextBox(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLTextAreaElement) return true;
+  return target instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'submit', 'reset', 'file', 'range', 'color'].includes(target.type);
+}
+
+/**
+ * Fix 72.9: the visible area while a text box in the sheet has been focused
+ * on a touch screen (null otherwise). Android Chrome and the Facebook
+ * in-app browser keep the page's own height when the keyboard opens, so a
+ * sheet pinned to the bottom sat under the keyboard; window.visualViewport
+ * says what is really visible.
+ */
+function useKeyboardArea(active: boolean, panelRef: { current: HTMLDivElement | null }): VisibleArea | null {
+  const [area, setArea] = useState<VisibleArea | null>(null);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!active || !panel) {
+      setArea(null);
+      return;
+    }
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
+    let grown = false;
+    const update = () => {
+      if (grown) setArea(visibleArea());
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (!isTextBox(e.target)) return;
+      grown = true;
+      update();
+    };
+    panel.addEventListener('focusin', onFocusIn);
+    if (isTextBox(document.activeElement) && panel.contains(document.activeElement)) {
+      grown = true;
+      update();
+    }
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => {
+      panel.removeEventListener('focusin', onFocusIn);
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      setArea(null);
+    };
+  }, [active, panelRef]);
+  return area;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -35,7 +101,17 @@ const CLOSE_ANIMATION_MS = 220;
 /** Batch 62: how far down (px) a swipe must pull the sheet to close it. */
 const SWIPE_CLOSE_PX = 80;
 
-export function BottomSheet({ isOpen, onClose, title, children, headerAction, panelClassName, hideClose = false, swipeToClose = false }: BottomSheetProps) {
+export function BottomSheet({
+  isOpen,
+  onClose,
+  title,
+  children,
+  headerAction,
+  panelClassName,
+  hideClose = false,
+  swipeToClose = false,
+  keyboardAware = false,
+}: BottomSheetProps) {
   // Batch 62: swipe down to close. Only a downward, mostly vertical drag
   // that starts with the sheet scrolled to its top moves it; only its
   // transform changes (no layout), and it snaps back when not pulled far.
@@ -144,18 +220,25 @@ export function BottomSheet({ isOpen, onClose, title, children, headerAction, pa
     };
   }, [isOpen]);
 
+  const keyboardArea = useKeyboardArea(keyboardAware && isOpen && isRendered, panelRef);
+
   if (!isRendered) return null;
 
   return (
     <div
-      className={`sheet-backdrop${isClosing ? ' sheet-backdrop--closing' : ''}`}
+      className={`sheet-backdrop${isClosing ? ' sheet-backdrop--closing' : ''}${keyboardArea ? ' sheet-backdrop--kb' : ''}`}
+      style={
+        keyboardArea
+          ? ({ top: `${keyboardArea.top}px`, height: `${keyboardArea.height}px`, '--sheet-vv-h': `${keyboardArea.height}px` } as CSSProperties)
+          : undefined
+      }
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         ref={panelRef}
-        className={`sheet-panel${panelClassName ? ` ${panelClassName}` : ''}${isClosing ? ' sheet-panel--closing' : ''}`}
+        className={`sheet-panel${panelClassName ? ` ${panelClassName}` : ''}${isClosing ? ' sheet-panel--closing' : ''}${keyboardArea ? ' sheet-panel--kb' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

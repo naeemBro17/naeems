@@ -1,0 +1,34 @@
+/* ================= Fix 72.9: New order → order date, Taken for myself ================= */
+
+.own-top { display: flex; flex-direction: column; gap: 12px; margin: 0 0 12px; }
+@media (min-width: 1024px) { .own-top { margin-bottom: 16px; } }
+.own-top .form-field { margin: 0; }
+
+.own-mode { display: flex; flex-direction: column; gap: 8px; }
+.own-mode__history {
+  align-self: flex-start;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--adm-text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.own-date .form-input { max-width: 220px; }
+
+.own-summary { margin: 10px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--adm-text-2); }
+.own-line-problem { color: var(--adm-red-text); }
+
+.own-history { padding-bottom: 8px; }
+.own-history__empty { margin: 16px 0; text-align: center; font-size: 14px; color: var(--adm-muted); }
+.own-history__list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.own-history__row { padding: 12px; border-radius: 12px; background: var(--adm-card-2); }
+.own-history__top { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.own-history__date { font-size: 13px; font-weight: 600; color: var(--adm-text-2); }
+.own-history__cost { font-size: 15px; font-weight: 700; color: var(--adm-text); }
+.own-history__lines { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--adm-text); }
+.own-history__lines li { display: flex; justify-content: space-between; gap: 12px; }
+.own-history__qty { flex-shrink: 0; color: var(--adm-muted); }
+.own-history__note { margin: 6px 0 0; font-size: 12.5px; color: var(--adm-muted); }
+.own-history__undo { margin-top: 8px; min-height: 36px; }

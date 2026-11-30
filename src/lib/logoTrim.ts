@@ -1,4 +1,5 @@
 import { prepareLogoUpload } from './logoProcess';
+import { decodeImage } from './imageResize';
 
 /* Brand logos auto-fit, whatever Naeem uploads (Batch 26 Part 2): empty
    borders trimmed, at most 800px wide, transparency kept, compressed. All
@@ -15,22 +16,6 @@ export function fitWidth(width: number, height: number, maxWidth: number): { wid
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-function loadImage(file: Blob): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(img);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Could not read the selected image.'));
-    };
-    img.src = url;
-  });
-}
-
 function toWebp(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
@@ -43,13 +28,19 @@ function toWebp(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
 
 /** Trim, resize to at most 800px wide, keep transparency, compress (WebP). */
 export async function trimLogo(file: Blob): Promise<Blob> {
-  const img = await loadImage(file);
+  // Fix 72.9: opened like every photo (createImageBitmap, then an <img>),
+  // so an AVIF logo works too.
+  const img = await decodeImage(file);
   const source = document.createElement('canvas');
-  source.width = img.naturalWidth;
-  source.height = img.naturalHeight;
+  source.width = img.width;
+  source.height = img.height;
   const sctx = source.getContext('2d', { willReadFrequently: true });
-  if (!sctx) throw new Error('Canvas is not supported in this browser.');
-  sctx.drawImage(img, 0, 0);
+  if (!sctx) {
+    img.release();
+    throw new Error('Canvas is not supported in this browser.');
+  }
+  sctx.drawImage(img.source, 0, 0);
+  img.release();
   const pixels = sctx.getImageData(0, 0, source.width, source.height);
   const { box, cleared } = prepareLogoUpload(pixels.data, source.width, source.height);
   if (cleared) sctx.putImageData(pixels, 0, 0);

@@ -24,6 +24,7 @@ export const STAFF_PERMISSIONS: { id: StaffPermission; label: string; hint: stri
   { id: 'manage_customers', label: 'Manage customers', hint: 'Add customers, hide or unhide them, and delete a customer who has no orders. Needs View customers to see the list.' },
   { id: 'view_profit_costs', label: 'View profit & costs', hint: 'See Steadfast payouts (what the courier kept, fees, what you received), Inventory (lots, buy prices, landed cost) and Money (accounts, expenses, investors, profit). Off by default.' },
   { id: 'add_money_entries', label: 'Add money entries', hint: 'Add an expense or move money between accounts, without seeing any profit, balance or list. Off by default.' },
+  { id: 'owner_use', label: 'Taken for myself', hint: 'In New order (needs Create manual orders): take products out of stock for the owner to use. Counted at cost as an expense; no money moves. Off by default.' },
 ];
 
 /** Order permissions that are useless without "View orders" — switching

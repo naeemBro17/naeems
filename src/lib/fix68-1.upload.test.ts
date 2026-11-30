@@ -15,13 +15,12 @@ function storageError(message: string, status?: number, originalError?: unknown)
 describe('Fix 68.1 Part 1: the real reason a photo upload failed', () => {
   it('a photo that cannot be opened', () => {
     expect(describeUploadError(new PhotoStepError('Reading the photo failed', 'decode'))).toBe(
-      'This phone could not open the photo. Try a smaller photo or a screenshot of it.'
+      'This device could not open the photo.'
     );
   });
 
   it('memory, canvas or encoding failed', () => {
-    const line =
-      'The phone ran out of memory while making the photo smaller. Close other apps and try one photo at a time.';
+    const line = 'The phone ran out of memory while making the photo smaller. Close other apps and try again.';
     expect(describeUploadError(new PhotoStepError('Saving the large photo failed', 'memory'))).toBe(line);
     expect(describeUploadError(new RangeError('Array buffer allocation failed'))).toBe(line);
   });
@@ -51,8 +50,9 @@ describe('Fix 68.1 Part 4: phone pickers that give no file type', () => {
     expect(isAcceptedImageType(new File(['x'], 'IMG_2041.JPG', { type: '' }))).toBe(true);
     expect(isAcceptedImageType(new File(['x'], 'invoice.pdf', { type: '' }))).toBe(false);
     expect(isAcceptedImageType(new File(['x'], 'photo.jpg', { type: 'image/jpeg' }))).toBe(true);
-    expect(isAcceptedImageType(new File(['x'], 'anim.gif', { type: 'image/gif' }))).toBe(false);
-    expect(isAcceptedImageType(new File(['x'], 'anim.jpg', { type: 'image/gif' }))).toBe(false);
+    // Fix 72.9: GIF (its first frame) is accepted too.
+    expect(isAcceptedImageType(new File(['x'], 'anim.gif', { type: 'image/gif' }))).toBe(true);
+    expect(isAcceptedImageType(new File(['x'], 'notes.txt', { type: 'text/plain' }))).toBe(false);
   });
 
   it('an accepted file with no type is given the type its name stands for', () => {
@@ -183,19 +183,18 @@ describe('Fix 68.1 Part 2: the photo is decoded once, one step at a time', () =>
     URL.revokeObjectURL = realRevokeObjectURL;
   });
 
-  it('decodes once at the large size, draws the card from the large canvas, encodes one after the other', async () => {
+  it('decodes once (createImageBitmap first), draws the card from the large canvas, encodes one after the other', async () => {
     const pair = await resizeProductPhotoPair(new Blob(['photo'], { type: 'image/jpeg' }));
 
+    // Fix 72.9: createImageBitmap is tried first (it opens AVIF too); the
+    // decoded photo is freed as soon as the large canvas is drawn.
     expect(createImageBitmapMock).toHaveBeenCalledTimes(1);
-    expect(createImageBitmapMock.mock.calls[0][1]).toMatchObject({
-      imageOrientation: 'from-image',
-      resizeWidth: 1400,
-      resizeHeight: 1050,
-    });
+    expect(createImageBitmapMock.mock.calls[0][1]).toEqual({ imageOrientation: 'from-image' });
     expect(bitmapClose).toHaveBeenCalledTimes(1);
 
     expect(canvases).toHaveLength(2);
     const [largeCanvas, cardCanvas] = canvases;
+    expect(largeCanvas.ctx.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 1400, 1050);
     expect(cardCanvas.ctx.drawImage).toHaveBeenCalledWith(largeCanvas, 0, 0, 480, 360);
     expect(events).toEqual(['start 0 image/webp 0.85', 'end 0', 'start 1 image/webp 0.82', 'end 1']);
     expect(largeCanvas.width).toBe(0);

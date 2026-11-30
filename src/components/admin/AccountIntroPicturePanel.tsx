@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { supabase, uploadAdminImage } from '../../lib/supabase';
-import { isAcceptedImageType, MAX_IMAGE_BYTES } from '../../lib/imageResize';
+import { IMAGE_ACCEPT, isAcceptedImageType, MAX_IMAGE_BYTES } from '../../lib/imageResize';
 import { useProducts } from '../../contexts/ProductContext';
 import { useToast } from '../../hooks/useToast';
 
@@ -35,7 +35,7 @@ export function AccountIntroPicturePanel() {
     e.target.value = '';
     if (!file) return;
     if (!isAcceptedImageType(file)) {
-      setFileError('Choose a JPG, PNG, or WebP image.');
+      setFileError('Choose a JPG, PNG, WebP or AVIF image.');
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
@@ -102,7 +102,7 @@ export function AccountIntroPicturePanel() {
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept={IMAGE_ACCEPT}
           onChange={handleFileChange}
           className="visually-hidden"
           aria-label="Choose account intro picture"

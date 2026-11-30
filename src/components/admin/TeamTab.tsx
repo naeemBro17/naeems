@@ -23,6 +23,8 @@ import {
 import { AdminPageHeader, EmptyState, SkeletonRows } from './ui/AdminUi';
 import { AdminIcon } from './ui/AdminIcon';
 import type { StaffPermission, StaffRole, TeamMember } from '../../types';
+import { useAuth } from '../../contexts/AuthContext';
+import { useOwnerUseAccess } from '../../lib/ownerUse';
 
 type TeamView = 'staff' | 'roles';
 const TEAM_VIEWS: readonly TeamView[] = ['staff', 'roles'];
@@ -597,6 +599,11 @@ function RoleSheet({
   const [isSaving, setIsSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const existing = role !== null && role !== 'new' ? role : null;
+  // Fix 72.9: "Taken for myself" only once migration-067 is run (the
+  // database refuses the name before).
+  const { session } = useAuth();
+  const ownerAccess = useOwnerUseAccess(session?.user.id ?? null);
+  const shownPermissions = STAFF_PERMISSIONS.filter((p) => p.id !== 'owner_use' || ownerAccess?.ready === true);
 
   useEffect(() => {
     if (role === null) return;
@@ -660,7 +667,7 @@ function RoleSheet({
 
           <h3 className="team-form__heading">What this role can do</h3>
           <ul className="team-permissions">
-            {STAFF_PERMISSIONS.map((perm) => {
+            {shownPermissions.map((perm) => {
               const isOn = permissions.includes(perm.id);
               return (
                 <li key={perm.id} className="form-field form-field--toggle team-permissions__row">

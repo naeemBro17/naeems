@@ -442,6 +442,11 @@ export interface FormImage {
   /** Saved image's small copy, when one exists — the editor shows it first
    *  (lighter on a phone) and falls back to the full photo. */
   thumbUrl?: string | null;
+  /** Fix 72.9: a new photo's upload — waiting its turn, being made smaller
+   *  and uploaded, or failed (it stays as a tile with its reason). */
+  status?: 'waiting' | 'uploading' | 'failed';
+  /** Why it failed, in one short line. */
+  error?: string | null;
 }
 
 export type ToastType = 'success' | 'error' | 'info';
@@ -702,7 +707,8 @@ export type StaffPermission =
   | 'edit_orders'
   | 'manage_customers'
   | 'view_profit_costs'
-  | 'add_money_entries';
+  | 'add_money_entries'
+  | 'owner_use';
 
 /** The signed-in staff member's own row (Super Admin or moderator). */
 export interface StaffMember {

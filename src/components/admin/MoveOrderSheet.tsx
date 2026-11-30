@@ -68,7 +68,7 @@ export function MoveOrderSheet({ isOpen, orderId, orderNumber, currentOwnerId, o
   };
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title={`Move ${orderNumber} to another customer`} panelClassName="adm-csheet">
+    <BottomSheet isOpen={isOpen} onClose={onClose} title={`Move ${orderNumber} to another customer`} panelClassName="adm-csheet" keyboardAware>
       <div className="adm-csheet__body" data-testid="move-order-sheet">
         {picked === null ? (
           <>

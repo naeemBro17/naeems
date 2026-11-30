@@ -123,7 +123,8 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
             <Line label="Delivery collected" value={p.delivery} sign="+" />
             <Line label="Courier & COD fee" value={p.courier} sign="−" />
             <Line label="Expenses" value={p.expenses} sign="−" testId="money-line-expenses" />
-            <Line label="Stock removed (write-offs)" value={p.write_offs} sign="−" testId="money-line-writeoffs" />
+            {(p.owner_use ?? 0) > 0 && <Line label="Owner use (products)" value={p.owner_use ?? 0} sign="−" testId="money-line-owner-use" />}
+            <Line label="Stock removed (write-offs)" value={p.write_offs - (p.owner_use ?? 0)} sign="−" testId="money-line-writeoffs" />
             <Line label="Cost adjustments" value={p.cost_adjustments} sign={p.cost_adjustments < 0 ? '+' : '−'} />
             <Line label="Net profit" value={p.net_profit} sign="=" strong testId="money-net-profit" />
             <Line label="Investor profit share" value={p.profit_share} sign="−" />

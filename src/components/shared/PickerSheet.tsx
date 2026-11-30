@@ -54,7 +54,7 @@ export function PickerSheet({
   };
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title={title}>
+    <BottomSheet isOpen={isOpen} onClose={onClose} title={title} keyboardAware>
       <div className="picker-sheet">
         <div className="search-bar picker-sheet__search">
           <svg

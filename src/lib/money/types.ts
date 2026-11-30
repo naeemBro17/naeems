@@ -161,6 +161,9 @@ export interface ProfitParts {
   locked_adjustments?: number;
   expenses: number;
   write_offs: number;
+  /** Fix 72.9: the part of write_offs that is "Owner use (products)"
+   *  (absent before migration-067; 0 without "Taken for myself"). */
+  owner_use?: number;
   net_profit: number;
   profit_share: number;
   your_profit: number;

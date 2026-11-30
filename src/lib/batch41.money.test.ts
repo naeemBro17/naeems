@@ -184,6 +184,6 @@ describe('Batch 41 — who sees Money', () => {
 
   it('the new switch "Add money entries" is in the Team list, after "View profit & costs"', () => {
     const ids = STAFF_PERMISSIONS.map((p) => p.id);
-    expect(ids.slice(-2)).toEqual(['view_profit_costs', 'add_money_entries']);
+    expect(ids.indexOf('add_money_entries')).toBe(ids.indexOf('view_profit_costs') + 1);
   });
 });

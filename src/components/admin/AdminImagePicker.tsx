@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
-import { isAcceptedImageType, MAX_IMAGE_BYTES } from '../../lib/imageResize';
+import { IMAGE_ACCEPT, isAcceptedImageType, MAX_IMAGE_BYTES } from '../../lib/imageResize';
 import { uploadAdminImage } from '../../lib/supabase';
 
 interface AdminImagePickerProps {
@@ -39,7 +39,7 @@ export function AdminImagePicker({
 
   const uploadFile = async (file: File) => {
     if (!isAcceptedImageType(file)) {
-      setError('Choose a JPG, PNG, or WebP image.');
+      setError('Choose a JPG, PNG, WebP or AVIF image.');
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
@@ -124,7 +124,7 @@ export function AdminImagePicker({
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={IMAGE_ACCEPT}
         onChange={handleFileChange}
         className="visually-hidden"
         aria-label={label}

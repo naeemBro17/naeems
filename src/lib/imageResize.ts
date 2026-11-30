@@ -11,7 +11,16 @@ export const WEBP_QUALITY = 0.85;
 export const CARD_IMAGE_WIDTH = 480;
 export const CARD_WEBP_QUALITY = 0.82;
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** Fix 72.9: AVIF (photos saved from Amazon and many shops) and GIF (its
+ *  first frame) too. HEIC / HEIF (iPhone camera files) are let through to
+ *  be tried: a browser that can open them makes a WebP like any photo; one
+ *  that can't says so for that photo. Whatever comes in, only WebP (or JPEG
+ *  on a browser that can't make WebP) reaches Storage. */
+const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/heic', 'image/heif'];
+
+/** The file picker's filter (the extensions help pickers that don't know
+ *  the AVIF / HEIC types). */
+export const IMAGE_ACCEPT = `${ACCEPTED_TYPES.join(',')},.avif,.heic,.heif`;
 
 /** Fix 68.1: the type a photo's name stands for, or null. Some phone
  *  pickers hand over a normal JPG with an empty file type. */
@@ -20,6 +29,10 @@ const TYPE_BY_EXTENSION: Record<string, string> = {
   jpeg: 'image/jpeg',
   png: 'image/png',
   webp: 'image/webp',
+  avif: 'image/avif',
+  gif: 'image/gif',
+  heic: 'image/heic',
+  heif: 'image/heif',
 };
 
 function imageTypeFromName(name: string): string | null {
@@ -27,8 +40,8 @@ function imageTypeFromName(name: string): string | null {
   return match ? TYPE_BY_EXTENSION[match[1].toLowerCase()] ?? null : null;
 }
 
-/** A file with a type must be JPG, PNG or WebP; a file with an empty type
- *  (some phone pickers) is accepted when its name ends in one of those. */
+/** A file with a type must be one of ACCEPTED_TYPES; a file with an empty
+ *  type (some phone pickers) is accepted when its name ends in one of them. */
 export function isAcceptedImageType(file: File): boolean {
   if (file.type === '') return imageTypeFromName(file.name) !== null;
   return ACCEPTED_TYPES.includes(file.type);
@@ -42,51 +55,174 @@ export function withImageType(file: File): File {
   return type ? new File([file], file.name, { type, lastModified: file.lastModified }) : file;
 }
 
-/** Shared resize core — draws `source` onto a canvas capped at `maxWidth`
- *  (aspect ratio preserved) and encodes it as WebP at `quality`. Accepts any
- *  Blob, not just a file picker's File, so the same code path resizes a
- *  freshly chosen photo AND an existing photo re-fetched over the network
- *  (see generateCardThumb, used by the one-time thumbnail backfill). */
-function resizeToWidth(source: Blob, maxWidth: number, quality: number): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(source);
-    const img = new Image();
+/** Fix 72.9: an iPhone camera file (HEIC / HEIF), by type or name. */
+export function isHeicFile(file: Blob): boolean {
+  if (/^image\/hei[cf]/i.test(file.type)) return true;
+  const name = file instanceof File ? file.name : '';
+  return /\.hei[cf]$/i.test(name);
+}
 
+/** Fix 68.1: which step of making a photo failed. "decode": the photo
+ *  could not be opened; "memory": a canvas or its file could not be made
+ *  (what a phone does when it runs out of memory). Fix 72.9: "heic": an
+ *  iPhone HEIC photo this browser can't open. */
+export type PhotoStepKind = 'decode' | 'memory' | 'heic';
+
+export class PhotoStepError extends Error {
+  kind: PhotoStepKind;
+
+  constructor(message: string, kind: PhotoStepKind) {
+    super(message);
+    this.name = 'PhotoStepError';
+    this.kind = kind;
+  }
+}
+
+/* ---------------------------------------------------------------- decoding */
+
+/** An opened photo, ready to draw (already turned the right way up). */
+export interface DecodedImage {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  /** Frees the decoded pixels; call as soon as it has been drawn. */
+  release: () => void;
+}
+
+export type ImageDecoder = (file: Blob) => Promise<DecodedImage>;
+
+/** createImageBitmap: decodes off the page, and opens AVIF / WebP / GIF
+ *  (first frame) wherever the browser can. */
+export const decodeWithBitmap: ImageDecoder = async (file) => {
+  if (typeof createImageBitmap !== 'function') throw new Error('createImageBitmap is not available.');
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  if (bitmap.width < 1 || bitmap.height < 1) {
+    bitmap.close();
+    throw new Error('The photo has no size.');
+  }
+  return { source: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
+};
+
+/** An <img> loaded from an object URL (freed when it has loaded). */
+export const decodeWithImageElement: ImageDecoder = (file) =>
+  new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      const scale = Math.min(1, maxWidth / img.naturalWidth);
-      const width = Math.round(img.naturalWidth * scale);
-      const height = Math.round(img.naturalHeight * scale);
-
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        reject(new Error('Canvas is not supported in this browser.'));
+      if (img.naturalWidth < 1 || img.naturalHeight < 1) {
+        reject(new Error('The photo has no size.'));
         return;
       }
-      ctx.drawImage(img, 0, 0, width, height);
-      canvas.toBlob(
-        (blob) => {
-          if (blob) {
-            resolve(blob);
-          } else {
-            reject(new Error('Could not convert image to WebP.'));
-          }
+      resolve({
+        source: img,
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        release: () => {
+          img.src = '';
         },
-        'image/webp',
-        quality
-      );
+      });
     };
-
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      reject(new Error('Could not read the selected image.'));
+      reject(new Error('The browser could not open it.'));
     };
-
     img.src = objectUrl;
   });
+
+export const DEFAULT_DECODERS: readonly ImageDecoder[] = [decodeWithBitmap, decodeWithImageElement];
+
+/**
+ * Fix 72.9: opens a photo with createImageBitmap first, then through an
+ * <img>; only when both fail is the photo marked failed (a HEIC file says
+ * so, see PhotoStepError "heic").
+ */
+export async function decodeImage(file: Blob, decoders: readonly ImageDecoder[] = DEFAULT_DECODERS): Promise<DecodedImage> {
+  let last: unknown = null;
+  for (const decode of decoders) {
+    try {
+      return await decode(file);
+    } catch (error: unknown) {
+      last = error;
+    }
+  }
+  const reason = last instanceof Error ? last.message : 'the browser could not open it.';
+  if (isHeicFile(file)) {
+    throw new PhotoStepError(`Reading the photo failed: an iPhone HEIC photo this browser can't open (${reason})`, 'heic');
+  }
+  throw new PhotoStepError(`Reading the photo failed: ${reason}`, 'decode');
+}
+
+/* ---------------------------------------------------------------- encoding */
+
+function freeCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+function makeCanvas(
+  width: number,
+  height: number,
+  step: string
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    freeCanvas(canvas);
+    throw new PhotoStepError(`${step} failed: the browser could not make a ${width} x ${height} canvas.`, 'memory');
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  return { canvas, ctx };
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+/** WebP, or JPEG at the same size for a browser that cannot make WebP (it
+ *  hands back a PNG, or nothing). `type` makes a second file the same
+ *  format as the first. */
+async function encodePhoto(canvas: HTMLCanvasElement, quality: number, step: string, type = 'image/webp'): Promise<Blob> {
+  let blob = await canvasToBlob(canvas, type, quality);
+  if (type === 'image/webp' && (!blob || blob.type !== 'image/webp')) {
+    blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+  }
+  if (!blob) {
+    throw new PhotoStepError(`${step} failed: the browser could not turn the picture into a file.`, 'memory');
+  }
+  return blob;
+}
+
+/** A box scaled down (never up) to `maxWidth` wide. */
+function scaledToWidth(width: number, height: number, maxWidth: number): { width: number; height: number } {
+  const scale = Math.min(1, maxWidth / width);
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** Shared resize core — opens `source` (decodeImage), draws it onto a
+ *  canvas capped at `maxWidth` (aspect ratio preserved) and encodes it as
+ *  WebP at `quality` (JPEG where WebP can't be made). Accepts any Blob, so
+ *  the same code resizes a freshly chosen photo AND an existing photo
+ *  re-fetched over the network (see generateCardThumb). */
+async function resizeToWidth(source: Blob, maxWidth: number, quality: number): Promise<Blob> {
+  const decoded = await decodeImage(source);
+  const size = scaledToWidth(decoded.width, decoded.height, maxWidth);
+  let canvas: HTMLCanvasElement;
+  try {
+    const made = makeCanvas(size.width, size.height, 'Making the photo smaller');
+    canvas = made.canvas;
+    made.ctx.drawImage(decoded.source, 0, 0, size.width, size.height);
+  } finally {
+    decoded.release();
+  }
+  try {
+    return await encodePhoto(canvas, quality, 'Saving the photo');
+  } finally {
+    freeCanvas(canvas);
+  }
 }
 
 /**
@@ -120,20 +256,10 @@ export const RECEIPT_PHOTO_TRIES: readonly { longest: number; quality: number }[
   { longest: 900, quality: 0.5 },
 ];
 
-function imageSize(source: Blob): Promise<{ width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(source);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error('Could not read the selected image.'));
-    };
-    img.src = objectUrl;
-  });
+async function imageSize(source: Blob): Promise<{ width: number; height: number }> {
+  const decoded = await decodeImage(source);
+  decoded.release();
+  return { width: decoded.width, height: decoded.height };
 }
 
 export async function resizeReceiptPhoto(file: Blob): Promise<Blob> {
@@ -171,154 +297,23 @@ export async function resizeBillPhoto(file: Blob): Promise<Blob> {
   throw new Error('This photo could not be made small enough. Try a photo of just the bill.');
 }
 
-/** Fix 68.1: which step of making a product photo failed. "decode": the
- *  photo could not be opened; "memory": a canvas or its file could not be
- *  made (what a phone does when it runs out of memory). */
-export type PhotoStepKind = 'decode' | 'memory';
-
-export class PhotoStepError extends Error {
-  kind: PhotoStepKind;
-
-  constructor(message: string, kind: PhotoStepKind) {
-    super(message);
-    this.name = 'PhotoStepError';
-    this.kind = kind;
-  }
-}
-
 /** Fix 68.1: a product photo's two files, large (1400 px) and card (480 px). */
 export interface ProductPhotoPair {
   large: Blob;
   card: Blob;
 }
 
-interface DecodedPhoto {
-  source: CanvasImageSource;
-  width: number;
-  height: number;
-  release: () => void;
-}
-
-/** Reads the photo's header (its size, already turned the right way up).
- *  The pixels are only decoded when the image is drawn. */
-function loadImageElement(source: Blob): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(source);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve(img);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new PhotoStepError('Reading the photo failed: the browser could not open it.', 'decode'));
-    };
-    img.src = objectUrl;
-  });
-}
-
-/** The size of the large copy: MAX_IMAGE_WIDTH wide at most, never enlarged. */
-function largeSize(width: number, height: number): { width: number; height: number } {
-  const scale = Math.min(1, MAX_IMAGE_WIDTH / width);
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
-}
-
-/**
- * Decodes the photo once. A big photo is decoded straight at the large size
- * by createImageBitmap, so the phone never holds the full camera-size pixels.
- * Without createImageBitmap (or when it fails, or gives a different size
- * than asked) the <img> already loaded for the size is drawn instead.
- */
-async function decodeProductPhoto(file: Blob): Promise<DecodedPhoto> {
-  const img = await loadImageElement(file);
-  const width = img.naturalWidth;
-  const height = img.naturalHeight;
-  if (width < 1 || height < 1) {
-    throw new PhotoStepError('Reading the photo failed: it has no size.', 'decode');
-  }
-  const target = largeSize(width, height);
-  if (typeof createImageBitmap === 'function') {
-    try {
-      const options: ImageBitmapOptions =
-        target.width < width
-          ? {
-              imageOrientation: 'from-image',
-              resizeWidth: target.width,
-              resizeHeight: target.height,
-              resizeQuality: 'high',
-            }
-          : { imageOrientation: 'from-image' };
-      const bitmap = await createImageBitmap(file, options);
-      // A browser that sized the photo before turning it upright would
-      // squash it; its size then differs from the one asked for.
-      if (Math.abs(bitmap.width - target.width) <= 1 && Math.abs(bitmap.height - target.height) <= 1) {
-        return { source: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
-      }
-      bitmap.close();
-    } catch {
-      // Falls back to drawing the <img> below.
-    }
-  }
-  return {
-    source: img,
-    width,
-    height,
-    release: () => {
-      img.src = '';
-    },
-  };
-}
-
-function freeCanvas(canvas: HTMLCanvasElement): void {
-  canvas.width = 0;
-  canvas.height = 0;
-}
-
-function makeCanvas(
-  width: number,
-  height: number,
-  step: string
-): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    freeCanvas(canvas);
-    throw new PhotoStepError(`${step} failed: the browser could not make a ${width} x ${height} canvas.`, 'memory');
-  }
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  return { canvas, ctx };
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-}
-
-/** WebP, or JPEG for a browser that cannot make WebP (it hands back a PNG
- *  instead). `type` makes the card the same format as the large file. */
-async function encodePhoto(canvas: HTMLCanvasElement, quality: number, step: string, type = 'image/webp'): Promise<Blob> {
-  let blob = await canvasToBlob(canvas, type, quality);
-  if (blob && type === 'image/webp' && blob.type !== 'image/webp') {
-    blob = await canvasToBlob(canvas, 'image/jpeg', quality);
-  }
-  if (!blob) {
-    throw new PhotoStepError(`${step} failed: the browser could not turn the picture into a file.`, 'memory');
-  }
-  return blob;
-}
-
 /**
  * Fix 68.1: the large (1400 px, WebP 0.85) and card (480 px, WebP 0.82)
  * files of a new product photo, made one step at a time so a phone holds as
- * little as possible: the photo is decoded once, the card is drawn from the
- * large canvas (not the original), the two files are made one after the
- * other, and each picture is freed as soon as it has been used.
+ * little as possible: the photo is decoded once (Fix 72.9: createImageBitmap
+ * first, then an <img>) and freed as soon as the large canvas is drawn, the
+ * card is drawn from the large canvas (not the original), and the two files
+ * are made one after the other.
  */
-export async function resizeProductPhotoPair(file: Blob): Promise<ProductPhotoPair> {
-  const decoded = await decodeProductPhoto(file);
-  const size = largeSize(decoded.width, decoded.height);
+export async function resizeProductPhotoPair(file: Blob, decoders: readonly ImageDecoder[] = DEFAULT_DECODERS): Promise<ProductPhotoPair> {
+  const decoded = await decodeImage(file, decoders);
+  const size = scaledToWidth(decoded.width, decoded.height, MAX_IMAGE_WIDTH);
   let largeCanvas: HTMLCanvasElement;
   try {
     const made = makeCanvas(size.width, size.height, 'Making the large photo');
@@ -332,12 +327,10 @@ export async function resizeProductPhotoPair(file: Blob): Promise<ProductPhotoPa
   let cardCanvas: HTMLCanvasElement;
   try {
     large = await encodePhoto(largeCanvas, WEBP_QUALITY, 'Saving the large photo');
-    const scale = Math.min(1, CARD_IMAGE_WIDTH / size.width);
-    const cardWidth = Math.max(1, Math.round(size.width * scale));
-    const cardHeight = Math.max(1, Math.round(size.height * scale));
-    const made = makeCanvas(cardWidth, cardHeight, 'Making the card photo');
+    const card = scaledToWidth(size.width, size.height, CARD_IMAGE_WIDTH);
+    const made = makeCanvas(card.width, card.height, 'Making the card photo');
     cardCanvas = made.canvas;
-    made.ctx.drawImage(largeCanvas, 0, 0, cardWidth, cardHeight);
+    made.ctx.drawImage(largeCanvas, 0, 0, card.width, card.height);
   } finally {
     freeCanvas(largeCanvas);
   }

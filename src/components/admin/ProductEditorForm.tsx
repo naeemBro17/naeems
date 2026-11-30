@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { MoneyInput } from '../shared/MoneyInput';
 import { supabase, STORAGE_BUCKET, storagePathFromUrl, productCardPath, smallCopyPath } from '../../lib/supabase';
 import { slugify } from '../../lib/format';
@@ -7,6 +7,7 @@ import { nextSku } from '../../lib/sku';
 import { statusFromQuantity } from '../../lib/stockStatus';
 import { productImages, generateCardThumb, isSmallCopy, uploadProductPhoto } from '../../lib/productImages';
 import { describeUploadError } from '../../lib/uploadError';
+import { PhotosFailedError, photosFailedMessage, runOneAtATime } from '../../lib/photoQueue';
 import { sanitizeSkinValues, SKIN_TYPES } from '../../lib/skinFields';
 import { CONCERN_MAX, matchConcerns, sameConcern, serializeConcernEntries, withConcernEntry } from '../../lib/concerns';
 import { saveSettings } from '../../lib/settingsLists';
@@ -223,6 +224,23 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // Fix 72.9: "Adding photo 3 of 10", and the card copy of each photo
+  // uploaded by a Save that then stopped on a failed photo (by its address).
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
+  const uploadedCards = useRef(new Map<string, string>());
+  const patchImage = (id: string, patch: Partial<FormImage>) =>
+    setImages((prev) => prev.map((img) => (img.id === id ? { ...img, ...patch } : img)));
+  /** A new photo now in Storage: its tile shows the stored photo. */
+  const keepUploaded = (id: string, done: { url: string; cardUrl: string }) => {
+    uploadedCards.current.set(done.url, done.cardUrl);
+    patchImage(id, {
+      url: done.url,
+      file: null,
+      thumbUrl: isSmallCopy(done.url, done.cardUrl) ? done.cardUrl : null,
+      status: undefined,
+      error: null,
+    });
+  };
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [isSavingCategory, setIsSavingCategory] = useState(false);
@@ -424,6 +442,10 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
       });
     }
 
+    // Fix 72.9: photos uploaded by an earlier Save that stopped (another
+    // photo failed) already have their card copy.
+    for (const [url, cardUrl] of uploadedCards.current) existingThumbByUrl.set(url, cardUrl);
+
     // Also true when a kept image still needs its thumb backfilled — that
     // does real network work (fetch + resize + upload) even though no new
     // file was chosen, and the admin should see the same spinner for it.
@@ -432,20 +454,51 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
     );
     if (hasNewFiles) setIsUploadingImage(true);
     try {
+      // Fix 72.9: new photos one at a time (a phone ran out of memory
+      // making ten at once). One that fails stays as a tile with its
+      // reason; the others go on and stay added.
+      const pending = images.filter((img) => img.url === null && img.file !== null);
+      const uploaded = new Map<string, { url: string; cardUrl: string }>();
+      if (pending.length > 0) {
+        const pendingIds = new Set(pending.map((img) => img.id));
+        setImages((prev) => prev.map((img) => (pendingIds.has(img.id) ? { ...img, status: 'waiting', error: null } : img)));
+        await runOneAtATime(
+          pending,
+          (img) => uploadProductPhoto(img.file as File),
+          (step) => {
+            const id = pending[step.index].id;
+            if (step.state === 'start') {
+              setUploadProgress({ current: step.index + 1, total: pending.length });
+              patchImage(id, { status: 'uploading' });
+            } else if (step.state === 'done') {
+              uploaded.set(id, step.value);
+              keepUploaded(id, step.value);
+            } else {
+              console.error('Product photo upload failed', step.error);
+              patchImage(id, { status: 'failed', error: describeUploadError(step.error) });
+            }
+          }
+        );
+        setUploadProgress(null);
+        const failed = pending.length - uploaded.size;
+        if (failed > 0) throw new PhotosFailedError(failed);
+      }
+
       const urls: string[] = [];
       const thumbUrls: string[] = [];
       for (const image of images) {
+        const done = uploaded.get(image.id);
+        if (done) {
+          urls.push(done.url);
+          thumbUrls.push(done.cardUrl);
+          continue;
+        }
         if (image.url !== null) {
           urls.push(image.url);
           thumbUrls.push(
             existingThumbByUrl.get(image.url) ?? (await generateCardThumb(image.url))
           );
-          continue;
         }
-        if (!image.file) continue;
-        const uploaded = await uploadProductPhoto(image.file);
-        urls.push(uploaded.url);
-        thumbUrls.push(uploaded.cardUrl);
       }
 
       if (removedPaths.length > 0) {
@@ -458,7 +511,22 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
 
       return { urls, thumbUrls };
     } finally {
+      setUploadProgress(null);
       if (hasNewFiles) setIsUploadingImage(false);
+    }
+  };
+
+  /** Fix 72.9: a failed photo's Try again — made smaller and uploaded on
+   *  its own; it then stays added (Save keeps it). */
+  const retryPhoto = async (id: string) => {
+    const image = images.find((img) => img.id === id);
+    if (!image?.file || isSaving) return;
+    patchImage(id, { status: 'uploading', error: null });
+    try {
+      keepUploaded(id, await uploadProductPhoto(image.file));
+    } catch (error: unknown) {
+      console.error('Product photo upload failed', error);
+      patchImage(id, { status: 'failed', error: describeUploadError(error) });
     }
   };
 
@@ -490,8 +558,12 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
     try {
       ({ urls: imageUrls, thumbUrls: imageThumbUrls } = await resolveImageUrls());
     } catch (error: unknown) {
-      console.error('Product photo upload failed', error);
-      setUploadError(`Upload failed. ${describeUploadError(error)}`);
+      // Fix 72.9: failed photos are shown on their own tiles (the message
+      // under the grid counts them).
+      if (!(error instanceof PhotosFailedError)) {
+        console.error('Product photo upload failed', error);
+        setUploadError(`Upload failed. ${describeUploadError(error)}`);
+      }
       setIsSaving(false);
       return;
     }
@@ -572,6 +644,7 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
 
     // The photos are now saved addresses: a second Save must not upload
     // the same files again.
+    uploadedCards.current.clear();
     setImages(
       imageUrls.map((url, i) => ({
         id: `existing-${nextImageKey++}`,
@@ -586,6 +659,8 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
     showToast(footerVariant === 'page' ? 'Saved' : product ? 'Product updated' : 'Product added');
     if (savedId) onSaved(savedId);
   };
+
+  const failedPhotos = images.filter((img) => img.status === 'failed').length;
 
   const requiredEmpty =
     form.name.trim() === '' || form.retail_price.trim() === '';
@@ -720,11 +795,25 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
               ]);
             }}
             onRemove={(id) => {
+              // Fix 72.9: a photo uploaded by a Save that stopped is not on
+              // the product yet; removing it deletes its files (best effort).
+              const removed = images.find((img) => img.id === id);
+              const unsaved = removed?.url && uploadedCards.current.has(removed.url) ? removed.url : null;
+              const path = unsaved ? storagePathFromUrl(unsaved) : null;
+              if (unsaved) uploadedCards.current.delete(unsaved);
+              if (path) {
+                void supabase.storage
+                  .from(STORAGE_BUCKET)
+                  .remove([path, productCardPath(path)])
+                  .catch(() => undefined);
+              }
               setImages((prev) => prev.filter((img) => img.id !== id));
             }}
             onReorder={setImages}
             isUploading={isUploadingImage}
-            uploadError={uploadError}
+            uploadError={failedPhotos > 0 ? photosFailedMessage(failedPhotos) : uploadError}
+            onRetryUpload={(id) => void retryPhoto(id)}
+            uploadProgress={uploadProgress}
           />
         </div>
       </FormSection>

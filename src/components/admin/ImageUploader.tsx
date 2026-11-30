@@ -27,7 +27,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { isAcceptedImageType, MAX_IMAGE_BYTES, withImageType } from '../../lib/imageResize';
+import { IMAGE_ACCEPT, isAcceptedImageType, MAX_IMAGE_BYTES, withImageType } from '../../lib/imageResize';
 import type { FormImage } from '../../types';
 
 interface ImageUploaderProps {
@@ -45,6 +45,10 @@ interface ImageUploaderProps {
    *  on a computer, 3 on a phone) with a "+ Add photos" tile; 'row' = the
    *  scrolling row (default). */
   layout?: 'row' | 'tiles';
+  /** Fix 72.9: try one failed photo again (its tile's Try again). */
+  onRetryUpload?: (id: string) => void;
+  /** Fix 72.9: "Adding photo 3 of 10" while new photos go up one at a time. */
+  uploadProgress?: { current: number; total: number } | null;
 }
 
 /** Batch 33: a finger holds this long before a thumbnail lifts, so a normal
@@ -66,6 +70,8 @@ interface ThumbProps {
   index: number;
   count: number;
   onRemove: (id: string) => void;
+  /** Fix 72.9: try a failed photo again. */
+  onRetryUpload?: (id: string) => void;
 }
 
 /**
@@ -75,7 +81,7 @@ interface ThumbProps {
  * a saved photo tries its small copy, then the full photo. If nothing
  * loads, a calm placeholder with Retry — never the browser's broken icon.
  */
-function SortableThumb({ image, index, count, onRemove }: ThumbProps) {
+function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbProps) {
   const {
     attributes,
     listeners,
@@ -121,6 +127,40 @@ function SortableThumb({ image, index, count, onRemove }: ThumbProps) {
     transform: CSS.Translate.toString(transform),
     transition,
   };
+
+  // Fix 72.9: a photo that could not be added stays as a tile: a small red
+  // mark, its file name, the reason, Try again and Remove.
+  if (image.status === 'failed') {
+    const name = image.file?.name ?? `Photo ${index + 1}`;
+    const retryUpload = () => onRetryUpload?.(image.id);
+    return (
+      <li
+        ref={setNodeRef}
+        className="image-uploader__item image-uploader__item--failed"
+        style={style}
+        data-testid="image-uploader-failed"
+        data-image-id={image.id}
+      >
+        <button type="button" className="image-uploader__failed-body" onClick={retryUpload} aria-label={`Try adding ${name} again`}>
+          <span className="image-uploader__failed-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+              <path d="M12 7v6M12 17h.01" />
+            </svg>
+          </span>
+          <span className="image-uploader__failed-name">{name}</span>
+          <span className="image-uploader__failed-reason" title={image.error ?? undefined}>{image.error ?? 'Could not be added.'}</span>
+        </button>
+        <span className="image-uploader__failed-actions">
+          <button type="button" className="image-uploader__failed-btn" onClick={retryUpload} data-testid="image-uploader-try-again">
+            Try again
+          </button>
+          <button type="button" className="image-uploader__failed-btn" onClick={() => onRemove(image.id)} data-testid="image-uploader-remove-failed">
+            Remove
+          </button>
+        </span>
+      </li>
+    );
+  }
 
   return (
     <li
@@ -179,6 +219,12 @@ function SortableThumb({ image, index, count, onRemove }: ThumbProps) {
         />
       )}
       {index === 0 && <span className="image-uploader__main-tag">Main</span>}
+      {(image.status === 'waiting' || image.status === 'uploading') && (
+        <span className={`image-uploader__state image-uploader__state--${image.status}`} data-testid={`image-uploader-${image.status}`}>
+          {image.status === 'uploading' && <span className="spinner" aria-hidden="true" />}
+          <span>{image.status === 'uploading' ? 'Adding…' : 'Waiting'}</span>
+        </span>
+      )}
       <button
         type="button"
         className="image-uploader__remove"
@@ -210,8 +256,11 @@ export function ImageUploader({
   isUploading,
   uploadError,
   layout = 'row',
+  onRetryUpload,
+  uploadProgress = null,
 }: ImageUploaderProps) {
   const tiles = layout === 'tiles';
+
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [isFileOver, setIsFileOver] = useState(false);
@@ -240,7 +289,7 @@ export function ImageUploader({
     const accepted: File[] = [];
     for (const file of files) {
       if (!isAcceptedImageType(file)) {
-        rejected.push(`'${file.name}' is not a JPG, PNG, or WebP image.`);
+        rejected.push(`'${file.name}' is not a JPG, PNG, WebP, AVIF or GIF image.`);
       } else if (file.size > MAX_IMAGE_BYTES) {
         rejected.push(`'${file.name}' exceeds 10MB.`);
       } else {
@@ -316,7 +365,7 @@ export function ImageUploader({
           <p className="image-uploader__hint">
             Drag &amp; drop images, or tap to choose
           </p>
-          <p className="image-uploader__sub-hint">JPG, PNG or WebP — max 10MB each</p>
+          <p className="image-uploader__sub-hint">JPG, PNG, WebP or AVIF, max 10MB each</p>
         </div>
       ) : (
         <>
@@ -343,6 +392,7 @@ export function ImageUploader({
                       setFileError(null);
                       onRemove(id);
                     }}
+                    onRetryUpload={onRetryUpload}
                   />
                 ))}
                 <li className="image-uploader__item image-uploader__item--add">
@@ -379,12 +429,18 @@ export function ImageUploader({
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={IMAGE_ACCEPT}
         multiple
         onChange={handleInputChange}
         className="visually-hidden"
         aria-label="Choose product image files"
       />
+
+      {uploadProgress && (
+        <p className="image-uploader__sub-hint image-uploader__queue" role="status" data-testid="image-uploader-progress">
+          Adding photo {uploadProgress.current} of {uploadProgress.total}
+        </p>
+      )}
 
       {isUploading && (
         <div

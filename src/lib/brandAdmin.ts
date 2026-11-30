@@ -16,7 +16,7 @@ export const BRAND_MEDIA_BUCKET = 'brand-media';
  *  (≤ 1.5 MB) before it is stored, so a normal phone clip is fine. */
 export const BRAND_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 export const BRAND_VIDEO_TYPES = ['video/mp4', 'video/webm'];
-export const BRAND_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const BRAND_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 export const BRAND_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 /** Postgres "foreign key" refusal: the brand still has products. */
@@ -168,7 +168,7 @@ export function checkMediaFile(kind: MediaKind, file: File): string | null {
     }
     return null;
   }
-  if (!BRAND_IMAGE_TYPES.includes(file.type)) return 'Choose a PNG, JPG or WebP image.';
+  if (!BRAND_IMAGE_TYPES.includes(file.type)) return 'Choose a PNG, JPG, WebP or AVIF image.';
   if (file.size > BRAND_IMAGE_MAX_BYTES) return 'This image is over 10 MB. Choose a smaller one.';
   return null;
 }
