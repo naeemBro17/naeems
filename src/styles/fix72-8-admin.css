@@ -1,0 +1,29 @@
+/* Fix 72.8: Merge into another product and Possible duplicates. Neutral
+   only: the page's one orange stays its Add button. */
+.adm-merge { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+.adm-merge__label { margin: 6px 0 0; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted); }
+.adm-merge__hint { margin: 0; font-size: 13px; line-height: 1.4; color: var(--color-text-muted); }
+.adm-merge__card { border: 1px solid var(--color-border); border-radius: 14px; padding: 10px; background: var(--color-surface); }
+.adm-merge__card--row { display: flex; align-items: center; gap: 10px; }
+.adm-merge__card--row .adm-merge__prod { flex: 1; }
+.adm-merge__prod { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }
+.adm-merge__img { flex: none; width: 48px; height: 48px; border-radius: 10px; overflow: hidden; background: var(--color-bg-secondary); }
+.adm-merge__img img { width: 100%; height: 100%; object-fit: contain; }
+.adm-merge__txt { display: flex; flex-direction: column; min-width: 0; }
+.adm-merge__txt b { font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.adm-merge__txt small { font-size: 12.5px; color: var(--color-text-muted); }
+.adm-merge__pick { display: flex; flex-direction: column; gap: 8px; }
+.adm-merge__list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--color-border); border-radius: 14px; overflow: hidden; max-height: 320px; overflow-y: auto; }
+.adm-merge__list li { border-bottom: 1px solid var(--color-border); }
+.adm-merge__list li:last-child { border-bottom: 0; }
+.adm-merge__list .adm-merge__hint { padding: 12px; }
+.adm-merge__choice { display: block; width: 100%; padding: 8px 10px; border: 0; background: var(--color-surface); font-family: inherit; cursor: pointer; }
+.adm-merge__opts { display: flex; flex-direction: column; gap: 8px; }
+.adm-merge__opt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; align-items: center; font-size: 13.5px; font-weight: 600; color: var(--color-text-primary); }
+.adm-merge__opt span { overflow-wrap: anywhere; }
+.adm-merge__preview { margin: 4px 0 0; padding: 12px; border-radius: 12px; background: var(--color-bg-secondary); font-size: 13.5px; line-height: 1.45; color: var(--color-text-primary); }
+.adm-merge__go { width: 100%; margin-top: 4px; background: var(--color-text-primary); color: var(--color-bg); border: 0; }
+.adm-merge__go:disabled { opacity: 0.4; }
+.adm-merge__group { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--color-border); }
+.adm-merge__group:first-of-type { border-top: 0; padding-top: 0; }
+@media (max-width: 420px) { .adm-merge__opt { grid-template-columns: 1fr; gap: 4px; } }
