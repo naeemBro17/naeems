@@ -7,6 +7,13 @@ import { categoryShares, dayText, monthRange, monthText, moneyText } from '../..
 import type { MoneyAccount, MoneyCategory, MoneyMovement } from '../../../lib/money/types';
 import { AdminPageHeader, EmptyState, ListGroup, ListRow, SkeletonRows } from '../ui/AdminUi';
 import type { MoneyOpen } from './moneyNav';
+import { useAuth } from '../../../contexts/AuthContext';
+import { fetchOwnerUseEntries, type OwnerUseEntry } from '../../../lib/ownerUse';
+
+/** Fix 72.9: the made-up category of "Taken for myself" (products at
+ *  cost; no account, no money moved). */
+const OWNER_USE = '__owner_use';
+const OWNER_USE_NAME = 'Owner use (products)';
 
 function lastMonths(today: string, count: number): string[] {
   const [y, m] = today.slice(0, 7).split('-').map(Number);
@@ -25,6 +32,9 @@ export function ExpensesView({ onBack, onOpen }: { onBack: () => void; onOpen: M
   const [rows, setRows] = useState<LoadState<MoneyMovement[]> | null>(null);
   const [categories, setCategories] = useState<MoneyCategory[]>([]);
   const [accounts, setAccounts] = useState<MoneyAccount[]>([]);
+  const { can } = useAuth();
+  const canOwnerUse = can('owner_use');
+  const [ownerUse, setOwnerUse] = useState<OwnerUseEntry[]>([]);
 
   useEffect(() => {
     void Promise.all([fetchCategories(), fetchAccounts()]).then(([c, a]) => {
@@ -40,22 +50,36 @@ export function ExpensesView({ onBack, onOpen }: { onBack: () => void; onOpen: M
     void fetchMovements({ from, to, types: ['expense'] }).then((answer) => {
       if (alive) setRows(answer);
     });
+    setOwnerUse([]);
+    if (canOwnerUse) {
+      void fetchOwnerUseEntries({ from, to }).then((list) => {
+        if (alive) setOwnerUse(list ?? []);
+      });
+    }
     return () => {
       alive = false;
     };
-  }, [month]);
+  }, [month, canOwnerUse]);
 
   const all = rows?.kind === 'ready' ? rows.data : [];
-  const shown = categoryId ? all.filter((r) => r.category_id === categoryId) : all;
-  const total = shown.reduce((s, r) => s - r.amount, 0);
+  const shown = categoryId === OWNER_USE ? [] : categoryId ? all.filter((r) => r.category_id === categoryId) : all;
+  const shownOwnerUse = categoryId === '' || categoryId === OWNER_USE ? ownerUse : [];
+  const ownerUseTotal = shownOwnerUse.reduce((s, e) => s + e.total_cost, 0);
+  const total = shown.reduce((s, r) => s - r.amount, 0) + ownerUseTotal;
   const shares = useMemo(() => {
     const byCat = new Map<string, number>();
     for (const r of all) byCat.set(r.category_id ?? '', (byCat.get(r.category_id ?? '') ?? 0) - r.amount);
-    const list = [...byCat.entries()].map(([id, amount]) => ({ id, name: categories.find((c) => c.id === id)?.name ?? '—', amount }));
+    const ownTotal = ownerUse.reduce((s, e) => s + e.total_cost, 0);
+    if (ownTotal > 0) byCat.set(OWNER_USE, ownTotal);
+    const list = [...byCat.entries()].map(([id, amount]) => ({
+      id,
+      name: id === OWNER_USE ? OWNER_USE_NAME : categories.find((c) => c.id === id)?.name ?? '—',
+      amount,
+    }));
     list.sort((a, b) => b.amount - a.amount);
     return categoryShares(list);
-  }, [all, categories]);
-  const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? '—';
+  }, [all, categories, ownerUse]);
+  const catName = (id: string | null) => (id === OWNER_USE ? OWNER_USE_NAME : categories.find((c) => c.id === id)?.name ?? '—');
   const accName = (id: string) => accounts.find((a) => a.id === id)?.name ?? '—';
 
   return (
@@ -81,6 +105,7 @@ export function ExpensesView({ onBack, onOpen }: { onBack: () => void; onOpen: M
                 {c.name}
               </option>
             ))}
+            {canOwnerUse && <option value={OWNER_USE}>{OWNER_USE_NAME}</option>}
           </select>
         </label>
       </div>
@@ -111,7 +136,25 @@ export function ExpensesView({ onBack, onOpen }: { onBack: () => void; onOpen: M
                 </div>
               ))}
           </div>
-          {shown.length === 0 ? (
+          {shownOwnerUse.length > 0 && (
+            <div className="inv-list" data-testid="money-expenses-owner-use">
+              {shownOwnerUse.map((e) => (
+                <div key={e.entry_id} className="inv-lot">
+                  <span className="inv-lot__main">
+                    <span className="inv-lot__title">{OWNER_USE_NAME}</span>
+                    <span className="inv-lot__sub">
+                      {dayText(e.write_date)} · No money moved · {e.lines.map((l) => `${l.units} ${l.unit} ${l.label}`).join(', ')}
+                      {e.note ? ` · ${e.note}` : ''}
+                    </span>
+                  </span>
+                  <span className="inv-lot__side">
+                    <b>{moneyText(e.total_cost)}</b>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          {shown.length === 0 && shownOwnerUse.length === 0 ? (
             <EmptyState icon="receipt" title="No expenses" hint="Tap Add an expense, or Money → Add money." />
           ) : (
             <div className="inv-list" data-testid="money-expenses">

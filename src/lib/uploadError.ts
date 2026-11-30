@@ -59,13 +59,17 @@ function cut(text: string): string {
   return oneLine.length > MAX_DETAIL_LENGTH ? `${oneLine.slice(0, MAX_DETAIL_LENGTH - 3)}...` : oneLine;
 }
 
-const DECODE_LINE = 'This phone could not open the photo. Try a smaller photo or a screenshot of it.';
-const MEMORY_LINE =
-  'The phone ran out of memory while making the photo smaller. Close other apps and try one photo at a time.';
+// Fix 72.9: one short reason per photo (the photo's own tile shows it).
+const DECODE_LINE = 'This device could not open the photo.';
+const HEIC_LINE = 'This photo is in iPhone HEIC format. Open it and share it as JPG, then add it again.';
+const MEMORY_LINE = 'The phone ran out of memory while making the photo smaller. Close other apps and try again.';
 const NETWORK_LINE = 'The connection dropped while uploading. Check the internet and try again.';
 
 export function describeUploadError(error: unknown): string {
-  if (error instanceof PhotoStepError) return error.kind === 'decode' ? DECODE_LINE : MEMORY_LINE;
+  if (error instanceof PhotoStepError) {
+    if (error.kind === 'heic') return HEIC_LINE;
+    return error.kind === 'decode' ? DECODE_LINE : MEMORY_LINE;
+  }
   if (isNetworkFailure(error)) return NETWORK_LINE;
   if (isStorageError(error)) {
     const status = uploadErrorStatus(error);

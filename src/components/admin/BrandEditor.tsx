@@ -150,7 +150,7 @@ function MediaField({
   };
 
   const isVideo = kind === 'video';
-  const accept = isVideo ? 'video/mp4,video/webm' : 'image/png,image/jpeg,image/webp';
+  const accept = isVideo ? 'video/mp4,video/webm' : 'image/png,image/jpeg,image/webp,image/avif,.avif';
 
   return (
     <div className="form-field adm-media-field">

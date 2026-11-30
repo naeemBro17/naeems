@@ -9386,6 +9386,67 @@ html.vt-fade::view-transition-new(root) {
   margin-top: var(--space-4);
 }
 
+/* ---------- Sheets with a search box, above the phone keyboard ---------- */
+/* Fix 72.9: once the search box is focused on a phone, the backdrop covers
+   only the visible screen (BottomSheet sets its top and height from
+   window.visualViewport) and the sheet fills it, so the results list sits
+   above the keyboard and scrolls there. The height changes at once; only
+   transform and opacity animate. */
+.sheet-backdrop--kb {
+  bottom: auto;
+}
+
+.sheet-panel.sheet-panel--kb {
+  height: calc(var(--sheet-vv-h, 100vh) - 8px);
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: var(--space-2);
+}
+
+.sheet-panel--kb:not(.sheet-panel--closing) {
+  animation: sheetKbIn 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sheet-panel--kb .sheet-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheet-panel--kb .picker-sheet,
+.sheet-panel--kb .thana-picker {
+  flex: 1;
+  min-height: 0;
+}
+
+.sheet-panel--kb .picker-sheet__search {
+  flex: 0 0 auto;
+}
+
+.sheet-panel--kb .picker-sheet__list,
+.sheet-panel--kb .thana-picker__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@keyframes sheetKbIn {
+  from { opacity: 0.85; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel--kb:not(.sheet-panel--closing) {
+    animation: none;
+  }
+}
+
 /* ---------- Thana picker ---------- */
 /* Batch 31 Part 3: the picker keeps one height while searching (the list
    scrolls inside), so the sheet's top never jumps down as results shrink. */
@@ -9748,6 +9809,103 @@ html.vt-fade::view-transition-new(root) {
 .image-uploader--tiles .image-uploader__remove { top: 6px; right: 6px; }
 .image-uploader--tiles .image-uploader__main-tag { top: 8px; left: 8px; }
 .image-uploader--tiles .image-uploader__add { border-radius: 14px; font-size: 12.5px; }
+
+/* Fix 72.9: each new photo's own progress, and a photo that could not be
+   added: a small red mark, its name, the reason, Try again and Remove. */
+.image-uploader__state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.image-uploader--tiles .image-uploader__state { border-radius: 14px; }
+.image-uploader__state--waiting { background: rgba(255, 255, 255, 0.55); color: var(--color-text-muted); }
+.image-uploader__state .spinner { width: 18px; height: 18px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .image-uploader__state { background: rgba(0, 0, 0, 0.55); }
+}
+:root[data-theme='dark'] .image-uploader__state { background: rgba(0, 0, 0, 0.55); }
+
+.image-uploader__item--failed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 14px;
+  background: var(--color-surface);
+  cursor: default;
+}
+.image-uploader__failed-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-content: start;
+  column-gap: 4px;
+  row-gap: 2px;
+  width: 100%;
+  overflow: hidden;
+  text-align: left;
+}
+.image-uploader__failed-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  color: #fff;
+  flex-shrink: 0;
+}
+.image-uploader__failed-mark svg { width: 10px; height: 10px; }
+.image-uploader__failed-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.image-uploader__failed-reason {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--color-text-muted);
+}
+.image-uploader__failed-actions { display: flex; gap: 3px; }
+.image-uploader__failed-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 2px;
+  white-space: nowrap;
+  letter-spacing: -0.2px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  background: var(--color-surface);
+}
+.image-uploader__queue { margin-top: var(--space-1); text-align: left; }
 
 /* Price: Retail, Offer, Wholesale side by side on every screen. */
 .pform-price.pform__row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

@@ -121,7 +121,7 @@ export function ExpertEditSheet({ section, onClose }: ExpertEditSheetProps) {
     e.target.value = '';
     if (!file) return;
     if (!isAcceptedImageType(file)) {
-      showToast('Choose a JPG, PNG, or WebP image', 'error');
+      showToast('Choose a JPG, PNG, WebP or AVIF image', 'error');
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {

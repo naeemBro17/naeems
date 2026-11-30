@@ -66,7 +66,9 @@ const PNL_HEAD: readonly PnlLine[] = [
 ];
 
 const PNL_TAIL: readonly PnlLine[] = [
-  { key: 'write_offs', label: 'Stock removed (write-offs)', value: (p) => -p.write_offs },
+  // Fix 72.9: "Owner use (products)" is shown on its own line; the rest of
+  // the write-offs stays here (the two add up to write_offs).
+  { key: 'write_offs', label: 'Stock removed (write-offs)', value: (p) => -(p.write_offs - (p.owner_use ?? 0)) },
   { key: 'cost_adjustments', label: 'Cost adjustments', value: (p) => -p.cost_adjustments },
   { key: 'net', label: 'Net profit', value: (p) => p.net_profit, kind: 'total' },
   { key: 'share', label: 'Investor profit share', value: (p) => -p.profit_share },
@@ -92,6 +94,14 @@ export function hasLockedAdjustments(report: ProfitLossReport): boolean {
   return paisa(report.parts.locked_adjustments ?? 0) !== 0 || report.months.some((m) => paisa(m.locked_adjustments ?? 0) !== 0);
 }
 
+/** Fix 72.9: products taken for the owner's own use, at cost (part of
+ *  write_offs). Shown only when the range has any. */
+const PNL_OWNER_USE: PnlLine = { key: 'owner_use', label: 'Owner use (products)', value: (p) => -(p.owner_use ?? 0) };
+
+export function hasOwnerUse(report: ProfitLossReport): boolean {
+  return (report.parts.owner_use ?? 0) > 0 || report.months.some((m) => (m.owner_use ?? 0) > 0);
+}
+
 export function hasOldSales(report: ProfitLossReport): boolean {
   return (report.parts.old_bills ?? 0) > 0 || report.months.some((m) => (m.old_bills ?? 0) > 0);
 }
@@ -113,6 +123,7 @@ export function pnlLines(report: ProfitLossReport): PnlLine[] {
     ...head,
     { key: 'expenses', label: 'Expenses', value: (p) => -p.expenses },
     ...cats,
+    ...(hasOwnerUse(report) ? [PNL_OWNER_USE] : []),
     ...(hasLockedAdjustments(report) ? [PNL_TAIL[0], PNL_TAIL[1], PNL_LOCKED, ...PNL_TAIL.slice(2)] : PNL_TAIL),
   ];
 }

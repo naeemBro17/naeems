@@ -3,6 +3,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../hooks/useToast';
 import { dhakaToday } from '../../../lib/inventory/api';
 import { addEntry, fetchAccounts, fetchCategories, fetchParties, fetchSuppliers, saveParty } from '../../../lib/money/api';
+import { IMAGE_ACCEPT } from '../../../lib/imageResize';
 import { uploadBillPhoto } from '../../../lib/money/bills';
 import { KIND_GROUPS, kindIsIn, moneyText, parseAmount, type KindGroup } from '../../../lib/money/format';
 import type { EntryKind, MoneyAccount, MoneyCategory, Party, SupplierRef } from '../../../lib/money/types';
@@ -382,7 +383,7 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
               ref={fileRef}
               className="form-input"
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={IMAGE_ACCEPT}
               onChange={(e) => setBill(e.target.files?.[0] ?? null)}
               aria-label="Bill photo"
             />

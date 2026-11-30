@@ -12,6 +12,7 @@ import type {
 } from '../types';
 import { parseStockWarning } from './manualOrders';
 import { isWalletMethod } from './advanceDiscount';
+import { dhakaToday } from './inventory/api';
 import type { PaymentMethodId } from './payments';
 import type { CollectMode } from '../../supabase/functions/_shared/cod';
 import type { StockWarning } from './manualOrders';
@@ -567,6 +568,10 @@ export interface AdminCreateOrderInput {
   /** Batch 32: what happens to the rest ('pay_later' = courier collects ৳0). */
   collectMode?: CollectMode;
   altPhone?: string | null;
+  /** Fix 72.9: the order date (Super Admin), "2026-11-20". Empty or today
+   *  saves exactly as before; another day goes through
+   *  admin_create_order_v3 (migration-067). */
+  orderDate?: string | null;
 }
 
 export interface AdminCreateOrderResult {
@@ -599,7 +604,7 @@ export async function adminCreateOrder(input: AdminCreateOrderInput): Promise<Ad
   // it is run: the Batch 30 function, then the payment added on its own.
   const paidNow = Math.max(0, input.paidNow ?? 0);
   const collectMode: CollectMode = input.collectMode ?? 'cod';
-  const v2 = await supabase.rpc('admin_create_order_v2', {
+  const v2Args = {
     p_source: input.source,
     p_items: items,
     p_full_name: input.fullName,
@@ -622,7 +627,12 @@ export async function adminCreateOrder(input: AdminCreateOrderInput): Promise<Ad
     p_paid_trx_id: paidNow > 0 ? (input.paidTrxId?.trim() || null) : null,
     p_collect_mode: collectMode,
     p_alt_phone: input.altPhone?.trim() || null,
-  });
+  };
+  if (input.orderDate && input.orderDate !== dhakaToday()) {
+    const v3 = await supabase.rpc('admin_create_order_v3', { ...v2Args, p_order_date: input.orderDate });
+    return createOrderResult(v3.data, v3.error);
+  }
+  const v2 = await supabase.rpc('admin_create_order_v2', v2Args);
   if (v2.error?.code !== FUNCTION_NOT_FOUND) {
     return createOrderResult(v2.data, v2.error);
   }

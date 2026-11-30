@@ -129,7 +129,7 @@ export function MergeProductsSheet({
   };
 
   return (
-    <BottomSheet isOpen={source !== null} onClose={onClose} title="Merge into another product">
+    <BottomSheet isOpen={source !== null} onClose={onClose} title="Merge into another product" keyboardAware>
       {source && (
         <div className="adm-merge" data-testid="merge-sheet">
           <p className="adm-merge__label">This product is deleted</p>

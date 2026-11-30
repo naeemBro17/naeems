@@ -16,7 +16,7 @@ import {
   emptyBannerSlide,
   serializeBannerSlides,
 } from '../../lib/bannerSlides';
-import { isAcceptedImageType, MAX_IMAGE_BYTES } from '../../lib/imageResize';
+import { IMAGE_ACCEPT, isAcceptedImageType, MAX_IMAGE_BYTES } from '../../lib/imageResize';
 import { useAuth } from '../../contexts/AuthContext';
 import { useProducts, type TextSettingKey } from '../../contexts/ProductContext';
 import { useToast } from '../../hooks/useToast';
@@ -130,7 +130,7 @@ export function ExpertSettingsPanel() {
     e.target.value = '';
     if (!file) return;
     if (!isAcceptedImageType(file)) {
-      setFileError('Choose a JPG, PNG, or WebP image.');
+      setFileError('Choose a JPG, PNG, WebP or AVIF image.');
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
@@ -276,7 +276,7 @@ export function ExpertSettingsPanel() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={IMAGE_ACCEPT}
             onChange={handleFileChange}
             className="visually-hidden"
             aria-label="Choose expert photo"

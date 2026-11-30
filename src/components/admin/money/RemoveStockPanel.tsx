@@ -138,7 +138,7 @@ export function RemoveStockPanel({ productId }: { productId: string }) {
             <label className="form-field">
               <span className="form-label">Reason</span>
               <select className="form-input" value={reason} onChange={(e) => setReason(e.target.value as WriteOffReason)} aria-label="Reason">
-                {WRITE_OFF_REASONS.map((r) => (
+                {WRITE_OFF_REASONS.filter((r) => r.id !== 'own_use' || can('owner_use')).map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.label}
                   </option>

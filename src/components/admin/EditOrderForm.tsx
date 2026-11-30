@@ -44,6 +44,8 @@ import { useBelowCost } from '../../lib/smart/useBelowCost';
 import '../../styles/adminSmart.css';
 import { Toggle } from './edit-sheets/SheetChrome';
 import { applyStoreWalletToOrder, fetchOrderStoreWallet, type OrderStoreWallet } from '../../lib/storeWallet';
+import { orderDateProblem, orderDhakaDate, setOrderDate, useOwnerUseAccess } from '../../lib/ownerUse';
+import { OrderDateField } from './OwnerUseParts';
 
 /** The sources Edit order offers: the manual ones, plus the order's own
  *  when it is not one of them (a web order). */
@@ -98,7 +100,7 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
   // Batch 43 Part 3: "Below cost" under a line priced under the landed cost
   // of the lot that sells next. Taka only for "View profit & costs"; it
   // never blocks saving.
-  const { can } = useAuth();
+  const { can, session } = useAuth();
   const canSeeCost = can('view_profit_costs');
   const belowInputs = useMemo<BelowCostInput[]>(
     () =>
@@ -116,6 +118,14 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
   const [query, setQuery] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Fix 72.9: the order date (Super Admin, once migration-067 is run).
+  const dateAccess = useOwnerUseAccess(session?.user.id ?? null);
+  const showOrderDate = isAdmin && dateAccess?.ready === true;
+  const savedDate = orderDhakaDate(order.created_at);
+  const [orderDate, setOrderDateValue] = useState(savedDate);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const dateChanged = showOrderDate && orderDate !== savedDate;
+  const dateProblem = dateChanged ? orderDateProblem(orderDate) : null;
   // Batch 32 Part 1: the payment section.
   const [paidNowInput, setPaidNowInput] = useState('');
   const [paidMethod, setPaidMethod] = useState<PaymentMethodId | null>(null);
@@ -258,7 +268,8 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
     Number.isFinite(Number(draft.discount)) &&
     Number(draft.discount) >= 0 &&
     (plan === null || plan.error === null) &&
-    !methodMissing;
+    !methodMissing &&
+    dateProblem === null;
 
   /** What "Use wallet balance" takes (0 when off). */
   const storeToUse = (paidNow: number): number => {
@@ -276,7 +287,7 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
     const methodChanged = draft.paymentMethod !== order.payment_method;
     const paidNow = plan?.paidNow ?? 0;
     const fromStore = storeToUse(paidNow);
-    if (Object.keys(changes).length === 0 && !modeChanged && !sourceChanged && !methodChanged && paidNow <= 0 && fromStore <= 0) {
+    if (Object.keys(changes).length === 0 && !modeChanged && !sourceChanged && !methodChanged && !dateChanged && paidNow <= 0 && fromStore <= 0) {
       showToast('Nothing changed');
       onUnchanged();
       return;
@@ -288,6 +299,14 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
       setError(message);
       showToast(message, 'error');
     };
+    // Fix 72.9: first, so a refused date (locked month) changes nothing else.
+    if (dateChanged) {
+      const result = await setOrderDate(order.id, orderDate);
+      if (result.error) {
+        setDateError(result.error);
+        return fail(result.error);
+      }
+    }
     if (sourceChanged) {
       const result = await adminSetOrderSource(order.id, draft.source);
       if (result.error) return fail(result.error);
@@ -347,6 +366,17 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
             void save();
           }}
         >
+          {showOrderDate && (
+            <OrderDateField
+              id="edit-order-date"
+              value={orderDate}
+              onChange={(next) => {
+                setOrderDateValue(next);
+                setDateError(null);
+              }}
+              error={dateError ?? dateProblem}
+            />
+          )}
           <h3 className="edit-order__heading">Customer and address</h3>
           <AddressFormFields
             form={address}

@@ -62,6 +62,17 @@ import { isCollectModeReady } from '../../lib/orders';
 import type { PaymentMethodId } from '../../lib/payments';
 import { applyStoreWalletToOrder, fetchCustomerStoreWalletBalance } from '../../lib/storeWallet';
 import type { DiscountReason, OrderSource } from '../../types';
+import { dhakaToday } from '../../lib/inventory/api';
+import { orderDateProblem, ownerUseSummary, saveOwnerUse, useOwnerUseAccess, type OwnerUseItem } from '../../lib/ownerUse';
+import {
+  OrderDateField,
+  OrderModeSwitch,
+  OwnerUseHistorySheet,
+  ownerUseLineProblem,
+  useOwnerUseQuote,
+  useQuoteTotal,
+  type OrderMode,
+} from './OwnerUseParts';
 
 interface NewOrderFormProps {
   /** The page's Create order button submits this form by id. */
@@ -79,6 +90,8 @@ export interface NewOrderFormState {
   isSaving: boolean;
   itemCount: number;
   total: number;
+  /** Fix 72.9: "Taken for myself" is chosen (total = the cost). */
+  ownerUse: boolean;
 }
 
 type DeliveryZoneChoice = 'inside_dhaka' | 'outside_dhaka' | 'hand_delivered';
@@ -167,7 +180,7 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
   const { markDirty, setOnDiscard } = useLeaveGuard();
   const canSeeCost = can('view_profit_costs');
   const hideTestCustomers = !isTestViewer(staff);
-  const { products, adminVariantsFor, settings } = useProducts();
+  const { products, adminVariantsFor, settings, refetch: refetchProducts } = useProducts();
   const { showToast } = useToast();
 
   const [source, setSource] = useState<OrderSource | null>(null);
@@ -237,6 +250,19 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
 
   const [isSaving, setIsSaving] = useState(false);
   const [pendingWarnings, setPendingWarnings] = useState<StockWarning[] | null>(null);
+
+  // Fix 72.9: the order date (Super Admin) and "Taken for myself" (the
+  // Super Admin, or "Taken for myself" in Team). Both hidden until
+  // migration-067 is run.
+  const ownerAccess = useOwnerUseAccess(session?.user.id ?? null);
+  const canOwnerUse = ownerAccess?.ready === true && ownerAccess.canUse;
+  const showOrderDate = ownerAccess?.ready === true && isAdmin;
+  const [mode, setMode] = useState<OrderMode>('customer');
+  const ownerMode = canOwnerUse && mode === 'owner';
+  const [orderDate, setOrderDate] = useState(dhakaToday);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [ownerNote, setOwnerNote] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   // Batch 39: stock unit and pack size (staff only). A product with a pack
   // size above 1 can be sold in whole packs or in loose units.
@@ -640,10 +666,64 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
     allowNegativeStock,
   });
 
-  const handleSave = async (allowNegativeStock: boolean) => {
-    if (!canSave && !allowNegativeStock) return;
+  // Fix 72.9: "Taken for myself" — the same lines, at cost.
+  const ownerItems = useMemo<OwnerUseItem[]>(
+    () => lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, soldUnit: l.soldUnit })),
+    [lines]
+  );
+  const quote = useOwnerUseQuote(ownerItems, ownerMode && lines.length > 0);
+  const costTotal = useQuoteTotal(quote.lines);
+  const dateProblem = showOrderDate ? orderDateProblem(orderDate) : null;
+  const ownerCanSave =
+    ownerMode &&
+    lines.length > 0 &&
+    quote.lines !== null &&
+    quote.lines.length === lines.length &&
+    quote.lines.every((q) => ownerUseLineProblem(q) === null) &&
+    dateProblem === null &&
+    !isSaving;
+
+  const clearDraftAfterSave = () => {
+    if (draftUser) {
+      draftDone.current = true;
+      window.clearTimeout(draftTimer.current);
+      clearDraft(draftUser);
+    }
+  };
+
+  const handleOwnerSave = async () => {
+    if (!ownerCanSave) return;
     setIsSaving(true);
-    const result = await adminCreateOrder(buildInput(allowNegativeStock));
+    setDateError(null);
+    const answer = await saveOwnerUse(showOrderDate ? orderDate : dhakaToday(), ownerItems, ownerNote);
+    setIsSaving(false);
+    if (answer.error || answer.totalCost === null) {
+      const message = answer.error ?? 'Could not save.';
+      if (/is locked|The date/.test(message)) setDateError(message);
+      showToast(message, 'error');
+      return;
+    }
+    showToast(`Saved: ${formatTaka(answer.totalCost)} at cost. Stock went down; Cash did not change.`, 'success');
+    clearDraftAfterSave();
+    setLines([]);
+    void refetchProducts();
+    setOwnerNote('');
+    setQuery('');
+  };
+
+  const handleSave = async (allowNegativeStock: boolean) => {
+    if (ownerMode) {
+      await handleOwnerSave();
+      return;
+    }
+    if (!canSave && !allowNegativeStock) return;
+    if (dateProblem) {
+      setDateError(dateProblem);
+      return;
+    }
+    setIsSaving(true);
+    setDateError(null);
+    const result = await adminCreateOrder({ ...buildInput(allowNegativeStock), orderDate: showOrderDate ? orderDate : null });
     setIsSaving(false);
 
     if (result.stockWarnings) {
@@ -664,6 +744,7 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
       return;
     }
     if (result.error || !result.orderId) {
+      if (result.error && /is locked|The date/.test(result.error)) setDateError(result.error);
       showToast(result.error ?? 'Could not save this order.', 'error');
       return;
     }
@@ -677,17 +758,15 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
     }
     showToast(`Order ${result.orderNumber} saved`, 'success');
     // Batch 64: saved, so the draft on this device goes.
-    if (draftUser) {
-      draftDone.current = true;
-      window.clearTimeout(draftTimer.current);
-      clearDraft(draftUser);
-    }
+    clearDraftAfterSave();
     await onCreated(result.orderId);
   };
 
+  const shownCanSave = ownerMode ? ownerCanSave : canSave && dateProblem === null;
+  const shownTotal = ownerMode ? costTotal ?? 0 : totals.total;
   useEffect(() => {
-    onState({ canSave, isSaving, itemCount: lines.length, total: totals.total });
-  }, [canSave, isSaving, lines.length, totals.total, onState]);
+    onState({ canSave: shownCanSave, isSaving, itemCount: lines.length, total: shownTotal, ownerUse: ownerMode });
+  }, [shownCanSave, isSaving, lines.length, shownTotal, ownerMode, onState]);
 
   const customerBox = useRef<HTMLDivElement>(null);
   const productBox = useRef<HTMLDivElement>(null);
@@ -903,6 +982,23 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
             </div>
           </div>
         )}
+        {(canOwnerUse || showOrderDate) && (
+          <section className="nord-card own-top" data-testid="nord-card-top">
+            {canOwnerUse && <OrderModeSwitch mode={mode} onMode={setMode} onOpenHistory={() => setHistoryOpen(true)} />}
+            {showOrderDate && (
+              <OrderDateField
+                id="manual-order-date"
+                value={orderDate}
+                onChange={(next) => {
+                  setOrderDate(next);
+                  setDateError(null);
+                }}
+                error={dateError ?? dateProblem}
+                hint={ownerMode ? 'The products are taken on this day.' : 'The order is saved on this day (12:00 noon).'}
+              />
+            )}
+          </section>
+        )}
         <div className="nord-grid">
           <div
             className="nord-col smart-guess"
@@ -910,6 +1006,8 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
             data-guess-address={guesses.address ? '' : undefined}
             data-guess-thana={guesses.thana ? '' : undefined}
           >
+            {!ownerMode && (
+            <>
             <section className="nord-card" data-testid="nord-card-customer">
               <div className="nord-card__head">
                 <span className="nord-step" aria-hidden="true">1</span>
@@ -1122,10 +1220,12 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
               </div>
               <CustomerDetailsFields {...customerFieldProps} part="address" thanaExtra={thanaChips} />
             </section>
+            </>
+            )}
 
             <section className="nord-card" data-testid="nord-card-items">
               <div className="nord-card__head">
-                <span className="nord-step" aria-hidden="true">3</span>
+                <span className="nord-step" aria-hidden="true">{ownerMode ? 1 : 3}</span>
                 <h2 className="nord-card__title" id="nord-card-items">Items</h2>
                 {lines.length > 0 && (
                   <span className="nord-card__hint" data-testid="nord-items-hint">
@@ -1168,7 +1268,10 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
 
               {lines.length > 0 && (
                 <ul className="nord-lines manual-order-lines">
-                  {lines.map((line) => (
+                  {lines.map((line, lineIndex) => {
+                    const lineQuote = ownerMode ? quote.lines?.[lineIndex] : undefined;
+                    const lineProblem = ownerMode ? ownerUseLineProblem(lineQuote) : null;
+                    return (
                     <li key={line.key} className="nord-line" data-testid="new-order-line">
                       <span className="nord-thumb nord-thumb--sm">
                         {line.thumbUrl ? (
@@ -1201,11 +1304,28 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
                             </button>
                           </div>
                         )}
-                        {line.soldUnit !== null && !inventoryOn && (
+                        {line.soldUnit !== null && !inventoryOn && !ownerMode && (
                           <span className="checkout-cart__variant" data-testid="line-units-note">
                             Loose {line.soldUnit} don&apos;t change the stock number while Inventory mode is Off.
                           </span>
                         )}
+                        {ownerMode ? (
+                          <>
+                            <span className="checkout-cart__variant" data-testid="owner-line-cost">
+                              {lineQuote
+                                ? `Cost ${formatTaka(lineQuote.units > 0 ? lineQuote.cost / lineQuote.units : 0)} ${lineQuote.unit === 'pcs' ? 'each' : `per ${lineQuote.unit}`}`
+                                : quote.error
+                                  ? quote.error
+                                  : 'Cost: working out…'}
+                            </span>
+                            {lineProblem && (
+                              <span className="checkout-cart__variant own-line-problem" role="alert" data-testid="owner-line-problem">
+                                {lineProblem}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <>
                         {line.soldUnit === null && line.stockQuantity !== null && line.stockQuantity < line.quantity && (
                           <span
                             className="checkout-cart__variant"
@@ -1257,10 +1377,12 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
                             ))}
                           </div>
                         )}
+                          </>
+                        )}
                       </div>
                       <div className="nord-line__end">
                         <span className="nord-line__total" data-testid="new-order-line-total">
-                          {formatTaka(line.soldPrice * line.quantity)}
+                          {ownerMode ? (lineQuote ? formatTaka(lineQuote.cost) : '…') : formatTaka(line.soldPrice * line.quantity)}
                         </span>
                         {line.soldUnit ? (
                           <label className="manual-order-line__units">
@@ -1293,11 +1415,13 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
                         </button>
                       </div>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             </section>
 
+            {!ownerMode && (
             <section className="nord-card" data-testid="nord-card-note">
               <div className="nord-card__head">
                 <span className="nord-step" aria-hidden="true">4</span>
@@ -1317,9 +1441,52 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
                 />
               </div>
             </section>
+            )}
           </div>
 
           <div className="nord-side">
+            {ownerMode ? (
+            <section className="nord-card" data-testid="nord-card-owner">
+              <div className="nord-card__head">
+                <h2 className="nord-card__title" id="nord-card-owner">
+                  <label htmlFor="owner-use-note">Note (optional)</label>
+                </h2>
+              </div>
+              <div className="form-field">
+                <input
+                  id="owner-use-note"
+                  type="text"
+                  className="form-input"
+                  value={ownerNote}
+                  onChange={(e) => setOwnerNote(e.target.value)}
+                  placeholder="e.g. for my skin, a gift for family"
+                  data-testid="owner-use-note"
+                />
+              </div>
+              <div className="nord-div" />
+              <div className="nord-kv nord-kv--total">
+                <span>Total at cost</span>
+                <b data-testid="owner-use-total">{costTotal === null ? '…' : formatTaka(costTotal)}</b>
+              </div>
+              <p className="own-summary" data-testid="owner-use-summary">
+                {lines.length === 0
+                  ? 'Add the products you are taking.'
+                  : ownerUseSummary(costTotal === null ? '…' : formatTaka(costTotal))}
+              </p>
+              <div className="nord-create-wrap">
+                <button
+                  type="submit"
+                  className="adm-btn adm-btn--primary nord-create"
+                  disabled={!ownerCanSave || isSaving}
+                  aria-busy={isSaving || undefined}
+                  data-testid="owner-use-save"
+                >
+                  {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save'}
+                </button>
+                <p className="nord-fine">It is not a sale: no customer, no order, no money moves.</p>
+              </div>
+            </section>
+            ) : (
             <section className="nord-card" data-testid="nord-card-pay">
               <div className="nord-card__head">
                 <h2 className="nord-card__title" id="nord-card-pay">Delivery and payment</h2>
@@ -1484,9 +1651,14 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
                 <p className="nord-fine">Nothing is saved until you tap Create order</p>
               </div>
             </section>
+            )}
           </div>
         </div>
       </form>
+
+      {canOwnerUse && (
+        <OwnerUseHistorySheet isOpen={historyOpen} onClose={() => setHistoryOpen(false)} onUndone={() => void refetchProducts()} />
+      )}
 
       <ConfirmDialog
         isOpen={pendingWarnings !== null}
