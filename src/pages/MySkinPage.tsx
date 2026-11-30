@@ -11,7 +11,7 @@ import { SKIN_TYPES } from '../lib/skinFields';
 import { navigateBack } from '../lib/viewTransition';
 
 /** "What bothers you most?" takes up to this many. */
-const MAX_CONCERNS = 3;
+const MAX_CONCERNS = 5;
 
 interface Answers {
   skinType: string | null;
@@ -64,23 +64,26 @@ function MySkinForm({
 }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { concernList } = useRoutineSettings();
+  const { concernList, mySkinConcerns } = useRoutineSettings();
   const [answers, setAnswers] = useState<Answers>(saved);
   const [busy, setBusy] = useState(false);
   const [shake, setShake] = useState(0);
   const chipsRef = useRef<HTMLDivElement>(null);
 
-  // A saved concern no longer in Naeem's list still shows (and can be undone).
+  // A saved concern no longer in Naeem's list still shows (and can be
+  // undone). Fix 72.7: one Naeem keeps out of "My skin" (Razor, Sheet
+  // Mask...) stays saved but is not shown and does not count to the five.
   const concernChips = [
-    ...concernList,
+    ...mySkinConcerns,
     ...saved.concerns.filter((c) => !concernList.some((n) => sameConcern(n, c))),
   ];
+  const shownPicks = answers.concerns.filter((c) => concernChips.includes(c));
 
   const changed =
     answers.skinType !== saved.skinType ||
     !sameList(answers.concerns, saved.concerns) ||
     !sameList(answers.wants, saved.wants);
-  const done = [answers.skinType !== null, answers.concerns.length > 0, answers.wants.length > 0];
+  const done = [answers.skinType !== null, shownPicks.length > 0, answers.wants.length > 0];
 
   // The "full" shake restarts on every refused tap.
   useEffect(() => {
@@ -95,7 +98,7 @@ function MySkinForm({
   }, [shake]);
 
   const tapConcern = (name: string) => {
-    if (!answers.concerns.includes(name) && answers.concerns.length >= MAX_CONCERNS) {
+    if (!answers.concerns.includes(name) && shownPicks.length >= MAX_CONCERNS) {
       setShake((n) => n + 1);
       return;
     }
@@ -152,7 +155,7 @@ function MySkinForm({
 
         <section className="b72-q" aria-labelledby="ms-concerns">
           <h2 id="ms-concerns">What bothers you most?</h2>
-          <p>Pick up to three.</p>
+          <p>Pick up to five.</p>
           <div className="b72-chips" ref={chipsRef} data-testid="my-skin-concerns">
             {concernChips.map((name) => (
               <button key={name} type="button" aria-pressed={answers.concerns.includes(name)} onClick={() => tapConcern(name)}>

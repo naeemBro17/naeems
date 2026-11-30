@@ -31,6 +31,19 @@
 .b72a-rule select { height: 40px; min-width: 0; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-bg); padding: 0 10px; font-weight: 600; font-size: 13.5px; line-height: 1; font-family: inherit; color: var(--color-text-primary); }
 .b72a-rule__arr { color: var(--color-text-muted); display: grid; place-items: center; }
 .b72a-rule__arr svg { width: 18px; height: 18px; }
+.b72a-rule__down { display: none; }
+/* Fix 72.7: on a phone each rule stacks, so long category names fit:
+   first select, a small down arrow, second select; ✕ at the top right. */
+@media (max-width: 599px) {
+  .b72a-rule { grid-template-columns: minmax(0, 1fr) 28px; grid-template-areas: 'from del' 'arr .' 'to .'; gap: 4px 8px; padding: 10px 0; border-top: 1px solid var(--color-border); }
+  .b72a-rule:first-of-type { border-top: 0; }
+  .b72a-rule > select:first-of-type { grid-area: from; }
+  .b72a-rule > select:last-of-type { grid-area: to; }
+  .b72a-rule__arr { grid-area: arr; height: 18px; }
+  .b72a-rule__right { display: none; }
+  .b72a-rule__down { display: block; width: 16px; height: 16px; }
+  .b72a-rule .b72a-del { grid-area: del; align-self: start; }
+}
 .b72a-del { width: 28px; height: 28px; border: 0; background: none; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
 .b72a-addrow { margin-top: 12px; width: 100%; height: 42px; border-radius: 12px; border: 1px dashed var(--color-border); background: none; font-weight: 700; font-size: 13.5px; line-height: 1; font-family: inherit; color: var(--color-text-primary); cursor: pointer; }
 .b72a-sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 14px; color: var(--color-text-primary); }

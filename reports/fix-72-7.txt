@@ -1,0 +1,101 @@
+FIX 72.7 — Home and My skin
+Branch: fix/batch-72-7-home-my-skin   Version: 1.72.7
+
+1. WHAT I DID
+
+Shop by concern with a photo. In Admin → Store design → Banner & Texts →
+Concerns, every concern card now has an "Upload image" button (the same
+uploader and Storage bucket the category circles use; the photo is turned
+into WebP). The photo is saved inside that concern's own entry in the
+existing home_concerns setting. A concern with a photo shows design A on
+Home: the photo on top (4:3), the name and short line below, about two
+cards across a phone. A concern without a photo looks exactly as before.
+Colours and short lines are kept. If "Dark spots" or "Anti aging" has an
+empty short line, it shows "Fade the marks" / "Firm and smooth"; any line
+you typed yourself is left alone. Tapping a card opens the shop filtered by
+that concern, same as before. Photos load lazily.
+
+Best sellers no longer disappears. A customer who filled in My skin now
+sees "Picked for you" (same place as before) AND Best sellers below it.
+Best sellers takes the first 12 products of today's rule (featured
+products in your order, or the newest when nothing is featured), then
+shuffles them once per page load. The order does not jump while the
+customer looks at it; a new visit gets a new order. The sideways drift is
+unchanged.
+
+My skin: up to five concerns ("Pick up to five."). There is a new page,
+Banner & Texts → SUGGESTIONS → My skin concerns, with a "Show in My skin"
+switch for each concern. Each switch saves at once. Razor, Face Mask, Sheet
+Mask, Hydrogel, Salicylic Acid and Aloe Vera start OFF. They still work on
+products, in search and in the shop filter. A customer who already saved one
+of them keeps it saved. My skin no longer shows it, it does not count toward
+the five, and "Picked for you" ignores it.
+
+Complete your routine: a rule with the same category on both sides (Baby
+Care → Baby Care) is now allowed. It suggests other products from that
+category. Only an exact copy of another rule is refused ("This rule is
+already in the list."). Products already in the cart were already left out
+for every rule, and that still holds. On screens under 600px wide, each rule
+now stacks: the first category full width, a small down arrow, the second
+category full width, with the ✕ at the top right. Wider screens keep the
+one-line layout.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+None needed. Everything is stored in the existing app_settings rows.
+
+3. WHAT I COULD NOT FINISH
+
+Nothing left out.
+
+4. WHAT I FOUND ALONG THE WAY
+
+- The "Complete your routine" admin test (e2e/batch-72) had a timing bug.
+  It counted the rules before the saved ones had loaded, so it sometimes
+  edited the wrong row. It now always uses the row it just added.
+- Same root cause, real (small) risk: if you tap "+ Add rule" in the second
+  or two before your saved rules arrive, the panel keeps the default rules
+  plus your new one, and pressing Save would replace your saved rules. This
+  is rare and needs a very slow connection. I did not change it.
+- Home's concern cards (home_concerns) and the concern list used for tags
+  and My skin (concern_list) are two separate lists. That is why the photo
+  is set in Home → Concerns and the My skin switch is on its own page.
+
+5. DESIGN DECISIONS
+
+- Photo stored in the home_concerns entry, not concern_list. The Home
+  cards are drawn from home_concerns, and their colour and short line
+  already live there.
+- The "Show in My skin" switch is stored inside concern_list. A concern you
+  never touched stays a plain name; one you switched becomes
+  { "name": ..., "my_skin": true/false }. Adding a new concern from the
+  product editor keeps every switch.
+- The shuffle uses one random number picked when the page loads, so
+  re-renders and product refreshes keep the same order.
+- No orange added anywhere. The photo card uses the concern's own colour
+  behind the text.
+
+Screenshots (390px, light and dark) in reports/fix-72-7-screens/:
+  home-concerns          a photo card (Acne, Anti aging) next to a plain one (Dark Spots)
+  home-picked-and-best   customer with My skin: Picked for you, then Best sellers
+  my-skin                five picked, Razor / Sheet Mask / Aloe Vera not offered
+  routine-rules-phone    stacked rules, including Baby Care → Baby Care
+  my-skin-concerns-admin the new switches
+  home-concerns-admin    the photo upload in the Concerns panel
+(The concern photo in the tests is a drawn placeholder: tests never download
+real Storage files.)
+
+Tests: npm run verify:quick → build OK, vitest 1007/1007, e2e 15 passed
+(e2e/batch-72.spec.ts updated for the new rules, new e2e/fix-72-7.spec.ts).
+New unit tests in src/lib/batch72.test.ts ("Fix 72.7"). The first quick run
+had 2 failures: the timing bug above, and my own test clicking through to
+the shop at the very end. I fixed both, and the second run was fully green.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+
+- Concern photos have no alt text, because the name is printed under the
+  photo. Fine for now. If you later want the photos to show in Google
+  Images, add a short description per photo. (small)
+- Best sellers is still "featured products", not real sales. Now that
+  orders are stored, ranking by units sold in the last 60 days would make
+  the name honest. (medium)

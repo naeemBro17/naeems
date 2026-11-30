@@ -4,7 +4,7 @@ import { saveSettings } from '../../lib/settingsLists';
 import type { AppSettings } from '../../types';
 
 /** The app_settings keys the Banner & Texts panels save one at a time
- *  (Batch 71's Home keys, Batch 72's routine keys). */
+ *  (Batch 71's Home keys, Batch 72's routine keys, Fix 72.7's concern list). */
 export type PanelSettingKey =
   | 'home_tips'
   | 'home_show_skin_types'
@@ -15,7 +15,8 @@ export type PanelSettingKey =
   | 'home_videos'
   | 'routine_rules'
   | 'routine_fallback'
-  | 'routine_questions';
+  | 'routine_questions'
+  | 'concern_list';
 
 /** Saves one app_settings row, reloads the shop's settings, says so. */
 export function useSaveKey() {

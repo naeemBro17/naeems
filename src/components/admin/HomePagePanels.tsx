@@ -25,6 +25,8 @@ import '../../styles/batch71-admin.css';
 import { Switch } from '../shared/Switch';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { SaveRow, useSaveKey } from './useSaveKey';
+import { AdminImagePicker } from './AdminImagePicker';
+import { concernKey } from '../../lib/concerns';
 import { TipText, tipLabel } from '../home/HomeTip';
 
 
@@ -258,13 +260,24 @@ export function ConcernsPanel() {
   return (
     <div className="admin-panel" data-testid="home-concerns-panel">
       <h3 className="admin-panel__title">Concerns</h3>
-      <p className="admin-panel__description">The &quot;Shop by concern&quot; cards. A tap searches the shop for the name.</p>
+      <p className="admin-panel__description">
+        The &quot;Shop by concern&quot; cards. A tap searches the shop for the name. A card with a photo shows the photo on top; without one it stays a coloured card.
+      </p>
       <ol className="b71a-list">
         {rows.map((row, index) => (
           <li key={index} className="b71a-item">
             <div className="b71a-two">
               <input className="form-input" value={row.name} maxLength={CONCERN_NAME_MAX} onChange={(e) => update(index, { name: e.target.value })} aria-label={`Concern ${index + 1} name`} placeholder="Name" />
               <input className="form-input" value={row.line} maxLength={CONCERN_LINE_MAX} onChange={(e) => update(index, { line: e.target.value })} aria-label={`Concern ${index + 1} line`} placeholder="Line" />
+            </div>
+            <div className="b71a-concern-photo" data-testid="home-concern-photo">
+              <AdminImagePicker
+                path={`concerns/${concernKey(row.name) || 'concern'}.webp`}
+                value={row.photo}
+                onChange={(photo) => update(index, { photo })}
+                shape="rect"
+                label={`${row.name || `Concern ${index + 1}`} photo`}
+              />
             </div>
             <div className="b71a-switches">
               <span className="b71a-colours" role="radiogroup" aria-label={`Concern ${index + 1} colour`}>
@@ -292,7 +305,7 @@ export function ConcernsPanel() {
         ))}
       </ol>
       <div className="b71a-actions">
-        <button type="button" className="button button--secondary" onClick={() => edit([...rows, { name: '', line: '', colour: 'rose' }])}>
+        <button type="button" className="button button--secondary" onClick={() => edit([...rows, { name: '', line: '', colour: 'rose', photo: null }])}>
           Add concern
         </button>
       </div>

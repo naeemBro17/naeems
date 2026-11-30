@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useProducts } from '../../contexts/ProductContext';
 import { useToast } from '../../hooks/useToast';
 import { useRoutineSettings } from '../../hooks/useRoutineSettings';
-import { QUESTION_TEXT_MAX, type RoutineQuestion, type RoutineRule } from '../../lib/routine';
+import { duplicateRuleAt, QUESTION_TEXT_MAX, type RoutineQuestion, type RoutineRule } from '../../lib/routine';
+import { serializeConcernEntries, showsInMySkin } from '../../lib/concerns';
 import { Switch } from '../shared/Switch';
 import { SaveRow, useSaveKey } from './useSaveKey';
 import '../../styles/batch71-admin.css';
@@ -50,8 +51,9 @@ function RulesCard() {
     setRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
 
   const handleSave = async () => {
-    if (rows.some((r) => r.from === r.to)) {
-      showToast('Pick two different categories.', 'error');
+    // Fix 72.7: "Baby Care → Baby Care" is fine; only an exact copy is not.
+    if (duplicateRuleAt(rows) >= 0) {
+      showToast('This rule is already in the list.', 'error');
       return;
     }
     setBusy(true);
@@ -69,8 +71,11 @@ function RulesCard() {
             <CategoryOptions selected={rule.from} />
           </select>
           <span className="b72a-rule__arr" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg className="b72a-rule__right" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+            <svg className="b72a-rule__down" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 5v14M6 13l6 6 6-6" />
             </svg>
           </span>
           <select value={rule.to} onChange={(e) => update(i, { to: e.target.value })} aria-label="Suggest from">
@@ -89,8 +94,8 @@ function RulesCard() {
       <button
         type="button"
         className="b72a-addrow"
-        disabled={categories.length < 2}
-        onClick={() => setRows((prev) => [...prev, { from: categories[0].id, to: categories[1].id }])}
+        disabled={categories.length === 0}
+        onClick={() => setRows((prev) => [...prev, { from: categories[0].id, to: (categories[1] ?? categories[0]).id }])}
       >
         + Add rule
       </button>
@@ -209,6 +214,46 @@ function QuestionsCard() {
       </button>
       <SaveRow busy={busy} dirty={dirty} onSave={() => void handleSave()} />
     </section>
+  );
+}
+
+/**
+ * Fix 72.7: Banner & Texts → Suggestions → My skin concerns. Which concerns
+ * "My skin" offers (product types like Razor or Sheet Mask start off).
+ * Every concern still works for product tags, search and filters.
+ */
+export function MySkinConcernsPanel() {
+  const { concernEntries } = useRoutineSettings();
+  const save = useSaveKey();
+  const [busyName, setBusyName] = useState<string | null>(null);
+  return (
+    <div className="admin-panel" data-testid="my-skin-concerns-panel">
+      <h3 className="admin-panel__title">My skin concerns</h3>
+      <p className="admin-panel__description">
+        Which concerns a customer can pick in My skin. The others still work on products, in search and in filters. Each switch saves at once.
+      </p>
+      <section className="b72a-card">
+        {concernEntries.map((entry) => {
+          const on = showsInMySkin(entry);
+          return (
+            <div key={entry.name} className="b72a-sw" data-testid="my-skin-concern-row">
+              <span>{entry.name}</span>
+              <Switch
+                checked={on}
+                label={`Show ${entry.name} in My skin`}
+                onChange={async (next) => {
+                  if (busyName) return;
+                  setBusyName(entry.name);
+                  const list = concernEntries.map((e) => (e.name === entry.name ? { ...e, mySkin: next } : e));
+                  await save('concern_list', serializeConcernEntries(list));
+                  setBusyName(null);
+                }}
+              />
+            </div>
+          );
+        })}
+      </section>
+    </div>
   );
 }
 

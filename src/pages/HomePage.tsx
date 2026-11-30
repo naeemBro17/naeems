@@ -16,19 +16,41 @@ import { HomeCampaigns } from '../components/campaign/HomeCampaigns';
 import { HomeTip } from '../components/home/HomeTip';
 import { BestSellers } from '../components/home/BestSellers';
 import { PickedForYou } from '../components/home/PickedForYou';
-import { pickedForYou, pickedForYouLine, skinProfileOf } from '../lib/routine';
+import { pickedForYou, pickedForYouLine, skinProfileOf, withShownConcerns } from '../lib/routine';
+import { useRoutineSettings } from '../hooks/useRoutineSettings';
 import { BestCombos, Concerns, ExpertCard, SectionHead, SkinTypes, Videos } from '../components/home/HomeSections';
 import { EditModeToggle } from '../components/admin/EditModeToggle';
 import type { Product } from '../types';
 
 /** How many newest products stand in when nothing is featured. */
 const NEWEST_COUNT = 10;
+/** Fix 72.7: Best sellers shows at most this many. */
+export const BEST_SELLERS_MAX = 12;
 
 /** Featured products in the shop's featured order, else the newest 10. */
 export function bestSellerList(active: Product[]): Product[] {
   const featured = sortFeaturedFirst(active).filter((p) => p.is_featured);
   if (featured.length > 0) return featured;
   return [...active].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, NEWEST_COUNT);
+}
+
+/** One number per page load: Best sellers keeps the same order while the
+ *  customer looks at it, and a new order on the next visit. */
+const PAGE_LOAD_SEED = Math.floor(Math.random() * 0x7fffffff);
+
+function seededRank(id: string, seed: number): number {
+  let h = seed ^ 0x9e3779b9;
+  for (let i = 0; i < id.length; i += 1) h = Math.imul(h ^ id.charCodeAt(i), 0x5bd1e995) ^ (h >>> 13);
+  return h >>> 0;
+}
+
+/** The first 12 of bestSellerList, in an order shuffled by `seed`. */
+export function shuffledBestSellers(list: Product[], seed: number = PAGE_LOAD_SEED): Product[] {
+  return list
+    .slice(0, BEST_SELLERS_MAX)
+    .map((p) => ({ p, rank: seededRank(p.id, seed) }))
+    .sort((a, b) => a.rank - b.rank || a.p.id.localeCompare(b.p.id))
+    .map(({ p }) => p);
 }
 
 function Greeting() {
@@ -71,14 +93,19 @@ export function HomePage() {
   const navigate = useAppNavigate();
   const { products, categories, settings } = useProducts();
   const activeProducts = useMemo(() => products.filter((p) => p.is_active), [products]);
-  const bestSellers = useMemo(() => bestSellerList(activeProducts), [activeProducts]);
+  const bestSellers = useMemo(() => shuffledBestSellers(bestSellerList(activeProducts)), [activeProducts]);
   const concerns = useMemo(() => parseConcerns(settings.home_concerns), [settings.home_concerns]);
   const comboCodes = useMemo(() => parseComboCodes(settings.home_combo_codes), [settings.home_combo_codes]);
   const videos = useMemo(() => parseVideos(settings.home_videos), [settings.home_videos]);
-  // Batch 72: a customer who saved "My skin" sees "Picked for you" in Best
-  // sellers' place (Best sellers again when fewer than 3 products fit).
+  // Batch 72: a customer who saved "My skin" sees "Picked for you" (when
+  // at least 3 products fit). Fix 72.7: Best sellers shows as well, and
+  // only the concerns "My skin" shows count.
   const { profile, isCustomer } = useAuth();
-  const skin = useMemo(() => (isCustomer ? skinProfileOf(profile) : null), [isCustomer, profile]);
+  const { mySkinConcerns } = useRoutineSettings();
+  const skin = useMemo(
+    () => (isCustomer ? withShownConcerns(skinProfileOf(profile), mySkinConcerns) : null),
+    [isCustomer, profile, mySkinConcerns]
+  );
   const picked = useMemo(
     () => (skin ? pickedForYou(activeProducts, skin, categories) : []),
     [skin, activeProducts, categories]
@@ -137,15 +164,13 @@ export function HomePage() {
       {isOn(settings.home_show_skin_types) && <SkinTypes />}
       {isOn(settings.home_show_concerns) && <Concerns concerns={concerns} />}
 
-      {skin && picked.length > 0 ? (
-        <PickedForYou picked={picked} line={pickedForYouLine(skin)} />
-      ) : (
-        bestSellers.length > 0 && (
+      {skin && picked.length > 0 && <PickedForYou picked={picked} line={pickedForYouLine(skin)} />}
+
+      {bestSellers.length > 0 && (
         <section aria-label="Best sellers" data-testid="home-best">
           <SectionHead title="Best sellers" link={{ label: 'See all', to: '/shop' }} />
           <BestSellers products={bestSellers} />
         </section>
-        )
       )}
 
       {isOn(settings.home_show_combos) && comboCodes.length > 0 && <BestCombos codes={comboCodes} />}
