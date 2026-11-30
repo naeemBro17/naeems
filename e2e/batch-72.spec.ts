@@ -429,10 +429,14 @@ test('product page: a matching rule makes the row "Complete your routine"; with 
 
 /* ------------------------------------------------------------------ My skin */
 
-test('My skin: the Account row opens it; the progress fills; a 4th concern is refused; Save is off until changed and sends the 4 fields', async ({ page }) => {
+test('My skin: the Account row opens it; the progress fills; a 6th concern is refused (Fix 72.7); product types are not offered; Save is off until changed and sends the 4 fields', async ({ page }) => {
   test.setTimeout(90_000);
   await phone(page);
   const blocked = await noWrites(page);
+  // Fix 72.7: Razor starts hidden from My skin; Redness switched off by Naeem.
+  await settings(page, {
+    concern_list: JSON.stringify(['Acne', 'Hyperpigmentation', 'Dark Spots', 'Brightening', { name: 'Redness', my_skin: false }, 'Sensitive', 'Hydration', 'Razor']),
+  });
   const patches = await skinProfile(page, { skin_type: null, skin_concerns: [], skin_wants: [] });
   await signInAsTestCustomer(page);
   await page.goto('/account');
@@ -465,11 +469,13 @@ test('My skin: the Account row opens it; the progress fills; a 4th concern is re
   await types.getByRole('button', { name: 'Combination' }).click();
 
   const concerns = page.getByTestId('my-skin-concerns');
-  for (const name of ['Acne', 'Hyperpigmentation', 'Redness']) await concerns.getByRole('button', { name }).click();
+  await expect(concerns.locator('button')).toHaveText(['Acne', 'Hyperpigmentation', 'Dark Spots', 'Brightening', 'Sensitive', 'Hydration']);
+  await expect(page.locator('#ms-concerns + p')).toHaveText('Pick up to five.');
+  for (const name of ['Acne', 'Hyperpigmentation', 'Dark Spots', 'Brightening', 'Sensitive']) await concerns.getByRole('button', { name }).click();
   await expect(on).toHaveCount(2);
-  await concerns.getByRole('button', { name: 'Dark Spots' }).click();
-  await expect(concerns.getByRole('button', { name: 'Dark Spots' })).toHaveAttribute('aria-pressed', 'false');
-  await expect(concerns.locator('button[aria-pressed="true"]')).toHaveCount(3);
+  await concerns.getByRole('button', { name: 'Hydration' }).click();
+  await expect(concerns.getByRole('button', { name: 'Hydration' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(concerns.locator('button[aria-pressed="true"]')).toHaveCount(5);
 
   await page.getByTestId('my-skin-wants').getByRole('button', { name: 'Glow' }).click();
   await expect(on).toHaveCount(3);
@@ -482,7 +488,7 @@ test('My skin: the Account row opens it; the progress fills; a 4th concern is re
   expect(patches).toHaveLength(1);
   const sent = patches[0];
   expect(sent.skin_type).toBe('Combination');
-  expect(sent.skin_concerns).toEqual(['Acne', 'Hyperpigmentation', 'Redness']);
+  expect(sent.skin_concerns).toEqual(['Acne', 'Hyperpigmentation', 'Dark Spots', 'Brightening', 'Sensitive']);
   expect(sent.skin_wants).toEqual(['Glow']);
   expect(typeof sent.skin_saved_at).toBe('string');
   expect(blocked).toEqual([]);
@@ -518,7 +524,7 @@ test('My skin: signed out, /my-skin lands on /account; before the SQL (no skin f
 
 /* --------------------------------------------------------------------- Home */
 
-test('Home: a customer with a skin profile sees "Picked for you" (line, green badges) instead of Best sellers; signed out, Best sellers as before', async ({ page }) => {
+test('Home: a customer with a skin profile sees "Picked for you" (line, green badges) and Best sellers below it (Fix 72.7); signed out, Best sellers only', async ({ page }) => {
   test.setTimeout(90_000);
   const picks = await liveProducts(4);
   await phone(page);
@@ -542,7 +548,12 @@ test('Home: a customer with a skin profile sees "Picked for you" (line, green ba
   await expect(picked.getByTestId('picked-card')).toHaveCount(4);
   await expect(picked.locator('.b72-why').first()).toHaveText('Acne');
   await expect(picked.locator('.b72-why').last()).toHaveText('Oily');
-  await expect(page.getByTestId('home-best')).toHaveCount(0);
+  // Fix 72.7: Best sellers stays, below "Picked for you", at most 12 cards.
+  const best = page.getByTestId('home-best');
+  await expect(best).toBeVisible();
+  const [pickedBox, bestBox] = [await picked.boundingBox(), await best.boundingBox()];
+  expect(pickedBox && bestBox && pickedBox.y < bestBox.y).toBe(true);
+  expect(await best.getByTestId('best-seller-card').count()).toBeLessThanOrEqual(12);
   // The names line up across the row.
   const tops = await picked.locator('.b71-pc__n').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
@@ -672,7 +683,7 @@ test('Edit product before the SQL: a second category replaces the first, the hin
   expect(blocked).toEqual([]);
 });
 
-test('Admin "Complete your routine": add a rule, a same-to-same rule is refused, save; the fallback switch; add a question', async ({ page }) => {
+test('Admin "Complete your routine": add a rule, an exact copy is refused, a same-category rule saves (Fix 72.7); the fallback switch; add a question', async ({ page }) => {
   test.setTimeout(90_000);
   await phone(page);
   const blocked = await noWrites(page);
@@ -687,20 +698,37 @@ test('Admin "Complete your routine": add a rule, a same-to-same rule is refused,
   const saveRules = rules.getByRole('button', { name: 'Save' });
   await expect(saveRules).toBeDisabled();
 
-  const before = await page.getByTestId('routine-rule').count();
+  // The saved rules may still be arriving: the new row is always the last.
   await rules.getByRole('button', { name: '+ Add rule' }).click();
-  const row = page.getByTestId('routine-rule').nth(before);
+  const row = page.getByTestId('routine-rule').last();
+  const before = (await page.getByTestId('routine-rule').count()) - 1;
   const from = row.locator('select').nth(0);
   const to = row.locator('select').nth(1);
   await expect(saveRules).toBeEnabled();
   const fromValue = await from.inputValue();
+  // An exact copy of the row above is refused.
+  if (before > 0) {
+    const prev = page.getByTestId('routine-rule').nth(before - 1);
+    await from.selectOption(await prev.locator('select').nth(0).inputValue());
+    await to.selectOption(await prev.locator('select').nth(1).inputValue());
+    await saveRules.click();
+    await expect(page.getByText('This rule is already in the list.')).toBeVisible();
+    expect(saves).toHaveLength(0);
+    await from.selectOption(fromValue);
+  }
+  // "Baby Care → Baby Care": the same category on both sides is fine now.
   await to.selectOption(fromValue);
-  await saveRules.click();
-  await expect(page.getByText('Pick two different categories.')).toBeVisible();
-  expect(saves).toHaveLength(0);
-  const options = await to.locator('option').evaluateAll((els) => els.map((el) => (el as HTMLOptionElement).value));
-  await to.selectOption(options.find((v) => v !== fromValue) ?? '');
-  expect(await to.inputValue()).not.toBe(fromValue);
+  await expect(page.getByText('Pick two different categories.')).toHaveCount(0);
+  const taken = await page.getByTestId('routine-rule').evaluateAll((rows) =>
+    rows.slice(0, -1).map((r) => Array.from(r.querySelectorAll('select')).map((s) => (s as HTMLSelectElement).value).join('>'))
+  );
+  if (taken.includes(`${fromValue}>${fromValue}`)) {
+    const options = await from.locator('option').evaluateAll((els) => els.map((el) => (el as HTMLOptionElement).value));
+    const free = options.find((v) => !taken.includes(`${v}>${v}`)) ?? fromValue;
+    await from.selectOption(free);
+    await to.selectOption(free);
+  }
+  expect(await to.inputValue()).toBe(await from.inputValue());
   await saveRules.click();
   await expect.poll(() => saves.length).toBe(1);
   const savedRules = JSON.parse(saves[0].routine_rules) as { from: string; to: string }[];

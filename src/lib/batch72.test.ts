@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { filterByCategory, inCategory, productCategoryIds, concernPath } from './categoryFilter';
-import { DEFAULT_CONCERN_LIST, concernKey, matchConcerns, parseConcernList, sameConcern, withConcern } from './concerns';
+import {
+  DEFAULT_CONCERN_LIST,
+  concernKey,
+  matchConcerns,
+  parseConcernEntries,
+  parseConcernList,
+  sameConcern,
+  serializeConcernEntries,
+  showsInMySkin,
+  withConcern,
+  withConcernEntry,
+} from './concerns';
+import { concernLine, parseConcerns } from './homeContent';
+import { BEST_SELLERS_MAX, shuffledBestSellers } from '../pages/HomePage';
 import {
   defaultRoutineRules,
   isFallbackOn,
@@ -12,6 +25,8 @@ import {
   routineSuggestions,
   shouldAsk,
   skinProfileOf,
+  duplicateRuleAt,
+  withShownConcerns,
   type RoutineRule,
   type SkinProfile,
 } from './routine';
@@ -149,10 +164,10 @@ describe('shop filters and search', () => {
 });
 
 describe('routine rules', () => {
-  it('parseRoutineRules drops from = to and junk', () => {
+  it('parseRoutineRules keeps from = to (Fix 72.7), drops exact copies and junk', () => {
     expect(
-      parseRoutineRules('[{"from":"a","to":"b"},{"from":"a","to":"a"},{"from":"","to":"b"},7,{"from":"c"}]')
-    ).toEqual([{ from: 'a', to: 'b' }]);
+      parseRoutineRules('[{"from":"a","to":"b"},{"from":"a","to":"a"},{"from":"a","to":"b"},{"from":"","to":"b"},7,{"from":"c"}]')
+    ).toEqual([{ from: 'a', to: 'b' }, { from: 'a', to: 'a' }]);
     expect(parseRoutineRules('nope')).toEqual([]);
   });
 
@@ -302,5 +317,78 @@ describe('Picked for you', () => {
     expect(skinProfileOf({})).toBeNull();
     expect(skinProfileOf({ skin_type: null, skin_concerns: [], skin_wants: [] })).toBeNull();
     expect(skinProfileOf({ skin_type: 'Dry', skin_concerns: null })).toEqual({ skinType: 'Dry', concerns: [], wants: [] });
+  });
+});
+
+describe('Fix 72.7', () => {
+  it('concern_list: names and { name, my_skin } both read; product types start hidden from My skin', () => {
+    const raw = JSON.stringify(['Acne', 'Razor', { name: 'Sheet Mask', my_skin: true }, { name: 'Redness', my_skin: false }, { name: 7 }, 'acne']);
+    const entries = parseConcernEntries(raw);
+    expect(entries.map((e) => e.name)).toEqual(['Acne', 'Razor', 'Sheet Mask', 'Redness']);
+    expect(entries.filter(showsInMySkin).map((e) => e.name)).toEqual(['Acne', 'Sheet Mask']);
+    expect(parseConcernList(raw)).toEqual(['Acne', 'Razor', 'Sheet Mask', 'Redness']);
+    for (const name of ['Razor', 'Face Mask', 'Sheet Mask', 'Hydrogel', 'Salicylic Acid', 'Aloe Vera']) {
+      expect(showsInMySkin({ name, mySkin: null })).toBe(false);
+    }
+    expect(showsInMySkin({ name: 'Dark Spots', mySkin: null })).toBe(true);
+  });
+
+  it('concern_list: saving keeps plain names plain and keeps every switch', () => {
+    const entries = parseConcernEntries(JSON.stringify(['Acne', { name: 'Razor', my_skin: true }]));
+    const next = withConcernEntry(entries, ' Pores ');
+    expect(serializeConcernEntries(next)).toBe(JSON.stringify(['Acne', { name: 'Razor', my_skin: true }, 'Pores']));
+    expect(withConcernEntry(next, 'PORES')).toHaveLength(3);
+  });
+
+  it('Picked for you uses only the concerns My skin shows', () => {
+    const profile: SkinProfile = { skinType: null, concerns: ['Acne', 'Razor'], wants: [] };
+    expect(withShownConcerns(profile, ['acne', 'Redness'])).toEqual({ skinType: null, concerns: ['Acne'], wants: [] });
+    expect(withShownConcerns({ skinType: null, concerns: ['Razor'], wants: [] }, ['Acne'])).toBeNull();
+    expect(withShownConcerns(null, ['Acne'])).toBeNull();
+  });
+
+  it('a duplicate rule is found; a same-category rule is not a duplicate', () => {
+    expect(duplicateRuleAt([{ from: 'a', to: 'a' }, { from: 'a', to: 'b' }])).toBe(-1);
+    expect(duplicateRuleAt([{ from: 'a', to: 'b' }, { from: 'b', to: 'a' }, { from: 'a', to: 'b' }])).toBe(2);
+  });
+
+  it('a same-category rule suggests other products of that category, never the cart', () => {
+    const anchor = product({ name: 'Baby lotion', category_id: 'body' });
+    const other = product({ name: 'Baby wash', category_id: 'body' });
+    const inCart = product({ name: 'Baby oil', category_id: 'body' });
+    const r = routineSuggestions({
+      anchor,
+      catalogue: [anchor, other, inCart],
+      categories: CATS,
+      rules: [{ from: 'body', to: 'body' }],
+      fallback: false,
+      exclude: new Set([anchor.id, inCart.id]),
+      profile: null,
+    });
+    expect(r.picks.map((p) => p.product.name)).toEqual(['Baby wash']);
+  });
+
+  it('Home concerns: the photo is read; empty lines for Dark spots and Anti aging get a default', () => {
+    const raw = JSON.stringify([
+      { name: 'Dark Spots', line: '', colour: 'sand', photo: 'https://x.supabase.co/a.webp' },
+      { name: 'Anti aging', line: '', colour: 'lilac', photo: 'javascript:alert(1)' },
+      { name: 'Acne', line: 'Mine', colour: 'rose' },
+    ]);
+    expect(parseConcerns(raw)).toEqual([
+      { name: 'Dark Spots', line: 'Fade the marks', colour: 'sand', photo: 'https://x.supabase.co/a.webp' },
+      { name: 'Anti aging', line: 'Firm and smooth', colour: 'lilac', photo: null },
+      { name: 'Acne', line: 'Mine', colour: 'rose', photo: null },
+    ]);
+    expect(concernLine('Dark spots', 'Even it out')).toBe('Even it out');
+  });
+
+  it('Best sellers: at most 12, the same order for the same seed, every product kept', () => {
+    const list = Array.from({ length: 15 }, (_, i) => product({ name: `P${i}` }));
+    const a = shuffledBestSellers(list, 42);
+    expect(a).toHaveLength(BEST_SELLERS_MAX);
+    expect(shuffledBestSellers(list, 42).map((p) => p.id)).toEqual(a.map((p) => p.id));
+    expect(a.map((p) => p.id).sort()).toEqual(list.slice(0, 12).map((p) => p.id).sort());
+    const orders = new Set([1, 2, 3, 4, 5].map((seed) => shuffledBestSellers(list, seed).map((p) => p.id).join()));
+    expect(orders.size).toBeGreaterThan(1);
   });
 });

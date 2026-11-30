@@ -127,9 +127,28 @@ export function Concerns({ concerns }: { concerns: HomeConcern[] }) {
           const colour = CONCERN_COLOURS[c.colour];
           const style = { '--cc-bg': colour.bg, '--cc-ink': colour.ink } as CSSProperties;
           return (
-            <a key={c.name} href={concernPath(c.name)} className="b71-cc" style={style} onClick={open(concernPath(c.name))}>
-              <b>{c.name}</b>
-              {c.line !== '' && <span>{c.line}</span>}
+            <a
+              key={c.name}
+              href={concernPath(c.name)}
+              className={c.photo ? 'b71-cc b71-cc--photo' : 'b71-cc'}
+              style={style}
+              onClick={open(concernPath(c.name))}
+            >
+              {c.photo ? (
+                // Fix 72.7, design A: the photo on top, the words below.
+                <>
+                  <img className="b71-cc__photo" src={c.photo} alt="" loading="lazy" decoding="async" />
+                  <span className="b71-cc__text">
+                    <b className="b71-cc__title">{c.name}</b>
+                    {c.line !== '' && <span className="b71-cc__sub">{c.line}</span>}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <b>{c.name}</b>
+                  {c.line !== '' && <span>{c.line}</span>}
+                </>
+              )}
             </a>
           );
         })}

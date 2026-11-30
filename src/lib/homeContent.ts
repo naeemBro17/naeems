@@ -4,6 +4,7 @@
 // defaults below, so the Home never breaks on bad data.
 import { extractYouTubeId } from './youtube';
 import { isComboCode } from './combos';
+import { sameConcern } from './concerns';
 
 /* ---------------------------------------------------------------- tips */
 
@@ -195,15 +196,32 @@ export interface HomeConcern {
   name: string;
   line: string;
   colour: ConcernColour;
+  /** Fix 72.7: the card's photo (Storage URL); null = the coloured card. */
+  photo: string | null;
 }
 
 export const DEFAULT_CONCERNS: HomeConcern[] = [
-  { name: 'Acne', line: 'Clear and calm', colour: 'rose' },
-  { name: 'Hyperpigmentation', line: 'Even tone', colour: 'sand' },
-  { name: 'Anti aging', line: 'Firm and smooth', colour: 'lilac' },
-  { name: 'Sensitive', line: 'Soothe and protect', colour: 'sage' },
-  { name: 'Dehydrated', line: 'Plump and bouncy', colour: 'sky' },
+  { name: 'Acne', line: 'Clear and calm', colour: 'rose', photo: null },
+  { name: 'Hyperpigmentation', line: 'Even tone', colour: 'sand', photo: null },
+  { name: 'Anti aging', line: 'Firm and smooth', colour: 'lilac', photo: null },
+  { name: 'Sensitive', line: 'Soothe and protect', colour: 'sage', photo: null },
+  { name: 'Dehydrated', line: 'Plump and bouncy', colour: 'sky', photo: null },
 ];
+
+/** Fix 72.7: the short line a concern gets when Naeem left it empty. */
+const DEFAULT_LINES: readonly [string, string][] = [
+  ['Dark spots', 'Fade the marks'],
+  ['Anti aging', 'Firm and smooth'],
+];
+
+export function concernLine(name: string, line: string): string {
+  if (line.trim() !== '') return line;
+  return DEFAULT_LINES.find(([n]) => sameConcern(n, name))?.[1] ?? '';
+}
+
+function isPhotoUrl(value: unknown): value is string {
+  return typeof value === 'string' && /^https:\/\//.test(value.trim());
+}
 
 function isColour(value: unknown): value is ConcernColour {
   return typeof value === 'string' && value in CONCERN_COLOURS;
@@ -215,10 +233,12 @@ export function parseConcerns(raw: string | null | undefined): HomeConcern[] {
   const out: HomeConcern[] = [];
   for (const item of list) {
     if (!isRecord(item) || typeof item.name !== 'string' || item.name.trim() === '') continue;
+    const name = item.name.slice(0, CONCERN_NAME_MAX);
     out.push({
-      name: item.name.slice(0, CONCERN_NAME_MAX),
-      line: typeof item.line === 'string' ? item.line.slice(0, CONCERN_LINE_MAX) : '',
+      name,
+      line: concernLine(name, typeof item.line === 'string' ? item.line.slice(0, CONCERN_LINE_MAX) : ''),
       colour: isColour(item.colour) ? item.colour : 'rose',
+      photo: isPhotoUrl(item.photo) ? item.photo.trim() : null,
     });
   }
   return out;

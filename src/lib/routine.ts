@@ -71,7 +71,10 @@ export function parseRoutineRules(raw: string | null | undefined): RoutineRule[]
   const out: RoutineRule[] = [];
   for (const item of parseJsonList(raw)) {
     if (!isRecord(item) || typeof item.from !== 'string' || typeof item.to !== 'string') continue;
-    if (item.from === '' || item.to === '' || item.from === item.to) continue;
+    // Fix 72.7: "Baby Care → Baby Care" is allowed; only an exact copy of
+    // another rule is dropped.
+    if (item.from === '' || item.to === '') continue;
+    if (out.some((r) => r.from === item.from && r.to === item.to)) continue;
     out.push({ from: item.from, to: item.to });
   }
   return out;
@@ -276,6 +279,19 @@ export function pickedForYouLine(profile: SkinProfile): string {
   if (parts.length === 0) return '';
   const last = parts.pop() as string;
   return `For ${parts.length > 0 ? `${parts.join(', ')} and ${last}` : last}`;
+}
+
+/** Fix 72.7: only the concerns "My skin" shows count for "Picked for you". */
+export function withShownConcerns(profile: SkinProfile | null, shown: readonly string[]): SkinProfile | null {
+  if (!profile) return null;
+  const concerns = profile.concerns.filter((c) => shown.some((n) => sameConcern(n, c)));
+  if (profile.skinType === null && concerns.length === 0 && profile.wants.length === 0) return null;
+  return { ...profile, concerns };
+}
+
+/** The first rule that repeats an earlier one, or -1. */
+export function duplicateRuleAt(rules: readonly RoutineRule[]): number {
+  return rules.findIndex((r, i) => rules.slice(0, i).some((o) => o.from === r.from && o.to === r.to));
 }
 
 /** The profile row's answers, or null when she has none / the SQL is not run. */

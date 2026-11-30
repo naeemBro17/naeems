@@ -133,7 +133,7 @@ describe('Home settings', () => {
 
   it('reads concerns with the defaults when missing', () => {
     expect(parseConcerns(undefined)).toBe(DEFAULT_CONCERNS);
-    expect(parseConcerns('[{"name":"Acne","line":"Clear","colour":"nope"}]')).toEqual([{ name: 'Acne', line: 'Clear', colour: 'rose' }]);
+    expect(parseConcerns('[{"name":"Acne","line":"Clear","colour":"nope"}]')).toEqual([{ name: 'Acne', line: 'Clear', colour: 'rose', photo: null }]);
   });
 
   it('keeps at most 8 real combo codes, no repeats', () => {

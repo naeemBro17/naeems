@@ -28,24 +28,69 @@ export function sameConcern(a: string, b: string): boolean {
   return concernKey(a) === concernKey(b);
 }
 
-/** app_settings.concern_list (a JSON array of names); unset = the defaults. */
-export function parseConcernList(raw: string | null | undefined): string[] {
-  if (raw === null || raw === undefined || raw.trim() === '') return [...DEFAULT_CONCERN_LIST];
+/** Fix 72.7: one concern of the list. `mySkin` = shown in "My skin"
+ *  (null = never set: on, except the product types / ingredients below). */
+export interface ConcernEntry {
+  name: string;
+  mySkin: boolean | null;
+}
+
+/** Product types and ingredients, not skin concerns: off in "My skin"
+ *  until Naeem switches them on. They still work everywhere else. */
+export const NOT_IN_MY_SKIN: readonly string[] = ['Razor', 'Face Mask', 'Sheet Mask', 'Hydrogel', 'Salicylic Acid', 'Aloe Vera'];
+
+export function showsInMySkin(entry: ConcernEntry): boolean {
+  if (entry.mySkin !== null) return entry.mySkin;
+  return !NOT_IN_MY_SKIN.some((n) => sameConcern(n, entry.name));
+}
+
+/**
+ * app_settings.concern_list: a JSON array of names, or (Fix 72.7) of
+ * { name, my_skin } for a concern whose "Show in My skin" switch was set.
+ * Unset = the defaults.
+ */
+export function parseConcernEntries(raw: string | null | undefined): ConcernEntry[] {
+  const defaults = () => DEFAULT_CONCERN_LIST.map((name) => ({ name, mySkin: null }));
+  if (raw === null || raw === undefined || raw.trim() === '') return defaults();
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return [...DEFAULT_CONCERN_LIST];
+    return defaults();
   }
-  if (!Array.isArray(parsed)) return [...DEFAULT_CONCERN_LIST];
-  const out: string[] = [];
+  if (!Array.isArray(parsed)) return defaults();
+  const out: ConcernEntry[] = [];
   for (const item of parsed) {
-    if (typeof item !== 'string') continue;
-    const name = item.trim().slice(0, CONCERN_MAX);
-    if (name === '' || out.some((n) => sameConcern(n, name))) continue;
-    out.push(name);
+    let rawName: unknown = item;
+    let mySkin: boolean | null = null;
+    if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
+      const record = item as Record<string, unknown>;
+      rawName = record.name;
+      if (typeof record.my_skin === 'boolean') mySkin = record.my_skin;
+    }
+    if (typeof rawName !== 'string') continue;
+    const name = rawName.trim().slice(0, CONCERN_MAX);
+    if (name === '' || out.some((e) => sameConcern(e.name, name))) continue;
+    out.push({ name, mySkin });
   }
   return out;
+}
+
+/** The list as it is stored: a plain name unless the switch was set. */
+export function serializeConcernEntries(entries: readonly ConcernEntry[]): string {
+  return JSON.stringify(entries.map((e) => (e.mySkin === null ? e.name : { name: e.name, my_skin: e.mySkin })));
+}
+
+/** The names of app_settings.concern_list; unset = the defaults. */
+export function parseConcernList(raw: string | null | undefined): string[] {
+  return parseConcernEntries(raw).map((e) => e.name);
+}
+
+/** The entries with one more name (unchanged when it is already there). */
+export function withConcernEntry(entries: readonly ConcernEntry[], name: string): ConcernEntry[] {
+  const clean = name.trim().slice(0, CONCERN_MAX);
+  if (clean === '' || entries.some((e) => sameConcern(e.name, clean))) return [...entries];
+  return [...entries, { name: clean, mySkin: null }];
 }
 
 /** The list with one more name (unchanged when it is already there). */

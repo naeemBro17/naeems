@@ -8,7 +8,7 @@ import { statusFromQuantity } from '../../lib/stockStatus';
 import { productImages, generateCardThumb, isSmallCopy, uploadProductPhoto } from '../../lib/productImages';
 import { describeUploadError } from '../../lib/uploadError';
 import { sanitizeSkinValues, SKIN_TYPES } from '../../lib/skinFields';
-import { CONCERN_MAX, matchConcerns, sameConcern, withConcern } from '../../lib/concerns';
+import { CONCERN_MAX, matchConcerns, sameConcern, serializeConcernEntries, withConcernEntry } from '../../lib/concerns';
 import { saveSettings } from '../../lib/settingsLists';
 import { useRoutineSettings } from '../../hooks/useRoutineSettings';
 import '../../styles/batch72-admin.css';
@@ -227,7 +227,7 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
   const [newCategoryName, setNewCategoryName] = useState('');
   const [isSavingCategory, setIsSavingCategory] = useState(false);
   // Batch 72: "Where it shows" — the concern being typed.
-  const { concernList } = useRoutineSettings();
+  const { concernList, concernEntries } = useRoutineSettings();
   const [concernText, setConcernText] = useState('');
   const [isSavingConcern, setIsSavingConcern] = useState(false);
   // Fix (rich-text editor) Part 1: Save waits until every long-text editor
@@ -344,7 +344,7 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
     if (!canAddNewConcern || isSavingConcern) return;
     const name = typedConcern;
     setIsSavingConcern(true);
-    const error = await saveSettings({ concern_list: JSON.stringify(withConcern(concernList, name)) });
+    const error = await saveSettings({ concern_list: serializeConcernEntries(withConcernEntry(concernEntries, name)) });
     if (error) {
       setIsSavingConcern(false);
       console.error('Saving concern_list failed:', error);
