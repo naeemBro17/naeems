@@ -1,0 +1,61 @@
+FIX 72.10 — "Add expense" in plain sight, with a date
+Branch: fix/batch-72-10-add-expense   Version: 1.72.10
+
+1. WHAT I DID
+
+Where the button is now
+- Admin Home: a new "Add expense" button (receipt icon, neutral grey, not
+  orange) right under the greeting and clock card. It shows only for people
+  who may add money entries: Super Admin, staff with "View profit & costs",
+  and staff with "Add money entries" (the same rule that opens Money).
+- Money page: "Add expense" sits in the page header next to "Add money".
+  It is neutral, because "Add money" is already the page's one orange
+  button.
+- Both open the existing Add money form straight on Expense (the address is
+  ?tab=money&m=add&id=expense). No second form; expenses are saved exactly
+  as before (the same money_add_entry database function).
+
+Date
+- The date field already existed, but it was near the bottom next to Note.
+  It is now the first field in the form, set to today. You can pick an
+  earlier day (for example the 30th when today is the 1st). The phone
+  won't offer a future day, and when the day isn't today a line under it
+  says "Saved on 30 Nov 2026, in that day's and month's books."
+- Refusals reuse what already exists: a future date is stopped in the form
+  (the same check and message as Fix 72.9's order date); the database
+  already refuses a future day, a day before your Money start date, and a
+  locked month (with the usual lock message).
+
+After saving
+- Opened from either "Add expense" button: the toast says "Expense added",
+  the form closes and you are back where you came from (Home or Money),
+  which loads its numbers fresh.
+- Opened the old way (Money → Add money): unchanged. It stays open for the
+  next entry and shows "Saved: Expense ৳…".
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed. Expenses already had an entry date and all the date checks.
+
+3. WHAT I COULD NOT FINISH
+Nothing. As agreed for small fixes, I only ran the build (passed) and the
+unit tests (75 files, 1024 tests, all passed). I did not run Playwright,
+and I took no screenshots (they need the live shop). Please check the
+Money header on your phone: it now holds two buttons. By my measurements
+they fit at 390px width, but I did not test it on a real screen.
+
+4. WHAT I FOUND ALONG THE WAY
+- A staff member with only "Add money entries" sees just the form, with
+  no Back button. From Home's "Add expense" the form closes after saving
+  only when there is somewhere to go back to, so for that staff member it
+  stays open and shows the usual "Saved" toast.
+
+5. DESIGN DECISIONS
+- Home had no quick-actions row, so I started one (a neutral button
+  row). Future quick actions can go in the same row.
+- The date was moved to the top for every kind of money entry, not just
+  expenses, so the form looks the same every time.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+- (Small) The form doesn't know the Money start date, so a too-early date
+  is caught only when you press Save. Sending the start date to the form
+  would grey out those days in the date picker.

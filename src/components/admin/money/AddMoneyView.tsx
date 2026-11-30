@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../hooks/useToast';
 import { dhakaToday } from '../../../lib/inventory/api';
+import { orderDateProblem, orderDateText } from '../../../lib/ownerUse';
 import { addEntry, fetchAccounts, fetchCategories, fetchParties, fetchSuppliers, saveParty } from '../../../lib/money/api';
 import { IMAGE_ACCEPT } from '../../../lib/imageResize';
 import { uploadBillPhoto } from '../../../lib/money/bills';
@@ -36,6 +37,10 @@ const LAST_CATEGORY = 'money.lastCategory';
  * money · Pay what I owe. Amount, account, date (today), note. Saving keeps
  * the kind and account, so the next entry is quick.
  * With only "Add money entries" a staff member sees Expense and Move money.
+ * Fix 72.10: the date sits at the top (today, or an earlier day; the
+ * database refuses a future day, a day before the Money start date and a
+ * locked month). Opened straight on Expense (Home's and Money's "Add
+ * expense"), saving an expense says "Expense added" and closes the form.
  */
 export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; startKind?: EntryKind | null }) {
   const { can } = useAuth();
@@ -64,6 +69,8 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
+  const expenseOnly = startKind === 'expense';
+  const today = dhakaToday();
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -136,6 +143,11 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
       setError('Type an amount above 0.');
       return;
     }
+    const dateProblem = orderDateProblem(date, today);
+    if (dateProblem) {
+      setError(dateProblem);
+      return;
+    }
     if (!accountId) {
       setError('Pick an account.');
       return;
@@ -187,6 +199,11 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
     }
     remember(LAST_ACCOUNT, accountId);
     if (kind === 'expense') remember(LAST_CATEGORY, categoryId);
+    if (expenseOnly && kind === 'expense' && onBack) {
+      showToast('Expense added');
+      onBack();
+      return;
+    }
     showToast(`Saved: ${group.label} ${moneyText(value)}`);
     setAmount('');
     setNote('');
@@ -245,6 +262,24 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
             ))}
           </div>
         )}
+
+        <label className="form-field">
+          <span className="form-label">Date</span>
+          <input
+            className="form-input"
+            type="date"
+            value={date}
+            max={today}
+            onChange={(e) => setDate(e.target.value)}
+            aria-label="Date"
+            data-testid="money-date"
+          />
+          {date !== today && date !== '' && (
+            <span className="inv-muted" data-testid="money-date-earlier">
+              Saved on {orderDateText(date)}, in that day&apos;s and month&apos;s books.
+            </span>
+          )}
+        </label>
 
         <label className="form-field">
           <span className="form-label">Amount (৳)</span>
@@ -365,16 +400,10 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
           </label>
         )}
 
-        <div className="inv-fields">
-          <label className="form-field">
-            <span className="form-label">Date</span>
-            <input className="form-input" type="date" value={date} max={dhakaToday()} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
-          </label>
-          <label className="form-field">
-            <span className="form-label">Note</span>
-            <input className="form-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" aria-label="Note" data-testid="money-note" />
-          </label>
-        </div>
+        <label className="form-field">
+          <span className="form-label">Note</span>
+          <input className="form-input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional" aria-label="Note" data-testid="money-note" />
+        </label>
 
         {kind === 'expense' && (
           <label className="form-field">
