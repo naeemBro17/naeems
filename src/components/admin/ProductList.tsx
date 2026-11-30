@@ -9,6 +9,8 @@ import { productImages, cardImage, productNeedsCardCopies } from '../../lib/prod
 import { findShortCacheFiles, findSmallImagesWork, refreshStoredFiles, runSmallImages, workCount } from '../../lib/smallImages';
 import { adminPath, isNewTabClick, openInNewTab } from '../../lib/adminPages';
 import { CombineProductsSheet } from './CombineProductsSheet';
+import { DuplicatesSheet, MergeProductsSheet } from './MergeProductsSheet';
+import { mergeIsReady } from '../../lib/productMerge';
 import { RestockSheet } from './RestockSheet';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { BottomSheet } from '../shared/BottomSheet';
@@ -90,6 +92,23 @@ export function ProductList() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [restockProduct, setRestockProduct] = useState<Product | null>(null);
+  // Fix 72.8: merge two products (Super Admin, once migration-066 is run).
+  const [mergeReady, setMergeReady] = useState(false);
+  const [merging, setMerging] = useState<{ source: Product; target: Product | null } | null>(null);
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  useEffect(() => {
+    if (!isAdmin) {
+      setMergeReady(false);
+      return undefined;
+    }
+    let active = true;
+    void mergeIsReady().then((ready) => {
+      if (active) setMergeReady(ready);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAdmin]);
   /** Phone: checkboxes appear only after "Select products". On a computer
    *  the checkbox column is always there. */
   const [selectMode, setSelectMode] = useState(false);
@@ -369,6 +388,9 @@ export function ProductList() {
         onSelect: () => window.open(`/product/${product.slug}`, '_blank', 'noopener'),
       });
     }
+    if (isAdmin && mergeReady) {
+      items.push({ label: 'Merge into another product…', icon: 'combos', onSelect: () => setMerging({ source: product, target: null }) });
+    }
     if (isAdmin) {
       items.push({ label: 'Delete', icon: 'trash', danger: true, onSelect: () => setDeletingProduct(product) });
     }
@@ -447,7 +469,12 @@ export function ProductList() {
       <AdminPageHeader
         title="Products"
         primary={addButton}
-        menu={[{ label: 'Make images light', icon: 'products', onSelect: () => void handleGenerateThumbnails(), disabled: isBackfillingThumbs }]}
+        menu={[
+          { label: 'Make images light', icon: 'products', onSelect: () => void handleGenerateThumbnails(), disabled: isBackfillingThumbs },
+          ...(isAdmin && mergeReady
+            ? [{ label: 'Possible duplicates', icon: 'search', onSelect: () => setDuplicatesOpen(true) } satisfies MenuItem]
+            : []),
+        ]}
       />
 
       <div className="adm-filter-row">
@@ -712,6 +739,22 @@ export function ProductList() {
         onConfirm={handleDelete}
         onClose={() => setDeletingProduct(null)}
       />
+
+      {isAdmin && mergeReady && (
+        <>
+          <DuplicatesSheet
+            isOpen={duplicatesOpen && merging === null}
+            onClose={() => setDuplicatesOpen(false)}
+            onMerge={(source, target) => setMerging({ source, target })}
+          />
+          <MergeProductsSheet
+            source={merging?.source ?? null}
+            initialTarget={merging?.target ?? null}
+            onClose={() => setMerging(null)}
+            onMerged={() => setMerging(null)}
+          />
+        </>
+      )}
 
       <CombineProductsSheet
         isOpen={combineOpen}
