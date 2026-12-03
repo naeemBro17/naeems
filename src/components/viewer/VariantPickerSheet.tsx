@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { Product, ProductVariant, VariantOption } from '../../types';
+import type { ProductListItem, ProductVariant, VariantOption } from '../../types';
 import { useCart } from '../../contexts/CartContext';
 import { useToast } from '../../hooks/useToast';
 import { formatTaka } from '../../lib/format';
@@ -38,7 +38,7 @@ export function VariantPickerSheet({
   isOpen,
   onClose,
 }: {
-  product: Product;
+  product: ProductListItem;
   variants: ProductVariant[];
   isOpen: boolean;
   onClose: () => void;

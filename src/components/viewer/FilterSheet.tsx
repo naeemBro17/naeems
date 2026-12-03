@@ -3,7 +3,7 @@ import { SKIN_TYPES } from '../../lib/skinFields';
 import { BottomSheet } from '../shared/BottomSheet';
 import { ChipGroup } from '../shared/ChipGroup';
 import { applyProductFilters, type ProductFilterState } from '../../hooks/useProductFilters';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 import { useRoutineSettings } from '../../hooks/useRoutineSettings';
 
 interface FilterSheetProps {
@@ -15,7 +15,7 @@ interface FilterSheetProps {
   /** The category/search-filtered list the count preview is drawn from —
    *  same base the grid itself filters from, so the number the sheet shows
    *  matches what actually appears once applied. */
-  baseProducts: Product[];
+  baseProducts: ProductListItem[];
 }
 
 /**

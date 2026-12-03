@@ -2,6 +2,7 @@ import { test as base, type Browser, type BrowserContext } from '@playwright/tes
 import { blockAdTracking, blockAdTrackingInContext } from './helpers/tracking';
 import { mockSteadfastByDefault } from './helpers/steadfastMock';
 import { guardStorage, storageLeakCount, storageLeaksSince } from './helpers/storageGuard';
+import { cacheShopReads, finishShopReadsFile, startShopReadsFile } from './helpers/shopReadCache';
 
 /**
  * Every test in this suite goes through this fixture, not raw `@playwright/
@@ -21,11 +22,17 @@ import { guardStorage, storageLeakCount, storageLeaksSince } from './helpers/sto
  * every context, including the ones a test opens itself with
  * browser.newContext() / browser.newPage(). A test that still downloads a
  * real Storage file fails.
+ *
+ * Fix 73.1: the shop-wide database reads (products, options, categories,
+ * brands, settings) are read from live Supabase once per test file and then
+ * answered from memory, until anything writes or signs in
+ * (e2e/helpers/shopReadCache.ts). E2E_LIVE_SHOP_READS=1 turns it off.
  */
 
 /** Everything every browser context in the suite gets. */
 async function prepareContext(context: BrowserContext): Promise<void> {
   await guardStorage(context);
+  await cacheShopReads(context);
   await blockAdTrackingInContext(context);
   await mockSteadfastByDefault(context);
   // Batch 70: the side cart opens by itself on the first add of a visit.
@@ -66,13 +73,23 @@ function protectNewContexts(browser: Browser): void {
   };
 }
 
-export const test = base.extend<object, { protectedBrowser: void }>({
+export const test = base.extend<{ shopReadsFile: void }, { protectedBrowser: void }>({
   protectedBrowser: [
     async ({ browser }, use) => {
       protectNewContexts(browser);
       await use();
+      // The last test file of this worker prints its shop-read count.
+      finishShopReadsFile();
     },
     { scope: 'worker', auto: true },
+  ],
+  // One shop-read cache per test file (a new file starts empty).
+  shopReadsFile: [
+    async ({}, use, testInfo) => {
+      startShopReadsFile(testInfo.file);
+      await use();
+    },
+    { auto: true },
   ],
   context: async ({ context }, use) => {
     if (!prepared.has(context)) {

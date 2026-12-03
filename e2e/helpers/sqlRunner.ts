@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writ
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { shopDataChanged } from './shopReadCache';
 
 /**
  * Batch 39: runs a SQL script on the linked Supabase project with the
@@ -117,6 +118,9 @@ export async function runSql(sql: string): Promise<string> {
     if (!couldNotSignIn(out)) break;
     await wait(2000);
   }
+  // Fix 73.1: the script may have changed shop data: the tests' shop-read
+  // cache forgets what it kept.
+  shopDataChanged();
   return out;
 }
 

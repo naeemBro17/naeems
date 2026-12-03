@@ -1,13 +1,13 @@
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 
 /** Batch 72: the main category first, then the extra ones (no repeats). */
-export function productCategoryIds(product: Product): string[] {
+export function productCategoryIds(product: ProductListItem): string[] {
   const ids = product.category_id ? [product.category_id] : [];
   for (const id of product.extra_category_ids ?? []) if (!ids.includes(id)) ids.push(id);
   return ids;
 }
 
-export function inCategory(product: Product, categoryId: string): boolean {
+export function inCategory(product: ProductListItem, categoryId: string): boolean {
   return productCategoryIds(product).includes(categoryId);
 }
 
@@ -18,7 +18,7 @@ export function inCategory(product: Product, categoryId: string): boolean {
  * type only) so it's trivially unit-testable and reusable from both pages.
  * Batch 72: a product is in its main category and in every extra one.
  */
-export function filterByCategory(products: Product[], categoryId: string | null): Product[] {
+export function filterByCategory(products: ProductListItem[], categoryId: string | null): ProductListItem[] {
   if (categoryId === null) return products;
   return products.filter((p) => inCategory(p, categoryId));
 }

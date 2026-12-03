@@ -1,4 +1,4 @@
-import type { Brand, Category, Product } from '../types';
+import type { Brand, Category, ProductListItem } from '../types';
 import { productCategoryIds } from './categoryFilter';
 
 /* Brands (Batch 26). The brands table is public to read; products point to
@@ -42,7 +42,7 @@ export function sortBrands(brands: Brand[]): Brand[] {
 
 /** How many products each brand has. Pass only the products that count
  *  (the shop counts live products; the admin counts all). */
-export function productCountsByBrand(products: Product[]): Map<string, number> {
+export function productCountsByBrand(products: ProductListItem[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const p of products) {
     if (!p.brand_id) continue;
@@ -53,13 +53,13 @@ export function productCountsByBrand(products: Product[]): Map<string, number> {
 
 /** Home's "Shop by Brand" row: "Show on home" on AND at least one live
  *  product, in the admin's order. */
-export function homeBrands(brands: Brand[], activeProducts: Product[]): Brand[] {
+export function homeBrands(brands: Brand[], activeProducts: ProductListItem[]): Brand[] {
   const counts = productCountsByBrand(activeProducts);
   return sortBrands(brands).filter((b) => b.show_on_home && (counts.get(b.id) ?? 0) > 0);
 }
 
 /** The /brands page: every brand with at least one live product. */
-export function brandsWithProducts(brands: Brand[], activeProducts: Product[]): Brand[] {
+export function brandsWithProducts(brands: Brand[], activeProducts: ProductListItem[]): Brand[] {
   const counts = productCountsByBrand(activeProducts);
   return sortBrands(brands).filter((b) => (counts.get(b.id) ?? 0) > 0);
 }
@@ -93,7 +93,7 @@ export function productCountLabel(count: number): string {
 
 /** The categories a brand has live products in, in the shop's category
  *  order — the brand page's chips. */
-export function brandCategories(categories: Category[], brandProducts: Product[]): Category[] {
+export function brandCategories(categories: Category[], brandProducts: ProductListItem[]): Category[] {
   const used = new Set(brandProducts.flatMap((p) => productCategoryIds(p)));
   return categories.filter((c) => used.has(c.id));
 }

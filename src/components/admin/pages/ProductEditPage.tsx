@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminFormPage } from '../AdminFormPage';
 import { LOADING_TEXT_LABEL, ProductEditorForm, type ProductFormState } from '../ProductEditorForm';
-import { useProducts } from '../../../contexts/ProductContext';
 import { useLeaveGuard } from '../LeaveGuard';
 import { productPath } from '../../../lib/slugify';
 import { fetchProductEditInfo, formatDhakaTime, type ProductEditInfo } from '../../../lib/staff';
-import type { Product } from '../../../types';
+import { useFullProduct } from '../../../hooks/useFullProduct';
 
 const FORM_ID = 'product-form';
 
@@ -20,21 +19,17 @@ interface ProductEditPageProps {
 /** Batch 32 Part 3: /admin/products/new and /admin/products/:id/edit — the
  *  same product editor the Products tab always used, as a page. */
 export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPageProps) {
-  const { products, isLoading } = useProducts();
   const { markClean } = useLeaveGuard();
   // The product as it was when the page opened. The editor starts a fresh
   // form whenever its product changes, so a later refresh of the product
-  // list must never swap it under the person typing.
-  const [product, setProduct] = useState<Product | null>(null);
+  // list must never swap it under the person typing. Fix 73.1: its FULL
+  // row (with the long text, which the shared list leaves out), read for
+  // this one product; the form shows only once it is here.
+  const full = useFullProduct(productId);
+  const product = full.product;
   const [editInfo, setEditInfo] = useState<ProductEditInfo | null>(null);
   const [state, setState] = useState<ProductFormState>({ canSave: false, isSaving: false, loadingText: true });
   const onState = useCallback((next: ProductFormState) => setState(next), []);
-
-  useEffect(() => {
-    if (productId === null || product !== null) return;
-    const found = products.find((p) => p.id === productId);
-    if (found) setProduct(found);
-  }, [productId, product, products]);
 
   useEffect(() => {
     if (productId === null) return;
@@ -48,7 +43,8 @@ export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPag
   }, [productId]);
 
   const isNew = productId === null;
-  const missing = !isNew && product === null && !isLoading;
+  const missing = !isNew && full.status === 'missing';
+  const failed = !isNew && full.status === 'failed';
   const ready = isNew || product !== null;
 
   return (
@@ -68,12 +64,20 @@ export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPag
           : undefined
       }
     >
-      {!ready && !missing && (
+      {!ready && !missing && !failed && (
         <div className="adm-fpage__notice" role="status" aria-label="Loading">
           <span className="spinner spinner--large" aria-hidden="true" />
         </div>
       )}
       {missing && <p className="adm-fpage__notice">This product was not found. It may have been deleted.</p>}
+      {failed && (
+        <div className="adm-fpage__notice" role="alert" data-testid="product-load-failed">
+          <p>Could not load this product. Check the connection and try again.</p>
+          <button type="button" className="adm-btn" onClick={full.retry}>
+            Try again
+          </button>
+        </div>
+      )}
       {ready && (
         <ProductEditorForm
           product={product}

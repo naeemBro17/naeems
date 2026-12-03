@@ -106,6 +106,17 @@ export interface Product {
   extra_category_ids?: string[] | null;
 }
 
+/**
+ * Fix 73.1: the three long text columns. The shared product list
+ * (useProducts) does NOT load them (they were about half of every page
+ * open's download); a screen that shows or saves them loads the full row
+ * of that one product itself (lib/productDetails.ts).
+ */
+export type ProductLongTextField = 'description' | 'how_to_use' | 'key_ingredients';
+
+/** A row of the shared product list: every column except the long text. */
+export type ProductListItem = Omit<Product, ProductLongTextField>;
+
 export type StockStatus = Product['stock_status'];
 
 export interface ProductFormData {

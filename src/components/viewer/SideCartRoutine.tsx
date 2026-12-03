@@ -13,7 +13,7 @@ import { pickQuestion, routineSuggestions, shouldAsk, skinProfileOf } from '../.
 import { lineKey, showAddedInPanel } from '../../lib/sideCart';
 import { productPath } from '../../lib/slugify';
 import type { CartItem } from '../../features/checkout/types';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 
 const OPENS_KEY = 'naeems.cartOpens';
 
@@ -89,7 +89,7 @@ export function SideCartRoutine({
     return pickQuestion(questions, openCount, skip);
   }, [openCount, questions, skin, lines]);
 
-  const openPick = (e: MouseEvent<HTMLAnchorElement>, product: Product) => {
+  const openPick = (e: MouseEvent<HTMLAnchorElement>, product: ProductListItem) => {
     if (!isPlainClick(e)) return;
     e.preventDefault();
     onLeave(productPath(product));
@@ -103,7 +103,7 @@ export function SideCartRoutine({
 
   // The same add as the Wishlist's card for a product with no options; a
   // product with options opens its page to pick the size.
-  const addPick = (product: Product) => {
+  const addPick = (product: ProductListItem) => {
     if (variantsFor(product.id).length > 0) {
       onLeave(productPath(product));
       return;

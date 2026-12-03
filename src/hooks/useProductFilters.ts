@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 import { productHasConcern } from '../lib/concerns';
 import { useUrlParams } from './useUrlParams';
 
@@ -23,7 +23,7 @@ const CONCERN_PARAM = 'concern';
  * count against a draft (not-yet-applied) selection using the exact same
  * logic the grid uses once it's committed.
  */
-export function applyProductFilters(products: Product[], filters: ProductFilterState): Product[] {
+export function applyProductFilters(products: ProductListItem[], filters: ProductFilterState): ProductListItem[] {
   if (filters.brands.length === 0 && filters.skinTypes.length === 0 && filters.concerns.length === 0) return products;
   return products.filter((p) => {
     if (filters.brands.length > 0 && (!p.brand || !filters.brands.includes(p.brand))) {
@@ -49,7 +49,7 @@ export function applyProductFilters(products: Product[], filters: ProductFilterS
  * The applied selection lives in the URL (see hooks/useUrlParams.ts) so Back
  * from a product returns to the same filtered grid.
  */
-export function useProductFilters(catalog: Product[]) {
+export function useProductFilters(catalog: ProductListItem[]) {
   const [searchParams, updateParams] = useUrlParams();
   const brandKey = searchParams.getAll(BRAND_PARAM).join('\u0000');
   const skinKey = searchParams.getAll(SKIN_PARAM).join('\u0000');
@@ -89,7 +89,7 @@ export function useProductFilters(catalog: Product[]) {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [catalog]);
 
-  const apply = useCallback((products: Product[]) => applyProductFilters(products, filters), [
+  const apply = useCallback((products: ProductListItem[]) => applyProductFilters(products, filters), [
     filters,
   ]);
 

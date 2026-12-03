@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import { parseCampaigns, percentSalePrice, normalPrice, type CampaignMode, type CampaignStyle, type LiveCampaign } from './campaigns';
-import type { Product, ProductVariant } from '../types';
+import type { ProductListItem, ProductVariant } from '../types';
 
 /**
  * Batch 66: Admin → Campaigns. The database does every check again
@@ -183,7 +183,7 @@ function sizeLabel(v: Pick<ProductVariant, 'region' | 'size'>): string | null {
 }
 
 /** A product's block: its own size first, then each size. */
-export function blockFor(product: Product, variants: readonly ProductVariant[], thumb: string | null): EditorBlock {
+export function blockFor(product: ProductListItem, variants: readonly ProductVariant[], thumb: string | null): EditorBlock {
   const own: EditorRow = {
     variantId: null,
     label: variants.length > 0 ? sizeLabel({ region: product.region ?? '', size: product.size ?? '' }) ?? 'Own size' : null,

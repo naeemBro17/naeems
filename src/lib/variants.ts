@@ -1,4 +1,4 @@
-import type { Product, ProductVariant, VariantFormData, VariantOption } from '../types';
+import type { ProductListItem, ProductVariant, VariantFormData, VariantOption } from '../types';
 import { isBuyable, optionStockFacts } from './buyRule';
 import { saleDisplayPrice, type DisplayPrice } from './pricing';
 import { displayCampaign, saleFor } from './campaigns';
@@ -45,14 +45,14 @@ export function sortVariants(variants: ProductVariant[]): ProductVariant[] {
  * hand is what keeps a new variant's case/spacing consistent with existing
  * ones, so it can't silently look like a duplicate option.
  */
-export function distinctRegions(products: Product[], variants: ProductVariant[]): string[] {
+export function distinctRegions(products: ProductListItem[], variants: ProductVariant[]): string[] {
   const set = new Set<string>();
   for (const p of products) if (p.region) set.add(p.region);
   for (const v of variants) if (v.region) set.add(v.region);
   return Array.from(set).sort();
 }
 
-export function distinctSizes(products: Product[], variants: ProductVariant[]): string[] {
+export function distinctSizes(products: ProductListItem[], variants: ProductVariant[]): string[] {
   const set = new Set<string>();
   for (const p of products) if (p.size) set.add(p.size);
   for (const v of variants) if (v.size) set.add(v.size);
@@ -235,7 +235,7 @@ export function variantOptionLabel(option: VariantOption, fallbackName: string):
  * product's price/stock/image/note into a real variant row just to make it
  * choosable alongside the others.
  */
-function baseOption(product: Product): VariantOption {
+function baseOption(product: ProductListItem): VariantOption {
   return {
     id: product.id,
     product_id: product.id,
@@ -265,7 +265,7 @@ function baseOption(product: Product): VariantOption {
  * selector in that case; see CLAUDE.md / Naeems.txt "PART 5" for the full
  * three-state behaviour this backs.
  */
-export function variantOptionsFor(product: Product, variants: ProductVariant[]): VariantOption[] {
+export function variantOptionsFor(product: ProductListItem, variants: ProductVariant[]): VariantOption[] {
   const base = baseOption(product);
   const rest: VariantOption[] = variants.map((v) => ({ ...v, isBase: false }));
   return [base, ...rest];

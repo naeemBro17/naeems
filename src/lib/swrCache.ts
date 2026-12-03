@@ -22,6 +22,18 @@ const prefix = () => `${ROOT}${appVersionNumber()}:`;
 /** A copy older than this is fetched again when the app comes back. */
 export const SWR_MAX_AGE_MS = 60_000;
 
+/** Fix 73.1: the shop's product list is fetched again on a return to the
+ *  app only after 5 minutes (it is the biggest read; orders, Home and Money
+ *  keep SWR_MAX_AGE_MS). The first open always asks Supabase, and an admin
+ *  save reloads the list at once. */
+export const PRODUCTS_RETURN_AGE_MS = 300_000;
+
+/** Fix 73.1: back in the app, is the product list (read at `fetchedAt`)
+ *  old enough to read again? Never before the first read. */
+export function productsNeedReturnReload(fetchedAt: number, now: number = Date.now()): boolean {
+  return fetchedAt !== 0 && !isFresh(fetchedAt, now, PRODUCTS_RETURN_AGE_MS);
+}
+
 /** The older, unkeyed product cache (before Batch 62). */
 const LEGACY_KEYS = ['price_hub_v1'];
 

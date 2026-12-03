@@ -5,7 +5,7 @@ import { useProducts } from '../../contexts/ProductContext';
 import { useRoutineSettings } from '../../hooks/useRoutineSettings';
 import { relatedProducts } from '../../lib/relatedProducts';
 import { routineSuggestions, skinProfileOf } from '../../lib/routine';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 import { ProductCard } from './ProductCard';
 
 /** Batch 72: at least this many routine picks replace "You may also like". */
@@ -22,7 +22,7 @@ const ROUTINE_ROW_MIN = 2;
  * or more products not in the cart, the row is "Complete your routine"
  * instead, with the same cards.
  */
-export function RelatedProducts({ product }: { product: Product }) {
+export function RelatedProducts({ product }: { product: ProductListItem }) {
   const { products, categories } = useProducts();
   const { items } = useCart();
   const { profile, isCustomer } = useAuth();

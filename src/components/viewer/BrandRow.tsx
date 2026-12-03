@@ -3,7 +3,7 @@ import { useProducts } from '../../contexts/ProductContext';
 import { useAppNavigate } from '../../hooks/useAppNavigate';
 import { homeBrands } from '../../lib/brands';
 import { BrandCard } from './BrandCard';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 
 /** How many brands the row had last time — lets a fresh load reserve the
  *  row's height before the catalogue arrives (no pop-in, no shift). */
@@ -42,7 +42,7 @@ function ArrowIcon() {
  * sideways scrolling only — no touch handlers, so vertical page scrolling
  * with a finger on the row is the browser's own.
  */
-export function BrandRow({ activeProducts, variant = 'row' }: { activeProducts: Product[]; variant?: 'row' | 'home' }) {
+export function BrandRow({ activeProducts, variant = 'row' }: { activeProducts: ProductListItem[]; variant?: 'row' | 'home' }) {
   const { brands, isLoading } = useProducts();
   const navigate = useAppNavigate();
   const list = useMemo(() => homeBrands(brands, activeProducts), [brands, activeProducts]);

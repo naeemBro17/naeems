@@ -9,14 +9,14 @@ import {
 } from './supabase';
 import { resizeImageCard, resizeProductPhotoPair } from './imageResize';
 import { withUploadRetry } from './uploadError';
-import type { Product, ProductVariant } from '../types';
+import type { ProductListItem, ProductVariant } from '../types';
 
 /**
  * All images for a product, in display order.
  * Falls back to the legacy single image_url for rows/caches that predate
  * the image_urls migration.
  */
-export function productImages(product: Product): string[] {
+export function productImages(product: ProductListItem): string[] {
   if (product.image_urls && product.image_urls.length > 0) {
     return product.image_urls;
   }
@@ -24,7 +24,7 @@ export function productImages(product: Product): string[] {
 }
 
 /** The cover image (first in display order), or null when there are none. */
-export function coverImage(product: Product): string | null {
+export function coverImage(product: ProductListItem): string | null {
   return productImages(product)[0] ?? null;
 }
 
@@ -35,7 +35,7 @@ export function coverImage(product: Product): string | null {
  * cover image for any product that hasn't been through the thumbnail
  * backfill yet, exactly as the task asked — never a broken image.
  */
-export function cardImage(product: Product): string | null {
+export function cardImage(product: ProductListItem): string | null {
   return product.image_urls_thumb?.[0] ?? coverImage(product);
 }
 
@@ -50,7 +50,7 @@ function inFolder(url: string, folder: string): boolean {
  * photos, for a small picture (option sheet, cart, order summary); the
  * large photo itself when it has no small copy yet.
  */
-export function smallImageFor(url: string, product: Product, variants: ProductVariant[] = []): string {
+export function smallImageFor(url: string, product: ProductListItem, variants: ProductVariant[] = []): string {
   const index = productImages(product).indexOf(url);
   const productSmall = index === -1 ? undefined : product.image_urls_thumb?.[index];
   if (isSmallCopy(url, productSmall)) return productSmall as string;
@@ -77,14 +77,14 @@ export function isCardCopy(fullUrl: string | null | undefined, smallUrl: string 
 }
 
 /** Whether a product still needs small copies for any of its photos. */
-export function productNeedsSmallCopies(product: Product): boolean {
+export function productNeedsSmallCopies(product: ProductListItem): boolean {
   const full = productImages(product);
   const small = product.image_urls_thumb ?? [];
   return full.some((url, i) => !isSmallCopy(url, small[i]));
 }
 
 /** Batch 40: whether any of a product's photos has no 480 px card copy yet. */
-export function productNeedsCardCopies(product: Product): boolean {
+export function productNeedsCardCopies(product: ProductListItem): boolean {
   const full = productImages(product);
   const small = product.image_urls_thumb ?? [];
   return full.some((url, i) => !isCardCopy(url, small[i]));

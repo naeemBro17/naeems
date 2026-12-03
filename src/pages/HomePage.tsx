@@ -20,7 +20,7 @@ import { pickedForYou, pickedForYouLine, skinProfileOf, withShownConcerns } from
 import { useRoutineSettings } from '../hooks/useRoutineSettings';
 import { BestCombos, Concerns, ExpertCard, SectionHead, SkinTypes, Videos } from '../components/home/HomeSections';
 import { EditModeToggle } from '../components/admin/EditModeToggle';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 
 /** How many newest products stand in when nothing is featured. */
 const NEWEST_COUNT = 10;
@@ -28,7 +28,7 @@ const NEWEST_COUNT = 10;
 export const BEST_SELLERS_MAX = 12;
 
 /** Featured products in the shop's featured order, else the newest 10. */
-export function bestSellerList(active: Product[]): Product[] {
+export function bestSellerList(active: ProductListItem[]): ProductListItem[] {
   const featured = sortFeaturedFirst(active).filter((p) => p.is_featured);
   if (featured.length > 0) return featured;
   return [...active].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, NEWEST_COUNT);
@@ -45,7 +45,7 @@ function seededRank(id: string, seed: number): number {
 }
 
 /** The first 12 of bestSellerList, in an order shuffled by `seed`. */
-export function shuffledBestSellers(list: Product[], seed: number = PAGE_LOAD_SEED): Product[] {
+export function shuffledBestSellers(list: ProductListItem[], seed: number = PAGE_LOAD_SEED): ProductListItem[] {
   return list
     .slice(0, BEST_SELLERS_MAX)
     .map((p) => ({ p, rank: seededRank(p.id, seed) }))

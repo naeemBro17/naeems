@@ -18,7 +18,7 @@
 import { execSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { firstLines, playwrightSummary, runOutput, vitestSummary } from './verifyReport.mjs';
+import { firstLines, playwrightSummary, runOutput, shopReadsSummary, totalShopReads, vitestSummary } from './verifyReport.mjs';
 
 const OUT = '.verify';
 const runsArg = process.argv.find((a) => a.startsWith('--runs='));
@@ -82,7 +82,11 @@ async function playwright(round, files = []) {
   const extraFailures = [];
   let seconds = 0;
   let exitOk = true;
+  // Fix 73.1: how many shop reads went to live Supabase vs the tests' cache.
+  const shopReads = { live: 0, cached: 0, files: 0 };
   for (const project of ['parallel', 'serial']) {
+    const readsLog = join(OUT, `shop-reads-${project}-${round}.log`);
+    rmSync(readsLog, { force: true });
     const jsonFile = join(OUT, `e2e-${project}-${round}.json`);
     const htmlDir = join(OUT, `e2e-${project}-${round}-html`);
     rmSync(jsonFile, { force: true });
@@ -92,8 +96,15 @@ async function playwright(round, files = []) {
       PLAYWRIGHT_JSON_OUTPUT_NAME: jsonFile,
       PLAYWRIGHT_HTML_OUTPUT_DIR: htmlDir,
       PLAYWRIGHT_HTML_OPEN: 'never',
+      E2E_SHOP_READS_LOG: readsLog,
     });
     seconds += res.seconds;
+    if (existsSync(readsLog)) {
+      const t = totalShopReads(readFileSync(readsLog, 'utf8'));
+      shopReads.live += t.live;
+      shopReads.cached += t.cached;
+      shopReads.files += t.files;
+    }
     if (!existsSync(jsonFile)) {
       exitOk = false;
       extraFailures.push(`  [${project}] Playwright did not finish\n${firstLines(res.output.split(/\r?\n/).slice(-20).join('\n'), 20)}`);
@@ -106,7 +117,7 @@ async function playwright(round, files = []) {
     else exitOk = exitOk && alone.ok;
   }
   const summary = playwrightSummary(reports, seconds);
-  return { ...summary, ok: summary.ok && exitOk, failures: [...summary.failures, ...extraFailures] };
+  return { ...summary, line: summary.line + shopReadsSummary(shopReads), ok: summary.ok && exitOk, failures: [...summary.failures, ...extraFailures] };
 }
 
 mkdirSync(OUT, { recursive: true });

@@ -75,3 +75,26 @@ export function runOutput(prefix, buildLine, vitest, e2e) {
   if (!e2e.ok) lines.push(...e2e.failures, '  Full logs + HTML report: .verify/');
   return lines.join('\n');
 }
+
+// Fix 73.1: each test file prints "Supabase shop reads: N from live, M from
+// cache" (e2e/helpers/shopReadCache.ts). These add them up for the summary.
+const SHOP_READS = /Supabase shop reads: (\d+) from live, (\d+) from cache/g;
+
+/** Adds up every shop-read line in a run's output (or log). */
+export function totalShopReads(text) {
+  let live = 0;
+  let cached = 0;
+  let files = 0;
+  for (const match of String(text ?? '').matchAll(SHOP_READS)) {
+    live += Number(match[1]);
+    cached += Number(match[2]);
+    files += 1;
+  }
+  return { live, cached, files };
+}
+
+/** " · Supabase shop reads: 120 live, 900 from cache" (empty when none). */
+export function shopReadsSummary(totals) {
+  if (!totals || totals.live + totals.cached === 0) return '';
+  return ` · Supabase shop reads: ${totals.live} live, ${totals.cached} from cache`;
+}

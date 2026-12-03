@@ -1,9 +1,9 @@
-import type { Product, Category, AppSettings, Brand } from '../types';
+import type { ProductListItem, Category, AppSettings, Brand } from '../types';
 
 const CACHE_KEY = 'price_hub_v1';
 
 export interface CachedData {
-  products: Product[];
+  products: ProductListItem[];
   categories: Category[];
   /** Optional for backward compatibility with caches written before Group 1. */
   settings?: AppSettings;

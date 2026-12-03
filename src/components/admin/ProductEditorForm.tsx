@@ -19,7 +19,8 @@ import { distinctRegions } from '../../lib/variants';
 import { ImageUploader } from './ImageUploader';
 import { RichTextField } from './RichTextField';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
-import { LONG_TEXTS, cleanLongText, emptiedLongTexts } from '../../lib/richText';
+import { LONG_TEXTS, emptiedLongTexts } from '../../lib/richText';
+import { hasLongTexts, longTextPatch } from '../../lib/productDetails';
 import { GuidedField, SheetFooter, Toggle } from './edit-sheets/SheetChrome';
 import { VariantEditor } from './edit-sheets/VariantEditor';
 import { RemoveStockPanel } from './money/RemoveStockPanel';
@@ -255,7 +256,10 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
     (id: string) => setReadyTexts((prev) => (prev.has(id) ? prev : new Set(prev).add(id))),
     []
   );
-  const loadingText = readyTexts.size < LONG_TEXTS.length;
+  // Fix 73.1: a product row without its long text (the slim shared list)
+  // can never be saved: Save waits as if the text were still loading.
+  const textsMissing = product !== null && !hasLongTexts(product);
+  const loadingText = readyTexts.size < LONG_TEXTS.length || textsMissing;
   const [emptiedConfirm, setEmptiedConfirm] = useState<string[] | null>(null);
   // The long texts as last saved — the page stays open after Save (Fix
   // Part 3), so the "delete this text?" check compares with these.
@@ -581,9 +585,8 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
       slug,
       brand: form.brand.trim() === '' ? null : form.brand.trim(),
       // Batch 36 Part 2: rich text is cleaned (allow-list) again on save.
-      description: cleanLongText(form.description),
-      how_to_use: cleanLongText(form.how_to_use),
-      key_ingredients: cleanLongText(form.key_ingredients),
+      // Fix 73.1: only the texts the loaded row really held are written.
+      ...longTextPatch(product, form),
       youtube_url: form.youtube_url.trim() === '' ? null : form.youtube_url.trim(),
       category_id: form.category_id === '' ? null : form.category_id,
       retail_price: Number(form.retail_price),
@@ -653,7 +656,11 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
         thumbUrl: isSmallCopy(url, imageThumbUrls[i]) ? imageThumbUrls[i] : null,
       }))
     );
-    setSavedTexts({ description: payload.description, how_to_use: payload.how_to_use, key_ingredients: payload.key_ingredients });
+    setSavedTexts((prev) => ({
+      description: payload.description !== undefined ? payload.description : prev?.description ?? null,
+      how_to_use: payload.how_to_use !== undefined ? payload.how_to_use : prev?.how_to_use ?? null,
+      key_ingredients: payload.key_ingredients !== undefined ? payload.key_ingredients : prev?.key_ingredients ?? null,
+    }));
 
     await refetch();
     showToast(footerVariant === 'page' ? 'Saved' : product ? 'Product updated' : 'Product added');

@@ -6,10 +6,10 @@ import { trackAddToCart } from '../../lib/analytics';
 import { afterAdd } from '../../lib/sideCart';
 import { flyToCart } from '../../lib/flyToCart';
 import { cardImage } from '../../lib/productImages';
-import type { Product, VariantOption } from '../../types';
+import type { ProductListItem, VariantOption } from '../../types';
 
 interface CartButtonProps {
-  product: Product;
+  product: ProductListItem;
   /** variantOptionsFor(product, its variants) — length 1 means no options. */
   options: VariantOption[];
   price: number;

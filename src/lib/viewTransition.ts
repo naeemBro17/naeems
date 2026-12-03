@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import type { NavigateFunction, NavigateOptions, To } from 'react-router-dom';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 import { backAndWaitForRoute } from './appHistory';
 import { getCurrentDetailProductId, runExclusiveTransition, setHeroReverseTarget } from './heroTransition';
 import { prepareHeroCornerMorph } from './heroCorners';
@@ -85,7 +85,7 @@ function runWithViewTransition(
 export function navigateToProductWithHero(
   navigate: NavigateFunction,
   path: string,
-  product: Product
+  product: ProductListItem
 ): void {
   runWithViewTransition(
     () => flushSync(() => navigate(path, { state: { product } })),

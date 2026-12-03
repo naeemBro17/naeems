@@ -1,4 +1,4 @@
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 import { getDisplayPrice } from './pricing';
 import { isInStock } from './stockStatus';
 
@@ -10,13 +10,13 @@ export const RELATED_TOP_UP_BELOW = 3;
 export const RELATED_MIN_SHOWN = 2;
 
 /** The brand a product belongs to: its brand id, else its brand name. */
-function brandKey(product: Product): string | null {
+function brandKey(product: ProductListItem): string | null {
   if (product.brand_id) return `id:${product.brand_id}`;
   const name = product.brand?.trim().toLowerCase() ?? '';
   return name === '' ? null : `name:${name}`;
 }
 
-function priceOf(product: Product): number {
+function priceOf(product: ProductListItem): number {
   return getDisplayPrice(product).mainPrice;
 }
 
@@ -30,13 +30,13 @@ function priceOf(product: Product): number {
  * Up to 6. With fewer than 3, the row is filled up (to 6) with the newest
  * other in-stock products. With fewer than 2 in the end, it returns nothing (the row hides).
  */
-export function relatedProducts(current: Product, catalogue: Product[]): Product[] {
+export function relatedProducts(current: ProductListItem, catalogue: ProductListItem[]): ProductListItem[] {
   const pool = catalogue.filter((p) => p.id !== current.id && p.is_active && isInStock(p));
   const category = current.category_id;
   const brand = brandKey(current);
   const price = priceOf(current);
 
-  const rank = (p: Product): number => {
+  const rank = (p: ProductListItem): number => {
     const sameCategory = category !== null && p.category_id === category;
     const sameBrand = brand !== null && brandKey(p) === brand;
     if (sameCategory && sameBrand) return 0;

@@ -44,7 +44,9 @@ import { Accordion, AccordionItem } from '../components/viewer/Accordion';
 import { RichTextView } from '../components/shared/RichTextView';
 import { fetchVariantRows } from '../lib/variantRows';
 import { richTextToPlain } from '../lib/richTextPlain';
-import type { Product, ProductVariant, VariantOption } from '../types';
+import { useProductTexts } from '../hooks/useProductTexts';
+import type { ProductTexts } from '../lib/productDetails';
+import type { Product, ProductListItem, ProductVariant, VariantOption } from '../types';
 
 /** The URL query param a shared variant link uses, e.g. /product/x?variant=<id>. */
 const VARIANT_PARAM = 'variant';
@@ -79,7 +81,7 @@ const JSON_LD_ID = 'product-json-ld';
  *  run JS won't see this on a shared link preview (this is a client-rendered
  *  SPA — see Batch 15 audit notes), but Google does execute JS when indexing,
  *  so this still helps search rich results. */
-function setProductJsonLd(product: Product, price: number, inStock: boolean): void {
+function setProductJsonLd(product: ProductListItem, texts: ProductTexts | null, price: number, inStock: boolean): void {
   const existing = document.getElementById(JSON_LD_ID);
   if (existing) existing.remove();
 
@@ -92,7 +94,8 @@ function setProductJsonLd(product: Product, price: number, inStock: boolean): vo
     name: product.name,
     image: coverImage(product) ?? undefined,
     // Batch 36 Part 2: search engines get the plain-text version.
-    description: (product.description ? richTextToPlain(product.description) : '') || product.note || undefined,
+    // Fix 73.1: the long text arrives a moment after the rest (see useProductTexts).
+    description: (texts?.description ? richTextToPlain(texts.description) : '') || product.note || undefined,
     brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
     offers: {
       '@type': 'Offer',
@@ -258,10 +261,13 @@ function ClampedAbout({ value }: { value: string }) {
 
 function DetailContent({
   product,
+  texts,
   variants,
   onHeroOffScreen,
 }: {
-  product: Product;
+  product: ProductListItem;
+  /** Fix 73.1: the long text; null while it loads (no text sections yet). */
+  texts: ProductTexts | null;
   variants: ProductVariant[];
   /** Told whether the main picture has scrolled away (the top bar's cue). */
   onHeroOffScreen: (off: boolean) => void;
@@ -362,14 +368,17 @@ function DetailContent({
   const brandSlug = brands.find((b) => b.id === product.brand_id)?.slug ?? null;
   // `note` is the short line beside the stock; `description` is the long copy.
   // A variant's own note (Part 5) stands in for the product's when set.
-  const about = product.description?.trim() ?? '';
+  const about = texts?.description?.trim() ?? '';
   const noteText = (selectedOption.note ?? product.note ?? '').trim();
-  const howToUse = product.how_to_use?.trim() ?? '';
-  const keyIngredients = product.key_ingredients?.trim() ?? '';
+  const howToUse = texts?.how_to_use?.trim() ?? '';
+  const keyIngredients = texts?.key_ingredients?.trim() ?? '';
   // Only a real YouTube video gets a Video review section (see VideoReview).
   const rawYoutubeUrl = product.youtube_url?.trim() ?? '';
   const youtubeUrl = extractYouTubeId(rawYoutubeUrl) !== null ? rawYoutubeUrl : '';
-  const hasSections = about !== '' || howToUse !== '' || keyIngredients !== '' || youtubeUrl !== '';
+  // Fix 73.1: the whole block (the video too) waits for the long text, so
+  // no section appears empty and nothing jumps above the video.
+  const [textsLate] = useState(texts === null);
+  const hasSections = texts !== null && (about !== '' || howToUse !== '' || keyIngredients !== '' || youtubeUrl !== '');
   // No real variants, but the product itself carries a Region/Size label —
   // shown as plain text since there's nothing to select between (state 2).
   const plainLabel = !hasSelector ? variantOptionLabel(options[0], '') : '';
@@ -709,6 +718,7 @@ function DetailContent({
         </div>
 
         {hasSections && (
+          <div className={textsLate ? 'pdp-texts pdp-texts--late' : 'pdp-texts'} data-testid="pdp-texts">
           <Accordion>
             {about !== '' && (
               <AccordionItem title="About this product" defaultOpen>
@@ -731,6 +741,7 @@ function DetailContent({
               </AccordionItem>
             )}
           </Accordion>
+          </div>
         )}
 
         <RelatedProducts product={product} />
@@ -851,20 +862,23 @@ export function ProductDetailPage() {
 
   /** Slug is canonical; SKU still resolves so links shared before the slug
    *  migration (and cached rows that predate it) keep working. */
-  const matches = (p: Product): boolean => p.slug === slug || p.sku === slug;
+  const matches = (p: ProductListItem): boolean => p.slug === slug || p.sku === slug;
 
   // The exact row the tapped card was already showing (see
   // navigateToProductWithHero) — lets the very first render paint real
   // content instead of waiting on the catalog context or a network fetch.
   // Only trusted when it actually matches the current :slug, so navigating
   // from one product's page to a related one can't flash stale data.
-  const navProduct = (location.state as { product?: Product } | null)?.product ?? null;
+  const navProduct = (location.state as { product?: ProductListItem } | null)?.product ?? null;
   const fromNavState = navProduct && matches(navProduct) ? navProduct : null;
 
   const fromContext = products.find(matches) ?? null;
   const fromCatalog = fromContext ?? fromNavState;
-  const product =
+  const product: ProductListItem | null =
     fromCatalog ?? (fetchedProduct && matches(fetchedProduct) ? fetchedProduct : null);
+  // Fix 73.1: a product from the shared list has no long text: it is read
+  // for this one product (the photo, price and options show at once).
+  const texts = useProductTexts(product);
 
   // Hard-refresh fallback: if the product isn't in the loaded batch AND
   // wasn't handed to us by the card that was tapped, fetch just this one
@@ -969,7 +983,7 @@ export function ProductDetailPage() {
     setOgTag('description', note === '' ? price : `${price}. ${note}`);
     setOgTag('image', coverImage(product) ?? DEFAULT_OG.image);
     setOgTag('url', window.location.href);
-    setProductJsonLd(product, mainPrice, !isOutOfStock(product));
+    setProductJsonLd(product, texts, mainPrice, !isOutOfStock(product));
 
     return () => {
       setOgTag('title', DEFAULT_OG.title);
@@ -978,7 +992,7 @@ export function ProductDetailPage() {
       setOgTag('url', DEFAULT_OG.url);
       removeProductJsonLd();
     };
-  }, [product]);
+  }, [product, texts]);
 
   useDocumentTitle(product ? `${product.name} | NAEEM'S` : "NAEEM'S");
 
@@ -1015,6 +1029,7 @@ export function ProductDetailPage() {
           <DetailContent
             key={product.id}
             product={product}
+            texts={texts}
             variants={variants}
             onHeroOffScreen={handleHeroOffScreen}
           />

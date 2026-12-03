@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useProducts } from '../../contexts/ProductContext';
 import { useToast } from '../../hooks/useToast';
 import { slugify } from '../../lib/format';
+import { fetchProductTexts, withTexts } from '../../lib/productDetails';
 import {
   generateTemplate,
   productsToCSV,
@@ -84,6 +85,7 @@ export function CSVImport() {
   const [parseError, setParseError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
 
   const validRows = rows.filter((r) => r.errors.length === 0);
@@ -216,8 +218,18 @@ export function CSVImport() {
     setSummary(result);
   };
 
-  const handleExport = () => {
-    downloadCSV(exportFilename(), productsToCSV(products));
+  const handleExport = async () => {
+    // Fix 73.1: the shared list has no long text; the file must hold the
+    // full description, so it is read for every product first.
+    setIsExporting(true);
+    const texts = await fetchProductTexts(products.map((p) => p.id));
+    setIsExporting(false);
+    if (!texts) {
+      showToast('Could not load the product text. Check the connection and try again.', 'error');
+      return;
+    }
+    const full = products.map((p) => withTexts(p, texts.get(p.id) ?? { description: null, how_to_use: null, key_ingredients: null }));
+    downloadCSV(exportFilename(), productsToCSV(full));
     showToast('Export downloaded');
   };
 
@@ -334,8 +346,8 @@ export function CSVImport() {
         <p className="admin-panel__description">
           Downloads all products (active and inactive) as a CSV file.
         </p>
-        <button type="button" className="button button--secondary" onClick={handleExport}>
-          Export All Products
+        <button type="button" className="button button--secondary" onClick={() => void handleExport()} disabled={isExporting}>
+          {isExporting ? 'Preparing export…' : 'Export All Products'}
         </button>
       </div>
 

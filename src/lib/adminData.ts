@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import { fetchOrderDetail } from './orders';
-import type { OrderWithDetails, Product } from '../types';
+import type { OrderWithDetails, ProductListItem } from '../types';
 
 /* Batch 25 admin data: Home numbers, the Customers page, low stock, and the
    staff-only order notes (migration-031). */
@@ -57,13 +57,13 @@ export function parseLowStockThreshold(value: string | null | undefined): number
 }
 
 /** At or below the threshold (tracked stock only). */
-export function isLowStockCount(product: Pick<Product, 'stock_quantity'>, threshold: number): boolean {
+export function isLowStockCount(product: Pick<ProductListItem, 'stock_quantity'>, threshold: number): boolean {
   return product.stock_quantity !== null && product.stock_quantity !== undefined && product.stock_quantity <= threshold;
 }
 
 /** What the "Low stock" chip and Home's "products low on stock" count: live
  *  products at or below the threshold — the same rule as admin_dashboard(). */
-export function isLowStockProduct(product: Pick<Product, 'stock_quantity' | 'is_active'>, threshold: number): boolean {
+export function isLowStockProduct(product: Pick<ProductListItem, 'stock_quantity' | 'is_active'>, threshold: number): boolean {
   return product.is_active && isLowStockCount(product, threshold);
 }
 

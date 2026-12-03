@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { slugify } from './format';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 
 /**
  * The path a product's detail page lives at. Rows created before migration-008
  * (and any cached copy of them) have no slug, so the SKU stays a valid
  * identifier — ProductDetailPage resolves either.
  */
-export function productPath(product: Product): string {
+export function productPath(product: ProductListItem): string {
   return `/product/${product.slug ?? product.sku}`;
 }
 

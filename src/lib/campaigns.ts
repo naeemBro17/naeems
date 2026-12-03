@@ -1,4 +1,4 @@
-import type { Product, ProductVariant } from '../types';
+import type { ProductListItem, ProductVariant } from '../types';
 
 /**
  * Batch 66: Campaigns (timed sales). The ONE price rule the shop, the cart,
@@ -208,7 +208,7 @@ interface SizePrice {
 /** The sizes of a product one campaign item covers. */
 function sizesCovered(
   item: LiveCampaignItem,
-  product: Product,
+  product: ProductListItem,
   variants: readonly ProductVariant[],
   mode: CampaignMode
 ): SizePrice[] {
@@ -222,7 +222,7 @@ function sizesCovered(
 /** The floor % of each size this campaign puts on sale. */
 function campaignPercents(
   c: LiveCampaign,
-  products: readonly Product[],
+  products: readonly ProductListItem[],
   variantsFor: (productId: string) => ProductVariant[],
   onlyProduct?: string
 ): number[] {
@@ -242,7 +242,7 @@ function campaignPercents(
 /** "X% off every item" or "Up to X% off" (always rounded down). */
 export function campaignHeadline(
   c: LiveCampaign,
-  products: readonly Product[],
+  products: readonly ProductListItem[],
   variantsFor: (productId: string) => ProductVariant[]
 ): string {
   const pct = campaignPercents(c, products, variantsFor);
@@ -254,7 +254,7 @@ export function campaignHeadline(
 /** One product's "-X%" on the campaign page (its best size). */
 export function productCampaignPercent(
   c: LiveCampaign,
-  product: Product,
+  product: ProductListItem,
   variantsFor: (productId: string) => ProductVariant[]
 ): number {
   const pct = campaignPercents(c, [product], variantsFor, product.id);

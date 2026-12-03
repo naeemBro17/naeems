@@ -21,10 +21,10 @@ import { isVariantInStock, lowestVariantPrice, variantOptionsFor } from '../lib/
 import { trackAddToCart } from '../lib/analytics';
 import { afterAdd } from '../lib/sideCart';
 import { flyToCart } from '../lib/flyToCart';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 
 /** One saved product: glass card, photo, name, price, stock, heart, Add. */
-function WishCard({ product }: { product: Product }) {
+function WishCard({ product }: { product: ProductListItem }) {
   const { variantsFor } = useProducts();
   const { toggle } = useWishlist();
   const { addItem, items } = useCart();
@@ -138,7 +138,7 @@ export function WishlistPage() {
 
   const saved = useMemo(() => {
     const byId = new Map(products.filter((p) => p.is_active).map((p) => [p.id, p]));
-    return ids.map((id) => byId.get(id)).filter((p): p is Product => p !== undefined);
+    return ids.map((id) => byId.get(id)).filter((p): p is ProductListItem => p !== undefined);
   }, [ids, products]);
 
   const loading = authLoading || (session !== null && (!ready || isLoading));

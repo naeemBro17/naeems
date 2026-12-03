@@ -3,7 +3,7 @@ import { useCart } from '../contexts/CartContext';
 import { useSellLimit } from './useSellLimit';
 import { trackAddToCart } from '../lib/analytics';
 import type { LimitReason } from '../lib/sellRules';
-import type { Product, VariantOption } from '../types';
+import type { ProductListItem, VariantOption } from '../types';
 
 export interface CartLineControls {
   /** Units of this line in the cart right now (0 = not in the cart). */
@@ -34,7 +34,7 @@ export interface CartLineControls {
  * Batch 51: + stops at the order limit (or the last of the stock for a
  * product that sells only from stock) and opens the limit popup.
  */
-export function useCartLine(product: Product, options: VariantOption[]): CartLineControls {
+export function useCartLine(product: ProductListItem, options: VariantOption[]): CartLineControls {
   const { items, updateQuantity, lastVariantFor } = useCart();
   const sell = useSellLimit();
   const [popup, setPopup] = useState<LimitReason | null>(null);

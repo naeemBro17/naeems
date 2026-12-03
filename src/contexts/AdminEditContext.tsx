@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useAuth } from './AuthContext';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 
 /** Persists the toggle so a reload doesn't silently drop an admin back into
  *  Edit Mode off — see loadStoredEditMode's doc comment for the trust rule. */
@@ -36,8 +36,8 @@ interface AdminEditContextValue {
   /** Flips Edit Mode. A no-op for anyone who isn't an approved admin. */
   toggleEditMode: () => void;
   /** The product whose inline edit sheet is open, if any. */
-  editingProduct: Product | null;
-  openProductEdit: (product: Product) => void;
+  editingProduct: ProductListItem | null;
+  openProductEdit: (product: ProductListItem) => void;
   closeProductEdit: () => void;
 }
 
@@ -67,7 +67,7 @@ const AdminEditContext = createContext<AdminEditContextValue>(INERT);
 export function AdminEditProvider({ children }: { children: ReactNode }) {
   const { isAdmin, isLoading: authLoading } = useAuth();
   const [enabled, setEnabled] = useState(loadStoredEditMode);
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editingProduct, setEditingProduct] = useState<ProductListItem | null>(null);
 
   // A signed-out or non-admin session must never carry a stale "on" through
   // to whoever uses this browser next. Gated on authLoading: isAdmin reads
@@ -89,7 +89,7 @@ export function AdminEditProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const openProductEdit = useCallback((product: Product) => setEditingProduct(product), []);
+  const openProductEdit = useCallback((product: ProductListItem) => setEditingProduct(product), []);
   const closeProductEdit = useCallback(() => setEditingProduct(null), []);
 
   const value = useMemo<AdminEditContextValue>(() => {

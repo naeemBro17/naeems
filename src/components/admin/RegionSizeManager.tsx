@@ -4,7 +4,7 @@ import { useProducts } from '../../contexts/ProductContext';
 import { useToast } from '../../hooks/useToast';
 import { distinctRegions, distinctSizes } from '../../lib/variants';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
-import type { Product, ProductVariant } from '../../types';
+import type { ProductListItem, ProductVariant } from '../../types';
 import { KebabMenu } from './ui/AdminUi';
 
 type Field = 'region' | 'size';
@@ -20,7 +20,7 @@ interface UsageCount {
 function usageCounts(
   field: Field,
   values: string[],
-  products: Product[],
+  products: ProductListItem[],
   variants: ProductVariant[]
 ): Map<string, UsageCount> {
   const counts = new Map<string, UsageCount>(values.map((v) => [v, { products: 0, variants: 0 }]));

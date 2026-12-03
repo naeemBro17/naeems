@@ -13,6 +13,7 @@ import {
   type TestSession,
 } from './helpers/api';
 import { signInAsTestCustomer } from './helpers/auth';
+import { shopDataChanged, useLiveShopReads } from './helpers/shopReadCache';
 
 // Batch 33 (reports/batch-33.txt). Everything here uses its own test
 // products (names start with PREFIX): created in beforeAll, deleted in
@@ -96,6 +97,8 @@ async function setImages(patch: { image_urls: string[] }): Promise<{ ok: boolean
     },
     body: JSON.stringify(patch),
   });
+  // Fix 73.1: a write the browser does not see: the shop-read cache forgets.
+  shopDataChanged();
   return { ok: res.ok, error: res.ok ? null : await res.text() };
 }
 
@@ -322,6 +325,9 @@ test('Part 1 on a phone (touch): long-press and drag reorders; a quick swipe doe
 test('Part 1: a photo that cannot load shows a placeholder with Retry, never a broken image', async ({ page }) => {
   test.setTimeout(60_000);
   test.skip(savedUrls.length !== 3, 'Needs the photos saved by the first Part 1 test.');
+  // Fix 73.1: the photo list is changed outside the browser (setImages) and
+  // the editor must show exactly what the database now holds: live reads.
+  useLiveShopReads(page);
   const name = `e2e-b33-missing-${Date.now()}`;
   const missing = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/products/${name}.webp`;
   // Batch 40: Storage files are placeholders in tests; this one answers the

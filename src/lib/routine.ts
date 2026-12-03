@@ -1,6 +1,6 @@
 // Batch 72: "Complete your routine" (side cart + product page), the
 // occasional question in the side cart, and Home's "Picked for you".
-import type { Category, Product } from '../types';
+import type { Category, ProductListItem } from '../types';
 import { inCategory, productCategoryIds } from './categoryFilter';
 import { productHasConcern, sameConcern } from './concerns';
 import { isInStock } from './stockStatus';
@@ -23,7 +23,7 @@ export interface SkinProfile {
 }
 
 export interface RoutinePick {
-  product: Product;
+  product: ProductListItem;
   /** The small caps word on the card (the category name). */
   label: string;
 }
@@ -114,14 +114,14 @@ export function defaultRoutineRules(categories: Pick<Category, 'id' | 'name'>[])
   return out;
 }
 
-function brandKey(p: Product): string | null {
+function brandKey(p: ProductListItem): string | null {
   if (p.brand_id) return `id:${p.brand_id}`;
   const name = p.brand?.trim().toLowerCase() ?? '';
   return name === '' ? null : `name:${name}`;
 }
 
 /** How well a product fits the customer's skin (0 = no profile or no fit). */
-export function profileScore(p: Product, profile: SkinProfile | null): number {
+export function profileScore(p: ProductListItem, profile: SkinProfile | null): number {
   if (!profile) return 0;
   let score = 0;
   if (profile.skinType && (p.skin_types ?? []).includes(profile.skinType)) score += 2;
@@ -129,9 +129,9 @@ export function profileScore(p: Product, profile: SkinProfile | null): number {
   return score;
 }
 
-function byFit(anchor: Product, profile: SkinProfile | null) {
+function byFit(anchor: ProductListItem, profile: SkinProfile | null) {
   const brand = brandKey(anchor);
-  return (a: Product, b: Product): number =>
+  return (a: ProductListItem, b: ProductListItem): number =>
     profileScore(b, profile) - profileScore(a, profile) ||
     Number(b.is_featured) - Number(a.is_featured) ||
     Number(brand !== null && brandKey(b) === brand) - Number(brand !== null && brandKey(a) === brand) ||
@@ -148,8 +148,8 @@ function byFit(anchor: Product, profile: SkinProfile | null) {
  * then the same brand.
  */
 export function routineSuggestions(args: {
-  anchor: Product;
-  catalogue: Product[];
+  anchor: ProductListItem;
+  catalogue: ProductListItem[];
   categories: Pick<Category, 'id' | 'name'>[];
   rules: RoutineRule[];
   fallback: boolean;
@@ -212,7 +212,7 @@ export function pickQuestion(
 }
 
 export interface PickedItem {
-  product: Product;
+  product: ProductListItem;
   /** The green word on the card: the concern, want or skin type it fits. */
   why: string;
 }
@@ -229,11 +229,11 @@ function wantsCategory(want: string, categoryName: string): boolean {
 
 /** Home's "Picked for you": in-stock products that fit her answers. */
 export function pickedForYou(
-  catalogue: Product[],
+  catalogue: ProductListItem[],
   profile: SkinProfile,
   categories: Pick<Category, 'id' | 'name'>[]
 ): PickedItem[] {
-  const rows: { product: Product; score: number; why: string }[] = [];
+  const rows: { product: ProductListItem; score: number; why: string }[] = [];
   for (const p of catalogue) {
     if (!p.is_active || !isInStock(p)) continue;
     let score = 0;

@@ -3,14 +3,14 @@ import { useAuth } from '../contexts/AuthContext';
 import { useProducts } from '../contexts/ProductContext';
 import { limitReason, orderLimit, type LimitReason } from '../lib/sellRules';
 import { maxQuantity, optionStockFacts, productStockFacts, type Buyer, type StockFacts } from '../lib/buyRule';
-import type { Product, ProductVariant } from '../types';
+import type { ProductListItem, ProductVariant } from '../types';
 
 export interface SellLimit {
   /** "Most of one item per order" (Admin → Settings). */
   limit: number;
   buyer: Buyer;
   /** Stock facts for the product itself (option null) or one option. */
-  factsFor: (product: Product, option: ProductVariant | null) => StockFacts;
+  factsFor: (product: ProductListItem, option: ProductVariant | null) => StockFacts;
   /** The most of that option that may be in the cart. */
   maxFor: (facts: StockFacts) => number;
   /** Why + stopped (the limit popup's words). */
@@ -27,7 +27,7 @@ export function useSellLimit(): SellLimit {
   const limit = orderLimit(settings);
   const buyer: Buyer = isAdmin ? 'admin' : isWholesalerOrAdmin ? 'wholesaler' : 'customer';
 
-  const factsFor = useCallback((product: Product, option: ProductVariant | null): StockFacts => {
+  const factsFor = useCallback((product: ProductListItem, option: ProductVariant | null): StockFacts => {
     // Batch 52.1: the shared rule (an option follows its product).
     return option ? optionStockFacts(option, product.keep_selling) : productStockFacts(product);
   }, []);

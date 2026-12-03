@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 import { productUrl, shareProduct } from '../../lib/share';
 import { buildCopyText, copyToClipboard } from '../../lib/clipboard';
 import { useToast } from '../../hooks/useToast';
 import { useAdminEdit } from '../../contexts/AdminEditContext';
 
 interface CardMenuProps {
-  product: Product;
+  product: ProductListItem;
   /** The card's displayed price (its "from" price when it has variants) — same
    *  figure the removed card button used to copy. */
   copyPrice: number;

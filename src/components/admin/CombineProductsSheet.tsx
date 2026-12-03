@@ -8,12 +8,13 @@ import { hasStock } from '../../lib/stockStatus';
 import { nextSku } from '../../lib/sku';
 import { uniqueProductSlug } from '../../lib/slugify';
 import { Modal } from '../shared/Modal';
-import type { Product } from '../../types';
+import { fetchProductTexts } from '../../lib/productDetails';
+import type { Product, ProductListItem } from '../../types';
 
 interface CombineProductsSheetProps {
   isOpen: boolean;
   /** The products selected in the list, in the order they were picked. */
-  products: Product[];
+  products: ProductListItem[];
   onClose: () => void;
   /** Fired once the combined product exists, with the fresh row from
    *  the refetched catalog — the caller opens its editor with it. */
@@ -25,7 +26,7 @@ interface LabelDraft {
   size: string;
 }
 
-function emptyLabel(product: Product): LabelDraft {
+function emptyLabel(product: ProductListItem): LabelDraft {
   return { region: product.region ?? '', size: product.size ?? '' };
 }
 
@@ -84,6 +85,15 @@ export function CombineProductsSheet({
     if (!contentSource || !canSubmit) return;
     setIsSaving(true);
 
+    // Fix 73.1: the list rows have no long text: read the content
+    // source's own, and stop rather than create a product without it.
+    const texts = (await fetchProductTexts([contentSource.id]))?.get(contentSource.id) ?? null;
+    if (!texts) {
+      setIsSaving(false);
+      showToast('Could not load the product text. Check the connection and try again.', 'error');
+      return;
+    }
+
     const name = combinedName.trim();
     const sourceLabel = labels[contentSource.id] ?? emptyLabel(contentSource);
     const slug = await uniqueProductSlug(supabase, name);
@@ -97,9 +107,9 @@ export function CombineProductsSheet({
         name,
         slug,
         brand: contentSource.brand,
-        description: contentSource.description,
-        how_to_use: contentSource.how_to_use,
-        key_ingredients: contentSource.key_ingredients,
+        description: texts.description,
+        how_to_use: texts.how_to_use,
+        key_ingredients: texts.key_ingredients,
         youtube_url: contentSource.youtube_url,
         category_id: contentSource.category_id,
         skin_types: contentSource.skin_types ?? [],

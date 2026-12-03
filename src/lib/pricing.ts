@@ -1,4 +1,4 @@
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 import { displayCampaign, floorPercent, saleFor, type DisplayCampaign } from './campaigns';
 
 /** Resolved display pricing for a product. */
@@ -23,7 +23,7 @@ export interface DisplayPrice {
  * the sale and the offer), retail struck through, the % rounded down — the
  * same number place_order_core() charges (src/lib/campaigns.ts).
  */
-export function getDisplayPrice(product: Product): DisplayPrice {
+export function getDisplayPrice(product: ProductListItem): DisplayPrice {
   const sale = saleFor(product.id, null, product.retail_price, product.offer_price);
   if (sale) return saleDisplayPrice(sale.price, product.retail_price, displayCampaign(sale.campaign));
   if (product.offer_price !== null && product.offer_price < product.retail_price) {

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { recallScroll } from '../../lib/scrollMemory';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 import { ProductCard } from './ProductCard';
 import { SkeletonCard } from '../shared/SkeletonCard';
 
 interface ProductGridProps {
-  products: Product[];
+  products: ProductListItem[];
   isLoading: boolean;
   searchQuery: string;
   selectedCategoryId: string | null;

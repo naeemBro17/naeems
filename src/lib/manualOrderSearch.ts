@@ -2,7 +2,7 @@ import { cardImage, coverImage, isSmallCopy } from './productImages';
 import { smartSearch } from './smartSearch';
 import { variantOptionLabel, variantOptionsFor } from './variants';
 import { shopPrice } from './campaigns';
-import type { Product, ProductVariant } from '../types';
+import type { ProductListItem, ProductVariant } from '../types';
 
 /**
  * Batch 45 Part 4: Admin → New order's product search. Each product shows
@@ -47,7 +47,7 @@ function smallOnly(full: string | null | undefined, small: string | null | undef
   return isSmallCopy(full, small) ? (small as string) : null;
 }
 
-export function productSearchGroups(products: readonly Product[], variantsFor: (productId: string) => ProductVariant[]): SellableProduct[] {
+export function productSearchGroups(products: readonly ProductListItem[], variantsFor: (productId: string) => ProductVariant[]): SellableProduct[] {
   const groups: SellableProduct[] = [];
   for (const p of products) {
     if (!p.is_active) continue;

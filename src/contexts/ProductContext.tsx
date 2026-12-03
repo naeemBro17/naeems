@@ -10,19 +10,21 @@ import {
   type ReactNode,
 } from 'react';
 import { supabase } from '../lib/supabase';
-import { isFresh, readSwr, writeSwr } from '../lib/swrCache';
+import { productsNeedReturnReload, readSwr, writeSwr } from '../lib/swrCache';
 import { useAuth } from './AuthContext';
 import { parseBannerSlides, BANNER_SLIDES_KEY } from '../lib/bannerSlides';
-import { shopVisibleVariants, sortVariants } from '../lib/variants';
+import { isMissingColumnError, shopVisibleVariants, sortVariants } from '../lib/variants';
 import { fetchVariantRows } from '../lib/variantRows';
 import { BRANDS_TABLE, BRAND_SELECT } from '../lib/brands';
 import { markFirstLoadDone, useBackendDown } from '../lib/backendStatus';
 import { campaignsVersion, subscribeCampaigns } from '../lib/campaigns';
-import type { Product, Category, AppSettings, ProductVariant, Brand } from '../types';
+import type { ProductListItem, Category, AppSettings, ProductVariant, Brand } from '../types';
 
 interface ProductContextValue {
-  /** All fetched products. Admin sessions include inactive products. */
-  products: Product[];
+  /** All fetched products. Admin sessions include inactive products.
+   *  Fix 73.1: without the long text (description, how to use, key
+   *  ingredients) — load the full row with lib/productDetails.ts. */
+  products: ProductListItem[];
   categories: Category[];
   /** Every brand (Batch 26), in no particular order — see lib/brands.ts for
    *  the Home row and brand pages. Empty until migration-032 is run. */
@@ -37,7 +39,7 @@ interface ProductContextValue {
   /** Re-fetch everything from Supabase (call after any admin change). */
   refetch: () => Promise<void>;
   /** Optimistically patch one product in local state (no network call). */
-  patchProductLocal: (id: string, patch: Partial<Product>) => void;
+  patchProductLocal: (id: string, patch: Partial<ProductListItem>) => void;
   /** Region/size variants of one product the SHOP shows, in display order
    *  (Batch 62: a size hidden from the shop is left out). Empty when none. */
   variantsFor: (productId: string) => ProductVariant[];
@@ -60,8 +62,52 @@ const ProductContext = createContext<ProductContextValue | null>(null);
  */
 export const PRODUCTS_VIEW = 'products_view';
 
-/** Shared product select — reused by the single-product fetch on the detail page. */
+/** Every column — for the single-product reads that need everything (the
+ *  detail page's long text, Edit product, Combine, the CSV export). */
 export const PRODUCT_SELECT = '*, category:categories(id, name, slug)';
+
+/**
+ * Fix 73.1: the shared list's columns — every column of products_view
+ * EXCEPT description, how_to_use and key_ingredients (long text the grid,
+ * cart and search never show; about half of the list's size). Listed by
+ * name so a new long column is never downloaded on every page open by
+ * accident. A new column the list needs must be added here too.
+ */
+export const PRODUCT_LIST_COLUMNS = [
+  'id',
+  'sku',
+  'slug',
+  'name',
+  'brand',
+  'brand_id',
+  'category_id',
+  'retail_price',
+  'offer_price',
+  'wholesale_price',
+  'has_wholesale',
+  'stock_status',
+  'stock_quantity',
+  'keep_selling',
+  'in_hand',
+  'note',
+  'youtube_url',
+  'skin_types',
+  'skin_conditions',
+  'region',
+  'size',
+  'combined_from_product_id',
+  'is_featured',
+  'image_url',
+  'image_urls',
+  'image_urls_thumb',
+  'is_active',
+  'created_at',
+  'updated_at',
+  'extra_category_ids',
+] as const satisfies readonly (keyof ProductListItem)[];
+
+export const PRODUCT_LIST_SELECT = `${PRODUCT_LIST_COLUMNS.join(', ')}, category:categories(id, name, slug)`;
+
 
 /** Variant rows grouped per product, each list in display order. */
 function groupVariants(rows: ProductVariant[]): Map<string, ProductVariant[]> {
@@ -237,7 +283,7 @@ function rowsToSettings(rows: { key: string; value: string | null }[]): AppSetti
  * Array.sort is stable (ES2019+), so returning 0 preserves the incoming
  * name-ascending order for non-featured items.
  */
-export function sortFeaturedFirst(products: Product[]): Product[] {
+export function sortFeaturedFirst<T extends Pick<ProductListItem, 'is_featured' | 'updated_at'>>(products: T[]): T[] {
   return [...products].sort((a, b) => {
     if (a.is_featured && b.is_featured) {
       return b.updated_at.localeCompare(a.updated_at);
@@ -250,7 +296,7 @@ export function sortFeaturedFirst(products: Product[]): Product[] {
 
 /** Batch 62: the shop's last good copy (shown at once, refreshed quietly). */
 interface ShopCopy {
-  products: Product[];
+  products: ProductListItem[];
   categories: Category[];
   settings: AppSettings;
   brands: Brand[];
@@ -264,7 +310,7 @@ export function ProductProvider({ children }: { children: ReactNode }) {
   // Batch 66: a campaign loading or ending re-renders every price reader
   // (the value below is a new object on each render).
   useSyncExternalStore(subscribeCampaigns, campaignsVersion);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<ProductListItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -303,16 +349,19 @@ export function ProductProvider({ children }: { children: ReactNode }) {
       // Viewers/wholesalers only see active products; admins need all of them.
       // The view runs with owner privileges and bypasses the base table's RLS
       // row filter, so the active-only filter is applied here in the query.
-      let productQuery = supabase
-        .from(PRODUCTS_VIEW)
-        .select(PRODUCT_SELECT)
-        .order('name', { ascending: true });
-      if (!isAdminRef.current) {
-        productQuery = productQuery.eq('is_active', true);
-      }
+      // Fix 73.1: the slim column list (no long text). A database that
+      // lacks one of the named columns falls back to every column.
+      const productQuery = (select: string) => {
+        const query = supabase.from(PRODUCTS_VIEW).select(select).order('name', { ascending: true });
+        return isAdminRef.current ? query : query.eq('is_active', true);
+      };
+      const listQuery = async () => {
+        const res = await productQuery(PRODUCT_LIST_SELECT);
+        return isMissingColumnError(res.error) ? productQuery(PRODUCT_SELECT) : res;
+      };
 
       const [productRes, categoryRes, settingsRes, brandRes] = await Promise.all([
-        productQuery,
+        listQuery(),
         supabase.from('categories').select('*').order('name', { ascending: true }),
         supabase.from('app_settings').select('key, value'),
         supabase.from(BRANDS_TABLE).select(BRAND_SELECT),
@@ -321,7 +370,7 @@ export function ProductProvider({ children }: { children: ReactNode }) {
       if (productRes.error) throw productRes.error;
       if (categoryRes.error) throw categoryRes.error;
 
-      const fetchedProducts = (productRes.data ?? []) as Product[];
+      const fetchedProducts = (productRes.data ?? []) as unknown as ProductListItem[];
       const fetchedCategories = (categoryRes.data ?? []) as Category[];
       // Settings are non-critical: a missing app_settings table (migration not
       // yet run) must not break the whole product load — fall back to defaults.
@@ -418,13 +467,14 @@ export function ProductProvider({ children }: { children: ReactNode }) {
     };
   }, [authLoading, isAdmin, session?.user.id, copyKey, useCopy, fetchData, reloadVariants]);
 
-  // Batch 62: back in the app after a while (the copy is older than 60 s):
-  // read the shop again, quietly. Sooner than that nothing is asked again
-  // (protects the Supabase bandwidth).
+  // Batch 62: back in the app after a while: read the shop again, quietly.
+  // Sooner than that nothing is asked again (protects the Supabase
+  // bandwidth). Fix 73.1: the product list waits 5 minutes (not the other
+  // screens' 60 s); an admin save still reloads it at once (refetch).
   useEffect(() => {
     const onReturn = () => {
-      if (document.visibilityState !== 'visible' || fetchedAtRef.current === 0) return;
-      if (isFresh(fetchedAtRef.current)) return;
+      if (document.visibilityState !== 'visible') return;
+      if (!productsNeedReturnReload(fetchedAtRef.current)) return;
       fetchedAtRef.current = Date.now();
       void Promise.all([fetchData(), reloadVariants()]);
     };
@@ -456,7 +506,7 @@ export function ProductProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('online', handleOnline);
   }, [isOffline, fetchData]);
 
-  const patchProductLocal = useCallback((id: string, patch: Partial<Product>) => {
+  const patchProductLocal = useCallback((id: string, patch: Partial<ProductListItem>) => {
     // The screen no longer matches the last read: the next read always draws.
     shownShopRef.current = '';
     setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));

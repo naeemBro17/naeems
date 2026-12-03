@@ -1,7 +1,7 @@
 import { supabase, STORAGE_BUCKET, LONG_CACHE_SECONDS } from './supabase';
 import { resizeImageCircle } from './imageResize';
 import { downloadForCopy, isCardCopy, isSmallCopy, makeSmallCopy, productImages, productNeedsCardCopies } from './productImages';
-import type { Category, Product } from '../types';
+import type { Category, ProductListItem } from '../types';
 
 /**
  * Batch 31 Part 8: small copies of every photo the shop shows small —
@@ -49,7 +49,7 @@ export async function saveVariantSmallCopy(variantId: string, imageUrl: string |
 }
 
 export interface SmallImagesWork {
-  products: Product[];
+  products: ProductListItem[];
   variants: { id: string; image_url: string }[];
   categories: { id: string; image_url: string }[];
   /** False before migration-034: variant and category copies can't be saved yet. */
@@ -59,7 +59,7 @@ export interface SmallImagesWork {
 /** Everything that still needs a small copy (photos already done are
  *  skipped): products and variants without a 480 px card copy, Browse
  *  circles without their small copy. */
-export async function findSmallImagesWork(products: Product[], categories: Category[]): Promise<SmallImagesWork> {
+export async function findSmallImagesWork(products: ProductListItem[], categories: Category[]): Promise<SmallImagesWork> {
   const needProducts = products.filter(productNeedsCardCopies);
   const { data, error } = await supabase
     .from('product_variants_view')
