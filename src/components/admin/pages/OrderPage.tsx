@@ -110,6 +110,8 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const { settings, refetch: refetchProducts } = useProducts();
   const canMarkDamaged = canSeeCosts && settings.inventory_mode === 'true';
   const [payoutInfo, setPayoutInfo] = useState<LoadState<OrderPayoutInfo | null> | null>(null);
+  // Batch 73: items with no buying price (from the Profit card).
+  const [noPriceItems, setNoPriceItems] = useState<string[]>([]);
   // Batch 53: read the payout again when the page comes back into view or
   // the Payouts page refreshes; a changed courier row re-reads the profit.
   const courierTick = useCourierCostsRefresh();
@@ -745,6 +747,12 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                             item.reason ? ` (${DISCOUNT_REASON_LABELS[item.reason]})` : ''
                           }`}
                       </span>
+                      {canSeeCosts && noPriceItems.includes(item.id) && (
+                        <span className="adm-oitem__noprice" data-testid="order-item-no-price">
+                          <i aria-hidden="true" />
+                          No buying price yet
+                        </span>
+                      )}
                     </span>
                     <span className="adm-oitem__price">{formatTakaBd(item.line_total)}</span>
                   </li>
@@ -1077,7 +1085,13 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
             </section>
 
             {/* Batch 39: profit — only with "View profit & costs". */}
-            {canSeeCosts && <OrderProfitBox orderId={order.id} version={`${order.status}:${order.updated_at}:${courierRow}`} />}
+            {canSeeCosts && (
+              <OrderProfitBox
+                orderId={order.id}
+                version={`${order.status}:${order.updated_at}:${courierRow}`}
+                onMissingItems={setNoPriceItems}
+              />
+            )}
 
             {/* Fix 1.38.1: everything that changes the order, at the very bottom. */}
             <CarefulActionsCard actions={careful} />

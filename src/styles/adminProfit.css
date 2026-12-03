@@ -1,0 +1,40 @@
+/* Batch 73: the Monthly profit page (Reports → Monthly profit). */
+.pf { padding: 0 16px 32px; max-width: 640px; margin: 0 auto; }
+.pf-month { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--adm-card); border: 1px solid var(--adm-line); border-radius: 14px; padding: 8px; min-height: 52px; }
+.pf-month__name { flex: 1; text-align: center; font-weight: 700; font-size: 16px; color: var(--adm-text); }
+.pf-arr { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--adm-card-2); color: var(--adm-text); display: grid; place-items: center; cursor: pointer; }
+.pf-arr:disabled { opacity: 0.35; cursor: default; }
+.pf-chips { display: flex; gap: 8px; margin: 10px 0 14px; }
+.pf-chip { font-size: 13px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--adm-line); background: var(--adm-card); color: var(--adm-text-2); cursor: pointer; min-height: 34px; }
+.pf-chip.is-on { background: var(--adm-text); color: var(--adm-bg); border-color: var(--adm-text); }
+.pf-hero { background: var(--adm-card); border: 1px solid var(--adm-line); border-radius: 16px; padding: 16px; }
+.pf-lab { font-size: 13px; color: var(--adm-muted); display: flex; align-items: center; gap: 6px; }
+.pf-est { font-size: 11px; font-weight: 600; color: var(--adm-muted); background: var(--adm-card-2); border: 1px dashed var(--adm-line); padding: 2px 8px; border-radius: 999px; }
+.pf-big { font-size: 34px; font-weight: 800; letter-spacing: -0.5px; margin-top: 4px; color: var(--adm-text); font-variant-numeric: tabular-nums; }
+.pf-big.is-neg { color: var(--adm-red-text); }
+.pf-sub { font-size: 12px; color: var(--adm-muted); margin: 6px 0 0; }
+.pf-eq { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--adm-text-2); margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--adm-line); font-variant-numeric: tabular-nums; }
+.pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.pf-card { display: flex; flex-direction: column; align-items: flex-start; text-align: left; background: var(--adm-card); border: 1px solid var(--adm-line); border-radius: 14px; padding: 12px 14px; color: var(--adm-text); font: inherit; min-width: 0; }
+button.pf-card { cursor: pointer; }
+.pf-chev { width: 14px; height: 14px; color: var(--adm-muted); }
+.pf-mid { font-size: 21px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.pf-warn { margin-top: 12px; background: var(--adm-card); border: 1px solid var(--adm-line); border-left: 4px solid var(--adm-muted); border-radius: 12px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pf-warn b { font-size: 14px; color: var(--adm-text); }
+.pf-warn p { font-size: 12px; color: var(--adm-muted); margin: 2px 0 0; }
+.pf-btn { background: var(--adm-or); color: #fff; font-weight: 700; font-size: 13px; border-radius: 10px; padding: 9px 14px; white-space: nowrap; text-decoration: none; min-height: 36px; display: inline-flex; align-items: center; }
+.pf-list { background: var(--adm-card); border: 1px solid var(--adm-line); border-radius: 14px; margin-top: 12px; overflow: hidden; }
+.pf-li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 14px; border-bottom: 1px solid var(--adm-line); }
+.pf-li__text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pf-li__label { font-size: 14px; color: var(--adm-text); }
+.pf-li__hint { font-size: 12px; color: var(--adm-muted); margin-top: 2px; }
+.pf-li__amt { font-weight: 700; font-size: 14px; color: var(--adm-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pf-bar { display: block; height: 6px; background: var(--adm-card-2); border-radius: 9px; margin-top: 6px; width: min(150px, 100%); overflow: hidden; }
+.pf-bar i { display: block; height: 6px; width: 100%; background: var(--adm-text-2); border-radius: 9px; transform-origin: left center; }
+.pf-tot { display: flex; justify-content: space-between; padding: 13px 14px; background: var(--adm-card-2); font-weight: 800; font-size: 15px; color: var(--adm-text); font-variant-numeric: tabular-nums; }
+.pf-sec { font-size: 12px; font-weight: 700; color: var(--adm-muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 18px 2px 0; }
+
+/* The same pill on an order's Profit card, and an item with no buying price. */
+.adm-profit-est { margin-left: 8px; vertical-align: middle; }
+.adm-oitem__noprice { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--adm-muted); margin-top: 2px; }
+.adm-oitem__noprice i { width: 6px; height: 6px; border-radius: 50%; background: var(--adm-muted); flex: none; }

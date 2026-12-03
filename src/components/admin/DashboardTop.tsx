@@ -5,6 +5,7 @@ import { changePercent, changeText, type DashboardPeriod } from '../../lib/repor
 import type { DashboardData } from '../../lib/reports/types';
 import type { AdminSection } from '../../lib/adminNav';
 import { ChipRow } from './ui/AdminUi';
+import { dhakaToday } from '../../lib/inventory/api';
 
 interface Props {
   data: DashboardData | null;
@@ -42,6 +43,8 @@ export function DashboardTop({ data, error, period, onPeriod, onOpen }: Props) {
   const p = s?.profit;
   const pos = s?.position;
   const change = p && data?.previous ? changePercent(p.your_profit, data.previous.your_profit) : null;
+  // Batch 73: This month opens Monthly profit for the current month.
+  const profitLink: Record<string, string> = period === 'month' ? { r: 'profit', pm: dhakaToday().slice(0, 7) } : { r: 'pnl', rp: period };
 
   return (
     <div className="dash" data-testid="dashboard">
@@ -67,7 +70,7 @@ export function DashboardTop({ data, error, period, onPeriod, onOpen }: Props) {
         </div>
       ) : (
         <div className="dash-grid">
-          <ActionLink className="adm-ocard dash-card dash-profit" to={sectionPath('reports', { r: 'pnl', rp: period })} onOpen={() => onOpen('reports', { r: 'pnl', rp: period })} data-testid="dash-profit">
+          <ActionLink className="adm-ocard dash-card dash-profit" to={sectionPath('reports', profitLink)} onOpen={() => onOpen('reports', profitLink)} data-testid="dash-profit">
             <span className="money-big-label">Your profit</span>
             <span className={`dash-big${p.your_profit < 0 ? ' money-out' : ''}`} data-testid="dash-your-profit">
               {signedMoney(p.your_profit)}

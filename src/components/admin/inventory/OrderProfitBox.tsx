@@ -6,6 +6,9 @@ import type { LoadState } from '../../../lib/payouts';
 import { formatTakaBd } from '../../../lib/adminNav';
 import { formatDhakaDateTime } from '../../../lib/orderTracking';
 import { courierLabel, useCourierCostsRefresh } from '../../../lib/inventory/courierLabel';
+import { dhakaToday } from '../../../lib/inventory/api';
+import { notFinalText, orderMonthLine } from '../../../lib/inventory/orderMonth';
+import '../../../styles/adminProfit.css';
 
 function signedTaka(amount: number): string {
   return amount < 0 ? `−${formatTakaBd(-amount)}` : formatTakaBd(amount);
@@ -23,20 +26,34 @@ function signedTaka(amount: number): string {
  * Batch 58: an item with no cost no longer hides the card — the rest is
  * shown and "Cost missing" links to Set buying prices; a cancelled order
  * Steadfast charged for shows the charge as its courier cost.
+ * Batch 73: an order counts in the month it was created (grey line under
+ * the title); a pending / shipped order shows its estimated profit, with
+ * "Estimated" and why it is not final. The items with no buying price go
+ * back to the order page (onMissingItems) to be marked in its item list.
  */
-export function OrderProfitBox({ orderId, version }: { orderId: string; version: string }) {
+export function OrderProfitBox({
+  orderId,
+  version,
+  onMissingItems,
+}: {
+  orderId: string;
+  version: string;
+  onMissingItems?: (ids: string[]) => void;
+}) {
   const [state, setState] = useState<LoadState<OrderProfit> | null>(null);
   const refreshTick = useCourierCostsRefresh();
 
   useEffect(() => {
     let alive = true;
     void fetchOrderProfit(orderId).then((answer) => {
-      if (alive) setState(answer);
+      if (!alive) return;
+      setState(answer);
+      onMissingItems?.(answer.kind === 'ready' ? (answer.data.missing_item_ids ?? []) : []);
     });
     return () => {
       alive = false;
     };
-  }, [orderId, version, refreshTick]);
+  }, [orderId, version, refreshTick, onMissingItems]);
 
   if (state === null || state.kind === 'no-db') return null;
   if (state.kind === 'error') {
@@ -48,13 +65,27 @@ export function OrderProfitBox({ orderId, version }: { orderId: string; version:
     );
   }
   const p = state.data;
-  const tag = courierLabel(p.courier_kind, p.courier_known);
+  const tag = p.courier_estimate ? courierLabel('expected', false) : courierLabel(p.courier_kind, p.courier_known);
   const separately = p.bill_paid_separately ?? 0;
   const paidOnReturn = p.return_delivery_paid ?? 0;
+  const missing = p.items_missing_cost ?? 0;
+  const notFinal = notFinalText(missing, p.courier_final ?? true);
 
   return (
     <section className="adm-ocard" aria-label="Profit" data-testid="order-profit">
-      <h2 className="adm-ocard__title">Profit</h2>
+      <h2 className="adm-ocard__title">
+        Profit
+        {notFinal && (
+          <span className="pf-est adm-profit-est" data-testid="order-profit-estimated">
+            Estimated
+          </span>
+        )}
+      </h2>
+      {p.counted_month && p.created_at && (
+        <p className="adm-ocard__muted" data-testid="order-profit-month">
+          {orderMonthLine(p.created_at, p.delivered_at ?? null, p.counted_month, dhakaToday())}
+        </p>
+      )}
       <div className="adm-ototals">
         <div className="adm-ototals__row">
           <span>Items sold (after discounts)</span>
@@ -94,9 +125,16 @@ export function OrderProfitBox({ orderId, version }: { orderId: string; version:
           <span>{signedTaka(p.profit)}</span>
         </div>
       </div>
-      {(!p.costed || (p.items_missing_cost ?? 0) > 0) && (
+      {notFinal && (
+        <p className="adm-ocard__muted" data-testid="order-profit-not-final">
+          {notFinal}
+        </p>
+      )}
+      {(!p.costed || missing > 0) && (
         <p className="adm-ocard__muted" data-testid="order-profit-cost-missing">
-          Cost missing — <Link to="/admin?tab=inventory&inv=prices">set a buying price</Link>
+          <Link className="adm-btn adm-btn--ghost" to="/admin?tab=inventory&inv=prices" data-testid="order-profit-add-price">
+            Add buying price
+          </Link>
         </p>
       )}
       {p.provisional > 0 && (
@@ -112,17 +150,20 @@ export function OrderProfitBox({ orderId, version }: { orderId: string; version:
             : `Cost of goods includes ${formatTakaBd(-p.filled_adjustments)} less, because the real price of a unit sold without stock turned out lower.`}
         </p>
       )}
-      <p className="adm-ocard__muted">
-        {p.status === 'cancelled'
-          ? p.courier > 0
-            ? "Cancelled: no sale; Steadfast's charge is the loss."
-            : 'Cancelled: counts nothing.'
-          : p.status === 'returned'
-            ? `Returned${p.counted_at ? ` ${formatDhakaDateTime(p.counted_at)}` : ''}: the goods came back; the courier charge${paidOnReturn > 0 ? ', less what the customer paid,' : ''} is the loss.`
-            : p.counted_at
-              ? `Counted in sales profit on ${formatDhakaDateTime(p.counted_at)} (Delivered).`
-              : 'Counts in sales profit when the order is Delivered.'}
-      </p>
+      {/* Batch 73: with migration-069 the grey line above says the month. */}
+      {(p.status === 'cancelled' || p.status === 'returned' || !p.counted_month) && (
+        <p className="adm-ocard__muted">
+          {p.status === 'cancelled'
+            ? p.courier > 0
+              ? "Cancelled: no sale; Steadfast's charge is the loss."
+              : 'Cancelled: counts nothing.'
+            : p.status === 'returned'
+              ? `Returned${p.counted_at ? ` ${formatDhakaDateTime(p.counted_at)}` : ''}: the goods came back; the courier charge${paidOnReturn > 0 ? ', less what the customer paid,' : ''} is the loss.`
+              : p.counted_at
+                ? `Counted in sales profit on ${formatDhakaDateTime(p.counted_at)} (Delivered).`
+                : 'Counts in sales profit when the order is Delivered.'}
+        </p>
+      )}
     </section>
   );
 }

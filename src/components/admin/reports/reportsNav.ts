@@ -7,6 +7,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
  */
 export type ReportId =
   | 'list'
+  | 'profit'
   | 'pnl'
   | 'sales'
   | 'products'
@@ -19,6 +20,7 @@ export type ReportId =
   | 'charts';
 
 export const REPORTS: readonly { id: Exclude<ReportId, 'list'>; label: string; hint: string }[] = [
+  { id: 'profit', label: 'Monthly profit', hint: 'Sales, expenses, profit and due for any month' },
   { id: 'pnl', label: 'Profit & loss', hint: 'Every step from sales to Left in the business' },
   { id: 'sales', label: 'Sales', hint: 'Orders placed: total, received, unpaid, by source' },
   { id: 'products', label: 'Products', hint: 'Best sellers, slow, low margin, not moving' },
@@ -46,7 +48,7 @@ export function useReportsNav() {
       params.set('tab', 'reports');
       if (next === 'list') params.delete('r');
       else params.set('r', next);
-      for (const key of ['rp', 'rf', 'rt', 'rtab']) params.delete(key);
+      for (const key of ['rp', 'rf', 'rt', 'rtab', 'pm', 'pv']) params.delete(key);
       for (const [k, v] of Object.entries(extra)) params.set(k, v);
       navigate({ search: `?${params.toString()}` });
       window.scrollTo(0, 0);

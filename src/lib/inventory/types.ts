@@ -194,6 +194,16 @@ export interface OrderProfit {
   margin: number | null;
   counted_at: string | null;
   filled_adjustments: number;
+  /** Batch 73 (migration-069): the month the order counts in (YYYY-MM,
+   *  its created date), whether Steadfast's numbers are final, whether the
+   *  courier amount is an open order's expected charge, the order's dates,
+   *  and the items with no buying price. Missing before that SQL. */
+  counted_month?: string;
+  courier_final?: boolean;
+  courier_estimate?: boolean;
+  created_at?: string;
+  delivered_at?: string | null;
+  missing_item_ids?: string[];
 }
 
 export interface SalesProfitOrder {
