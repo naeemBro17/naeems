@@ -1,0 +1,333 @@
+BATCH 73 — Profit by order date, and a simple Monthly profit page
+Branch: feature/batch-73-profit-by-order-date   Version: 1.73.0
+====================================================================
+
+SHORT ANSWER
+------------
+- After you run the Batch 73 SQL, every order counts in the month it was
+  CREATED, from Pending on. NM-7947 (created 27 Nov, delivered 1 Dec) now
+  counts in November, not December. Cancel / return / edit / Steadfast's
+  final numbers change the order's own month. Payment never changes profit.
+- No start date for profit any more: your whole Kaarbar history (Aug 2025
+  to Sep 2026), the 42 orders before 13 Nov and the 91 old expenses now
+  count in their own months.
+- New page: Reports -> Monthly profit (top of the list). Home's profit card
+  opens it when "This month" is chosen.
+- The Money balance check ("All figures match") is NOT changed. I proved it
+  on the live database: money_position() gives exactly the same answer
+  before and after the SQL (difference 0.00, balanced, every number equal).
+- Before the SQL is run, everything works exactly as today; the new page
+  says "Run the Batch 73 SQL".
+
+November 2026 / December 2026 profit (net profit, live database, read only;
+"after" = the SQL applied inside a test that was rolled back):
+
+                     BEFORE (delivery date,     AFTER (order date,
+                     from 13 Nov only)          no start date)
+  November 2026      ৳8,118.92                  ৳20,506.77
+  December 2026      ৳6,179.85                  ৳4,964.05
+  All time           (not shown before)         ৳222,412.11  (10 Aug 2025 – 3 Dec 2026)
+
+Why November goes up: it now has the whole month (1–12 Nov were cut off
+before) and the orders created in November but delivered in December
+(NM-7947 etc.). Why December goes down: those orders left December.
+December still shows "Estimated" because 2 orders wait for Steadfast
+(NM-8482 shipped, NM-8484 pending), and 1 product has no buying price
+(the item on NM-8484).
+
+
+1. WHAT I DID
+-------------
+Step 0 (read only, live database) — answers in section 4 below.
+
+The new rule in the database (migration-069). One new function,
+profit_order_parts, gives each order's share of profit in the month it was
+created: the sale and product cost for pending / confirmed / shipped /
+delivered; nothing for cancelled / returned except what Steadfast really
+kept and, on a return, the delivery charge the customer paid. Courier cost
+is Steadfast's real number when known, otherwise the same estimate the
+order's Profit card uses. Everything else (old Kaarbar bills by bill date,
+expenses, write-offs, cost corrections) is added by one shared sum
+(profit_parts_core), with no start date.
+
+Every profit screen switched together. money_profit_parts (read by Home,
+Money summary, Profit & loss, Charts and the investor report) and
+Inventory -> Sales profit now use that shared sum. They keep every number
+name they had, so no screen needed changing to keep working.
+
+The Money check is kept as a cash check. I copied the live functions it
+used, unchanged, under new names (money_profit_parts_cash and the two it
+calls), and only money_position() now calls the copy. The Money summary's
+"return on money" start/end figures also keep using the copy (they rebuild
+your money in the business from the opening balances, which is a cash
+question). Tested: identical before and after.
+
+Monthly profit page (Reports -> Monthly profit), built from the approved
+design: month with arrows, Month / All time, Profit with "Estimated" and
+"N orders still waiting for Steadfast's final numbers", Sales, Expenses,
+Due, Cancelled / Returned, the "products have no buying price" warning with
+the only orange button (Set prices -> the existing Set buying prices
+screen). Tapping Sales or Expenses opens the breakdown (Expenses · Month,
+then Sales for comparison); Back returns.
+
+Inside an order (Profit card): a grey line "Created 3 Dec 2026 · Delivered
+… · Counted in December", the "Estimated" pill and "Not final: …" when
+Steadfast's numbers are not in or an item has no buying price, an outlined
+"Add buying price" button, and "No buying price yet" with a grey dot under
+such an item in the order's item list (only for staff with View profit &
+costs). Pending / shipped orders now show their estimated profit (it was ৳0
+until delivery). The courier amount of an open order says "Expected".
+
+Inventory -> Sales profit: each order now shows its real status (Pending,
+Shipped …) instead of always "Delivered"; empty text "No orders in these
+dates." Reports -> Sales: removed the sentence "Profit counts an order on
+the day it is delivered", which is no longer true.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+---------------------------------
+File: supabase/migration-069-batch73.sql   (about 1,340 lines)
+What it does: switches profit to order date (no start date), adds the
+Monthly profit page's data, keeps the Money check exactly as it is.
+Changes no data, safe to run twice, one transaction.
+
+It is too long to copy from this report on a phone. On GitHub open the
+branch feature/batch-73-profit-by-order-date -> supabase ->
+migration-069-batch73.sql -> press "Raw" -> select all -> copy -> paste in
+the Supabase SQL Editor -> Run.
+It STARTS with:   -- Batch 73: profit by ORDER DATE, and the Monthly profit page.
+and after the comments:   BEGIN;
+It ENDS with:     GRANT EXECUTE ON FUNCTION profit_month(date, date) TO authenticated;
+
+                  COMMIT;
+If the end you pasted is not COMMIT; the copy was cut short — copy again.
+
+After running it: open Money and check it still says "All figures match",
+then open Reports -> Monthly profit.
+
+
+3. WHAT I COULD NOT FINISH
+--------------------------
+Nothing in scope is left. I did not run the SQL on the live shop (your
+step). The "before/after" numbers above come from applying it inside a
+test transaction that was rolled back.
+
+
+4. STEP 0 ANSWERS (read only, live database, 3 Dec 2026)
+---------------------------------------------------------
+a. All the listed functions exist live: money_profit_parts,
+   inventory_sales_profit_core, money_order_parts_for,
+   order_courier_costs_for, inventory_item_costs, order_profit,
+   kaarbar_old_parts, kaarbar_old_lines, money_position, money_summary,
+   money_dashboard, report_profit_loss, report_charts, report_investors,
+   report_products, money_customer_dues, money_start_date (and the
+   migration-068 ones). Every function I changed was copied from its LIVE
+   definition, not from an older file. profit_order_parts / profit_month /
+   money_profit_parts_cash do not exist yet (new).
+
+b. Dates:
+   - orders: 65, created 5 Oct 2026 to 3 Dec 2026 (60 delivered,
+     3 shipped, 1 pending, 1 cancelled)
+   - kaarbar_bills: 300 (all sale bills), 10 Aug 2025 to 30 Sep 2026
+   - money_start_date(): 13 Nov 2026
+   So until now ALL Kaarbar bills and the 42 website orders created before
+   13 Nov were left out of profit.
+
+c. POSSIBLE DUPLICATES (read only): NONE. No website order and Kaarbar
+   bill share a customer, Dhaka date and total (within ৳1). Even with
+   ±3 days there is none: the bills end 30 Sep 2026 and the website orders
+   start 5 Oct 2026, so the two never overlap. SQL to run again any time
+   (read only):
+
+   SELECT o.order_number, b.bill_no, (o.created_at AT TIME ZONE 'Asia/Dhaka')::date AS order_date, b.bill_date,
+          o.customer_name, b.party_name, o.total AS order_total, b.bill_total
+   FROM orders o
+   JOIN kaarbar_bills b
+     ON b.bill_date = (o.created_at AT TIME ZONE 'Asia/Dhaka')::date
+    AND (b.phone_key = bd_phone_key(o.customer_phone)
+         OR b.customer_key = (SELECT k.customer_key FROM order_customer_keys() k WHERE k.order_id = o.id))
+    AND abs(o.total - b.bill_total) <= 1
+   ORDER BY 3, 1;
+
+d. Delivery charges typed as products in Kaarbar bills: 0 lines found.
+   I searched all 593 bill lines (bill names and item names) for delivery,
+   courier, shipping, ডেলিভারি, কুরিয়ার, শিপিং and spelling variants. The
+   only hits were "Eco-Recharge" refills (not delivery). Delivery in old
+   bills is only in the bill's own delivery field: 41 bills, ৳3,815 total.
+   The rule is built anyway (a future import with such a line counts it as
+   delivery income, not a product, never "no buying price"), and tested.
+
+e. Cut off before 13 Nov, now counted in their own months:
+   - expenses: 91 entries, ৳215,553 (all imported from Kaarbar)
+   - write-offs: 0; cost corrections: 0
+   - website orders created before 13 Nov: 42 (sales ৳106,878)
+   - Kaarbar bills: 300 (gross ৳1,026,424, bill discounts ৳28,860)
+   (Investor profit share before 13 Nov: 4 entries, ৳11,470 — not an
+   expense, see h.)
+
+f. No buying price:
+   - Set buying prices screen list: 25 products/options (1 of them sold).
+   - Website order lines with no cost: 1 (NM-8484, pending, NIVEA Sun
+     Protect Super Water Gel).
+   - Old Kaarbar lines with no cost: 0.
+   (Home's "no buying price" count of 84 is a different thing: active
+   products with no lot row.)
+
+g. Locked months: none (money_month_locks is empty; 0 lock adjustments).
+
+h. Investors: report_investors reads capital in / back / profit share from
+   money_movements; it does NOT use money_profit_parts, so it does not
+   change. The investor report (statement / PDF) shows "sales" and "net
+   profit" from money_profit_parts and money_summary, so those two numbers
+   (and its month list) change to the order-date figures. Profit share
+   paid out is not an expense and never was; it is unchanged.
+
+
+5. WHICH SCREENS NOW SHOW DIFFERENT NUMBERS, AND WHY
+-----------------------------------------------------
+All for the same two reasons: order date instead of delivery date, and no
+13 Nov start date.
+- Home (Dashboard): Your profit, the "vs last month" %, Left in the
+  business.
+- Money summary: the profit part (sales, cost, courier, expenses by
+  category). The balances, To receive, To give and the balance check do
+  NOT change. The "return on money" start/end figures do not change (the
+  % changes only because the profit changes).
+- Reports -> Profit & loss: every month; months before Nov 2026 now have
+  numbers (Kaarbar history). Expenses by category include the old ones.
+- Reports -> Charts: the last 12 months, Jan–Oct 2026 now show profit
+  (after: Jan 12,891 · Feb 10,859 · Mar 8,398 · Apr −12,732 · May 25,738 ·
+  Jun −3,818 · Jul 10,884 · Aug 35,717 · Sep 26,401 · Oct 13,597 ·
+  Nov 20,507 · Dec 4,964). Money in / out bars are unchanged.
+- Investor report: sales and net profit (see 4h).
+- Inventory -> Sales profit: orders by created date, all statuses that are
+  sales. November: sales ৳97,423, profit before expenses ৳32,323.
+- Reports -> Products: old Kaarbar lines before 13 Nov now count too
+  (their sales are by delivered website lines, unchanged).
+- Order page Profit card: pending / shipped orders show estimated profit.
+
+Exact relation (tested): Monthly profit's "profit" = money_profit_parts'
+"net_profit" for the same dates, to the paisa. Both are:
+  sales + delivery (website and Kaarbar)
+  − product cost − courier − expenses − write-offs (incl. own use)
+  − cost corrections.
+Investor profit share, owner withdrawals, money in, "not shop money" and
+count differences are not in either profit; they stay below it on Money
+and Profit & loss (Your profit = net profit − profit share, as before).
+
+What "Lock month" protects now: a locked month still refuses any new or
+changed money entry, write-off or order dated in it (unchanged). But the
+old "freeze the order numbers and post the change on the later day" no
+longer moves profit: a later change (e.g. Steadfast's final charge, a
+return) always shows in the order's own month, as you asked. The lock
+feature is kept; nothing was deleted.
+
+Money check: confirmed unchanged (test 12 below, and a separate check of
+the Money summary's return-% figures: identical before and after).
+
+
+6. WHAT I FOUND ALONG THE WAY
+----------------------------
+- Courier estimates move a little each time a new parcel is delivered:
+  the estimate is the average of the zone's last 10 delivered parcels. So
+  an "Estimated" month can shift by a few taka until Steadfast's numbers
+  arrive. Expected, but worth knowing.
+- 19 delivered orders are inside / outside Dhaka but were never booked on
+  Steadfast on the site. They count ৳0 courier and are treated as final
+  (no Steadfast number will ever come for them). If some of them did go by
+  Steadfast (booked outside the site), their courier cost is missing.
+- The "Shipping Cost" expense category from Kaarbar is ৳135,581 all time —
+  it now shows in old months' expenses (weight/shipping, as an ordinary
+  expense, as decided in Batch 45).
+- Home's "no buying price" (84) and Set buying prices (25) count different
+  things; the names make them look like the same number.
+
+
+7. DESIGN DECISIONS
+-------------------
+- Open orders' courier: a pending / shipped courier order gets the same
+  expected charge a delivered-but-unpaid order gets (zone average + 1% COD
+  fee). Today's Profit card used ৳0 for them, which would overstate
+  profit. Hand deliveries stay ৳0 and final.
+- When is courier final: Steadfast's numbers known, or hand delivery, or a
+  delivered / cancelled / returned order that was never booked. A booked
+  cancelled or returned order with no charge yet keeps its month
+  "Estimated".
+- The order's grey "Created … · Counted in …" line is on the Profit card
+  (under its title), not the order page's top header: only staff who can
+  see costs should see it, and the Profit card is already that.
+- The old "Cost missing — set a buying price" text link was replaced by the
+  outlined "Add buying price" button (same place, same target).
+- Inventory -> Sales profit lists a cancelled / returned order only when
+  something of it counts (Steadfast charge or delivery paid).
+- Old Kaarbar sale bills count as orders in "N orders".
+
+
+8. TESTS
+--------
+Database (e2e/sql/batch-73.sql via e2e/batch-73.spec.ts, one transaction
+always rolled back, made-up rows only): 31 / 31 checks passed, covering all
+14 cases in the brief plus "a customer is refused":
+  12 Money check identical before/after the SQL (difference 0.00 -> 0.00)
+  1  created last day of last month, delivered this month -> last month
+  7  hand order: courier ৳0, final
+  2  pending order is a sale, estimated courier, month Estimated
+  5  Steadfast's real charge replaces the estimate in the order's month
+  6  payment lowers the due, profit unchanged
+  3  cancelled later: sales back down, kept charge stays in its month
+  4  returned later: delivery paid on return + Steadfast charge in its month
+  10 no buying price: 1 more product, cost ৳0, item listed
+  8  expense / damaged / own use in their month; own use hidden without
+     the permission (stays in Damaged, same total)
+  9  Kaarbar bill in its bill month; its delivery line is delivery income
+     and not "no buying price"
+  11 an expense and an order before 13 Nov count
+  13 All-time due = Money's To receive (customers) exactly
+  14 lines add up, sales − expenses = profit = net_profit (last month,
+     this month, all time); Inventory Sales profit agrees with Reports
+Unit tests: monthProfit.test.ts (5), orderMonth.test.ts (3).
+Screens (375 px, faked database answers, writes blocked): Monthly profit
+month -> All time -> Month -> previous month -> expense breakdown -> Back
+-> Set prices; "Run the Batch 73 SQL" before the SQL; Home "This month"
+link; order Profit card (Estimated, counted month, Not final, Add buying
+price, Expected, "No buying price yet").
+Frame captures (light and dark, no sideways scroll):
+reports/batch-73-screens/.
+Full suite (npm run verify, run ONCE at the end): build OK, unit tests
+1032 / 1032, browser tests 617 passed, 168 skipped, 11 FAILED (46 min).
+None of the 11 is in a file this batch touched, none loads the Batch 73
+SQL (it is not on the live database yet), and none opens a screen this
+batch changed. They fail on live data / settings that changed since those
+tests were written, so they are not timing flakes and re-running would not
+help (each run costs live Supabase bandwidth, so I did not loop them):
+  - batch-37: invoice QR link expected example.com, live setting is now
+    your Facebook group link
+  - batch-71: Home "skin types" row expected hidden, live it is switched on
+  - batch-36: the 7-day unpaid row on Home (live unpaid orders exist)
+  - batch-53 (database): expected-fee check uses the live zone average,
+    which moved (now ৳71)
+  - batch-55 (database): "a locked month still refuses changing an
+    amount" got no error. Worth a look separately; it is about the month
+    lock trigger, which this batch does not touch.
+  - photo placeholder / broken images / crystal glass / Expert -> Home /
+    buy bar / Share edge: shop-page tests against live products & photos.
+Batch 73's own file (e2e/batch-73.spec.ts) passed in the full run: 5 / 5.
+
+
+9. INDUSTRY-LEVEL SUGGESTIONS
+-----------------------------
+1. Close a month for real (medium). Now that late changes land in the
+   order's own month, a month you already reported to an investor can
+   still change months later. Professionals "close" a month: later changes
+   go to an adjustments line in the current month. Your Lock month could
+   offer that as an option per month. Matters as soon as investors get
+   monthly statements.
+2. Mark "booked outside the site" (small). Let staff mark an order as sent
+   by Steadfast without a site booking, so its courier cost is estimated
+   and later matched, instead of ৳0 forever (see section 6).
+3. Show "Estimated" on Home and Profit & loss too (small). Only the new
+   page and the order card say a number is not final yet.
+4. One "missing buying price" number (small). Home and Set buying prices
+   count different things; one clear number avoids confusion.
+5. Month-to-month comparison on the Monthly profit page (small): "vs last
+   month" under the profit, like Home has.

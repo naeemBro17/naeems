@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { adminPath } from '../../../lib/adminPages';
 import { AdminPageHeader, ListGroup, ListRow } from '../ui/AdminUi';
 import { REPORTS, useReportsNav } from './reportsNav';
+import { MonthProfitView } from './MonthProfitView';
 import {
   ChartsView,
   CustomersReportView,
@@ -30,6 +31,8 @@ export function ReportsTab() {
   const openOrder = (orderNumber: string) => navigate(adminPath.order(orderNumber), { state: { fromList: true } });
 
   switch (report) {
+    case 'profit':
+      return <MonthProfitView onBack={back} />;
     case 'pnl':
       return <ProfitLossView onBack={back} />;
     case 'sales':

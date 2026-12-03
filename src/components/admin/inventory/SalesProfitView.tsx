@@ -32,12 +32,23 @@ const ADJUSTMENT_LABELS: Record<SalesProfit['adjustments'][number]['reason'], st
   given_back: 'Units came back',
 };
 
+const STATUS_TEXT: Record<string, string> = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  returned: 'Returned',
+  cancelled: 'Cancelled',
+};
+
 /**
  * Batch 39 Part 3.4: Sales profit for a date range. An order counts on the
  * day it became Delivered (a Returned order on the day it came back: its
  * courier charge is the loss). Orders delivered before Inventory mode have
  * no lot cost and are left out of the totals. Plain stacked rows — no
  * sideways scrolling on a phone.
+ * Batch 73 (migration-069): an order counts on the day it was CREATED, from
+ * pending on (the same rule as Reports), so every status can be listed.
  */
 export function SalesProfitView({ onBack }: { onBack: () => void }) {
   const navigate = useNavigate();
@@ -141,14 +152,14 @@ export function SalesProfitView({ onBack }: { onBack: () => void }) {
 
           <h2 className="inv-section">Orders</h2>
           {data.orders.length === 0 ? (
-            <p className="inv-muted">No delivered or returned orders in these dates.</p>
+            <p className="inv-muted">No orders in these dates.</p>
           ) : (
             <div className="inv-stack" data-testid="inv-profit-orders">
               {data.orders.map((o) => (
                 <ActionLink key={o.order_id} className="inv-item inv-item--button" to={adminPath.order(o.order_number)} onOpen={() => navigate(adminPath.order(o.order_number))}>
                   <span className="inv-item__head">
                     <span className="inv-item__name">{o.order_number}</span>
-                    <span className="inv-badge inv-badge--grey">{o.status === 'returned' ? 'Returned' : o.status === 'cancelled' ? 'Cancelled' : 'Delivered'}</span>
+                    <span className="inv-badge inv-badge--grey">{STATUS_TEXT[o.status] ?? 'Delivered'}</span>
                   </span>
                   <span className="inv-line">
                     <span>Sale · cost</span>

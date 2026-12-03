@@ -106,7 +106,7 @@ export function SalesView({ onBack, onOpenOrder }: ViewProps) {
       sheets={sheets}
       locked={data?.locked_months}
       state={period.valid ? state : null}
-      note={<p className="inv-muted">Orders PLACED in these dates (not cancelled). Profit counts an order on the day it is delivered, so Profit &amp; loss can differ.</p>}
+      note={<p className="inv-muted">Orders PLACED in these dates (not cancelled).</p>}
     >
       {data && sheets && (
         <>

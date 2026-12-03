@@ -19,6 +19,7 @@ import type {
   StockReport,
 } from './types';
 import type { DateRange } from './periods';
+import type { MonthProfit } from './monthProfit';
 
 /**
  * Batch 42: the Dashboard, Reports, stock count and month lock calls
@@ -71,6 +72,9 @@ export const fetchCustomersReport = (r: DateRange) => read<CustomersReport>('rep
 export const fetchDayBook = (r: DateRange) => read<DayBookReport>('report_day_book', range(r));
 export const fetchInvestorsReport = (r: DateRange) => read<InvestorRow[]>('report_investors', range(r));
 export const fetchCharts = () => read<ChartsReport>('report_charts');
+/** Batch 73: the Monthly profit page; from = null means All time. */
+export const fetchMonthProfit = (from: string | null, to: string | null) =>
+  read<MonthProfit>('profit_month', { p_from: from, p_to: to });
 
 export const fetchCountPlan = () => read<CountPlan>('stock_count_pick', {});
 export const fetchCountHistory = (limit = 100) => read<CountHistoryRow[]>('stock_count_history', { p_limit: limit });
