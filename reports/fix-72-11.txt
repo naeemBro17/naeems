@@ -1,0 +1,234 @@
+FIX 72.11 — Units sold without stock must never come back as stock
+Branch: fix/batch-72-11-edit-order-shortfall   Version: 1.72.11
+====================================================================
+
+SHORT ANSWER
+------------
+- The live shop has Inventory mode ON (checked read-only today: app_settings
+  inventory_mode = true; switched On on 13 Nov 2026, Activity log).
+- With Inventory mode ON, your exact case does NOT go wrong in the database.
+  I ran it on the live database inside a test that is always undone, for a
+  product and for a product option: stock 0, sell 1 anyway, remove it in
+  Edit order -> stock stays 0, lots stay 0, the "Sold without stock" entry
+  and the Shopping list entry disappear at once. Reduce 3 -> 1 (1 in stock)
+  is also right. So are cancel, return, delete and raising the quantity.
+- The real mistakes are in the Inventory mode OFF paths, and in lines sold
+  short while it was Off and then changed after it was switched On. Those
+  do make phantom stock. They are fixed by migration-068.
+- I checked the live shop for old damage (read-only query below): there is
+  none. Nothing needs correcting by hand.
+
+
+1. WHAT I DID
+-------------
+Finding the cause (read only).
+I read the LIVE versions of admin_edit_order and every function and
+trigger that gives stock back (order_edit_stock, order_edit_line_stock,
+the order_items triggers inventory_order_item_changed / inventory_pre_units,
+inventory_give_back, inventory_give_back_pre, inventory_order_released,
+cancel_order, admin_mark_order_returned, admin_delete_orders,
+admin_reopen_order, owner_use_undo, admin_create_order, place_order_core),
+plus the Edit order screen code. Then I wrote a database test that runs
+your steps on the live database inside one transaction that is always
+rolled back (made-up products only, Inventory mode changed only inside the
+test). Before the fix: 60 checks passed, 18 failed — every failure was in
+the Off paths. All Mode On checks passed.
+
+Answers to your questions:
+
+Q1. When an item is removed or reduced, is the full quantity given back,
+    even the short units?
+    - Mode On: NO. inventory_give_back() first cancels the line's open
+      "sold without stock" units (stock_shortfalls), then gives back to the
+      lots only what order_item_lots says was really taken. Correct.
+    - Mode Off, Edit order remove / reduce: NO. admin_edit_order gives back
+      quantity minus order_item_unstocked (the Off-mode "sold without
+      stock" record). Correct.
+    - Mode Off, "Mark returned": YES — this was wrong. See Q4.
+Q2. Is the shortfall reduced first? Yes in Edit order (both modes),
+    cancel and delete. Not in "Mark returned" with mode Off (fixed), and
+    not for a line sold short while Off and reduced after switching On
+    (fixed).
+Q3. Both modes, products and options: same behaviour for products and
+    options in every path (the test runs every case for both).
+Q4. Same mistake elsewhere?
+      Cancel ............................ No (both modes)
+      Return ("Mark returned") .......... YES with mode Off — gave back the
+                                          whole quantity. Test: 3 sold with
+                                          1 in stock, reduced to 2 (1 still
+                                          short), returned -> stock became 2
+                                          instead of 1. Mode On: No.
+      Returned damaged .................. No (only writes off units that
+                                          really went back to lots)
+      Delete order ...................... No (both modes)
+      Raise quantity .................... Mode On: correct. Mode Off:
+                                          stock and Shopping list correct,
+                                          BUT the line still counted the
+                                          missing units as "taken from stock
+                                          before Inventory mode"
+                                          (pre_inventory_units). After
+                                          switching On, reducing / removing
+                                          that line put those never-bought
+                                          units into the opening lot L-000
+                                          (test: 2 phantom units, then 3).
+      "Taken for myself" Undo ........... No. It can never take more than is
+                                          in stock, and Undo gives back
+                                          exactly what was taken.
+    Also found: with mode Off, New order -> "Sell anyway" did not save at
+    all ("violates check constraint products_stock_quantity_check"): the
+    stock number was lowered below 0, which the database forbids.
+Q5. Is the Edit order picker showing a wrong number? No. The picker shows
+    the product's real stock number straight from the database
+    (src/lib/manualOrderSearch.ts:72 -> src/components/admin/
+    ManualOptionPicker.tsx:36). It does not add the order's own units back.
+    With mode On that number always equals the units in lots (I checked
+    every live product and option: none disagree).
+    The one way the screen can show an OLD number: the app's offline cache
+    (vite.config.ts:121-126) answers product data from the phone's cache
+    when Supabase takes more than 6 seconds. On a slow connection, right
+    after Save, the picker can then show the stock from before the sale.
+    I think this is the most likely explanation of what you saw, because
+    the database itself was right. I did not change it (it affects the
+    whole shop) — see section 6.
+
+The fix (migration-068-fix72-11.sql). Each function is copied from the
+LIVE version and only the wrong lines are changed:
+  1. admin_mark_order_returned — mode Off gives back only quantity minus
+     the "sold without stock" units (like Cancel and Delete already did).
+  2. order_edit_line_stock — mode Off, raising a "Keep selling" line past
+     the stock: the missing part no longer counts as taken from stock.
+  3. inventory_order_item_changed (the order_items trigger) — mode On,
+     reducing a line that was sold short while Off: the old missing units
+     are cancelled first and nothing is given back for them.
+  4. admin_create_order — mode Off, "Sell anyway": the stock covers what
+     it can, the rest is recorded as "buy after the order" (Shopping list),
+     exactly like website checkout. Mode On part unchanged.
+No screen code changed. Until you run the SQL the app works exactly as
+today (the new SQL only replaces these 4 functions).
+
+Database test: e2e/sql/fix-72-11.sql (run by e2e/fix-72-11.spec.ts). 88
+checks, each with mode Off and On, product and option: your case (C1),
+reduce 3 -> 1 (C2), cancel (C3), return (C4), delete (C5), raise 1 -> 3
+(C6), a normal sale (C7), website checkout (C8), sold anyway by adding a
+line in Edit order (C9), a product sold in packs of 10 ml (C10), and sold
+short while Off then changed after switching On (C11).
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+---------------------------------
+What it does: fixes the 4 places where units sold without stock could come
+back as stock (all about Inventory mode Off). Safe to run twice. Changes no
+data.
+
+Paste the WHOLE file supabase/migration-068-fix72-11.sql into the
+Supabase SQL Editor and press Run. (It is 550 lines — too long to copy
+here safely from a phone; open it on GitHub on this branch, press "Raw",
+select all, copy.) It starts with "-- Fix 72.11" and ends with "COMMIT;".
+
+
+CHECK FOR PHANTOM STOCK (READ ONLY)
+-----------------------------------
+It changes nothing. I ran it on the live shop today: 0 rows (no damage).
+Run it again any time; each row is a product/option whose stock may be too
+high, how many units, and which orders.
+
+WITH lines AS (
+  SELECT oi.id, oi.order_id, oi.product_id, oi.variant_id, oi.quantity, oi.pre_inventory_units,
+         COALESCE(u.qty, 0) AS unstocked,
+         CASE WHEN oi.variant_id IS NULL
+              THEN (SELECT pack_size FROM products WHERE id = oi.product_id)
+              ELSE (SELECT pack_size FROM product_variants WHERE id = oi.variant_id) END AS pack
+  FROM order_items oi
+  LEFT JOIN order_item_unstocked u ON u.order_item_id = oi.id
+  WHERE oi.sold_unit IS NULL AND oi.product_id IS NOT NULL
+), suspects AS (
+  SELECT l.product_id, l.variant_id, l.unstocked AS units, o.order_number,
+         'returned with units sold without stock (mode Off)' AS why
+  FROM lines l JOIN orders o ON o.id = l.order_id
+  WHERE o.status = 'returned' AND l.unstocked > 0
+  UNION ALL
+  SELECT l.product_id, l.variant_id,
+         (l.pre_inventory_units - GREATEST(l.quantity - l.unstocked, 0) * GREATEST(l.pack, 1)) AS units,
+         o.order_number,
+         CASE WHEN o.stock_released OR o.status IN ('cancelled', 'returned')
+              THEN 'sold before Inventory mode, more counted than was in stock (already given back)'
+              ELSE 'sold before Inventory mode, more counted than was in stock (would come back if changed)' END
+  FROM lines l JOIN orders o ON o.id = l.order_id
+  WHERE l.pre_inventory_units > GREATEST(l.quantity - l.unstocked, 0) * GREATEST(l.pack, 1)
+  UNION ALL
+  SELECT oi.product_id, oi.variant_id, (sum(x.units_back) - sum(x.units))::integer, o.order_number,
+         'more given back to lots than taken'
+  FROM order_item_lots x
+  JOIN order_items oi ON oi.id = x.order_item_id
+  JOIN orders o ON o.id = oi.order_id
+  GROUP BY oi.id, oi.product_id, oi.variant_id, o.order_number
+  HAVING sum(x.units_back) > sum(x.units)
+)
+SELECT p.name AS product,
+       NULLIF(concat_ws(' · ', NULLIF(v.region, ''), NULLIF(v.size, '')), '') AS option,
+       sum(s.units) AS units_maybe_extra,
+       string_agg(DISTINCT s.order_number, ', ') AS orders,
+       string_agg(DISTINCT s.why, '; ') AS why
+FROM suspects s
+JOIN products p ON p.id = s.product_id
+LEFT JOIN product_variants v ON v.id = s.variant_id
+WHERE s.units > 0
+GROUP BY p.name, v.region, v.size
+ORDER BY p.name, 2;
+
+
+3. WHAT I COULD NOT FINISH
+--------------------------
+- I could not make your exact case go wrong with Inventory mode On, which
+  is what the live shop uses. If it happens again, note the order number
+  and the time; I can then read that order's history and stock log.
+- The full `npm run verify` was not run (as you asked). `npm run
+  verify:quick` passed (see Tests).
+
+
+4. WHAT I FOUND ALONG THE WAY
+-----------------------------
+- Automated checkout tests place orders on REAL products (e.g. "Benzac AC
+  Gel 30g") as "E2E Test Customer", then cancel and delete them. They
+  always clean up, but they write lines in your Activity log.
+- With mode Off, adding a NEW line in Edit order that the stock does not
+  cover is refused ("Only 0 in stock"), even for "Keep selling" products.
+  Not phantom stock, so left as it is.
+- package-lock.json still says version 1.72.1 (on main too). Left alone.
+
+
+5. DESIGN DECISIONS
+-------------------
+- I fixed the cause in the database, not on the screen, because the screen
+  only shows the database's number.
+- Each changed function is the live version with only the wrong lines
+  changed, so nothing from 72.8 / 72.9 / 72.10 is lost.
+- Old data is not touched; the read-only query shows if anything needs a
+  hand correction (today: nothing).
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+-----------------------------
+1. Old stock numbers from the phone cache on admin screens (medium impact,
+   small size). The offline cache gives up on Supabase after 6 seconds and
+   shows the saved copy. For the shop window that is good. For admin
+   screens (stock, orders) an old number leads to wrong decisions (selling
+   something that is gone, thinking stock is back). Admin pages should
+   always ask Supabase and show "could not load" instead of an old number.
+2. One record of "sold without stock" (medium, medium). Mode Off uses
+   order_item_unstocked and mode On uses stock_shortfalls. Two records for
+   one idea is why mode Off fell behind. If Inventory mode will stay On for
+   good, the Off paths could be retired.
+3. A daily stock self-check (small, small). The read-only query above
+   could run every night and show a warning on the Inventory page if
+   anything appears.
+
+
+TESTS
+-----
+npm run verify:quick: build OK (89 s), unit tests 1024/1024, e2e 1 passed
+(e2e/fix-72-11.spec.ts — the new database test, 88 checks).
+Before the fix the same database test failed 18 checks (all mode Off /
+Off -> On); with migration-068 all 88 pass. Afterwards I checked the live
+database: the fix is not installed there yet, no test product or order
+was left, and Inventory mode is still On.
