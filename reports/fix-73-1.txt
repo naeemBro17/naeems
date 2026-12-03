@@ -124,7 +124,7 @@ CHECKS
   invalidation, read-only rpcs, 200 only, kill switch) and
   scripts/verifyReport.test.mjs (summary totals).
   Browser tests, each file run once (5 files):
-    e2e/fix-73-1.spec.ts (new)        3 FAILED - my test's own waits, see 3.
+    e2e/fix-73-1.spec.ts (new)        3 FAILED first run (test waits), 3 passed on the second run, see 3.
     e2e/batch-70.spec.ts              19 passed  (203 live, 6 cache)*
     e2e/fix-rich-text-editor.spec.ts   4 passed  (25 live, 16 cache)
     e2e/batch-72.spec.ts              11 passed  (47 live, 25 cache)
@@ -142,19 +142,15 @@ None needed.
 ======================================================================
 3. WHAT I COULD NOT FINISH
 ======================================================================
-- e2e/fix-73-1.spec.ts failed on its only run, because of mistakes in the
-  NEW TEST, not the app: it waited for product cards on "/" (Home has none
-  at the top since Batch 71; the grid is at /shop), and it clicked CSV
-  export before the admin list had loaded (a header-only file; the same
-  happens in the real app if you tap Export in the first second). Its Edit
-  product part passed before it reached the export. I fixed the test
-  (/shop, wait for the list), but a second run was refused by the
-  one-run-per-file limit. So: the cache test, the product-page text test,
-  the product-page captures and the CSV check have NOT been seen passing in
-  a browser. Run once: npx playwright test e2e/fix-73-1.spec.ts --project=parallel
-  The product page text loading IS covered by batch-70 (Read more / Show
-  less on About) and fix-rich-text-editor (text shown on the product page),
-  both passed.
+- e2e/fix-73-1.spec.ts failed on its first run because of mistakes in the
+  NEW TEST, not the app (it waited for product cards on "/" - the grid is
+  at /shop since Batch 71 - and clicked CSV export before the admin list
+  had loaded). Fixed the test. UPDATE 3 Dec, second run (asked by Naeem):
+  ALL 3 PASSED - the cache test, the product page text test and the Edit
+  product + CSV export test. Shop reads: 20 from live, 15 from cache.
+  Product page captures now in reports/fix-73-1-screens (pdp-text-loading-*
+  and pdp-text-filled-*, light + dark): while loading, no text headings at
+  all; then About / How to use / Key ingredients / Video review appear.
 - Live-vs-cache: the goal was 90%+ fewer live reads in tests. The runs
   after the rpc fix show about 35-40% from cache, not 90%. Likely reasons:
   most tests in those files sign in (each sign-in empties the cache and
