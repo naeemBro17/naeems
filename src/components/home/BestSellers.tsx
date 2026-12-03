@@ -4,7 +4,7 @@ import { getDisplayPrice } from '../../lib/pricing';
 import { cardImage } from '../../lib/productImages';
 import { productPath } from '../../lib/slugify';
 import { formatTaka } from '../../lib/format';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 
 /** px per millisecond the row drifts left. */
 export const DRIFT_PX_PER_MS = 0.025;
@@ -26,9 +26,9 @@ export function Card({
   why,
   testId = 'best-seller-card',
 }: {
-  product: Product;
+  product: ProductListItem;
   hidden: boolean;
-  onOpen: (e: MouseEvent<HTMLAnchorElement>, p: Product) => void;
+  onOpen: (e: MouseEvent<HTMLAnchorElement>, p: ProductListItem) => void;
   why?: string;
   testId?: string;
 }) {
@@ -65,7 +65,7 @@ export function Card({
  * only (touch-action pan-x pan-y), so a finger on the row still scrolls
  * the page up and down.
  */
-export function BestSellers({ products }: { products: Product[] }) {
+export function BestSellers({ products }: { products: ProductListItem[] }) {
   const navigate = useAppNavigate();
   const rowRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -176,7 +176,7 @@ export function BestSellers({ products }: { products: Product[] }) {
     pressRef.current = null;
     controlRef.current?.resumeLater();
   };
-  const open = (e: MouseEvent<HTMLAnchorElement>, product: Product) => {
+  const open = (e: MouseEvent<HTMLAnchorElement>, product: ProductListItem) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     if (dragRef.current) {

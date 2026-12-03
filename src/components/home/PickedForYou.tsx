@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 import { useAppNavigate } from '../../hooks/useAppNavigate';
 import { productPath } from '../../lib/slugify';
 import type { PickedItem } from '../../lib/routine';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 import { Card } from './BestSellers';
 import { SectionHead } from './HomeSections';
 
@@ -14,7 +14,7 @@ import { SectionHead } from './HomeSections';
  */
 export function PickedForYou({ picked, line }: { picked: PickedItem[]; line: string }) {
   const navigate = useAppNavigate();
-  const open = (e: MouseEvent<HTMLAnchorElement>, product: Product) => {
+  const open = (e: MouseEvent<HTMLAnchorElement>, product: ProductListItem) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     navigate(productPath(product));

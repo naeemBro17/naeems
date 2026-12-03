@@ -32,7 +32,7 @@ import {
   type MenuItem,
 } from './ui/AdminUi';
 import { AdminIcon } from './ui/AdminIcon';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
 const STATUS_FILTERS: readonly StatusFilter[] = ['all', 'active', 'inactive'];
@@ -42,7 +42,7 @@ const STOCK_FILTERS: readonly StockFilter[] = ['all', 'in', 'low', 'out'];
 /** Stock line: "45 pcs" / "In stock" (green), "2 left" / "Out of stock"
  *  (red) — red at or below the low-stock threshold. Availability comes from
  *  isOutOfStock(), so a product with 0 pieces can never read "In stock". */
-function stockLabel(product: Product, threshold: number): { tone: 'ok' | 'low'; text: string } {
+function stockLabel(product: ProductListItem, threshold: number): { tone: 'ok' | 'low'; text: string } {
   if (!hasStock(product)) return { tone: 'low', text: 'Out of stock' };
   if (product.stock_quantity === null || product.stock_quantity === undefined) return { tone: 'ok', text: 'In stock' };
   if (isLowStockCount(product, threshold)) return { tone: 'low', text: `${product.stock_quantity} left` };
@@ -90,11 +90,11 @@ export function ProductList() {
   const [statusFilter, setStatusFilter] = useUrlParam<StatusFilter>('pstatus', 'all', STATUS_FILTERS);
   const [stockFilter, setStockFilter] = useUrlParam<StockFilter>('pstock', 'all', STOCK_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
-  const [restockProduct, setRestockProduct] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState<ProductListItem | null>(null);
+  const [restockProduct, setRestockProduct] = useState<ProductListItem | null>(null);
   // Fix 72.8: merge two products (Super Admin, once migration-066 is run).
   const [mergeReady, setMergeReady] = useState(false);
-  const [merging, setMerging] = useState<{ source: Product; target: Product | null } | null>(null);
+  const [merging, setMerging] = useState<{ source: ProductListItem; target: ProductListItem | null } | null>(null);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   useEffect(() => {
     if (!isAdmin) {
@@ -141,7 +141,7 @@ export function ProductList() {
   // the combine sheet's default "shared content" source.
   const selectedProducts = selectedIds
     .map((id) => products.find((p) => p.id === id))
-    .filter((p): p is Product => p !== undefined);
+    .filter((p): p is ProductListItem => p !== undefined);
 
   const brands = useMemo(
     () =>
@@ -233,7 +233,7 @@ export function ProductList() {
     );
   };
 
-  const handleToggleActive = async (product: Product) => {
+  const handleToggleActive = async (product: ProductListItem) => {
     const nextValue = !product.is_active;
     // Optimistic UI: flip immediately, revert if the update fails.
     patchProductLocal(product.id, { is_active: nextValue });
@@ -247,7 +247,7 @@ export function ProductList() {
     }
   };
 
-  const handleToggleFeatured = async (product: Product) => {
+  const handleToggleFeatured = async (product: ProductListItem) => {
     const nextValue = !product.is_featured;
     // Optimistic UI: flip immediately, revert if the update fails.
     patchProductLocal(product.id, { is_featured: nextValue });
@@ -363,11 +363,11 @@ export function ProductList() {
 
   // Batch 32 Part 3: Add / Edit product are pages of their own; Back
   // returns to this list with its filters and scroll.
-  const openEditor = (product: Product | null) => {
+  const openEditor = (product: ProductListItem | null) => {
     navigate(product ? adminPath.editProduct(product.id) : adminPath.newProduct(), { state: { fromList: true } });
   };
 
-  const rowMenu = (product: Product): MenuItem[] => {
+  const rowMenu = (product: ProductListItem): MenuItem[] => {
     const items: MenuItem[] = [
       { label: 'Edit', icon: 'edit', onSelect: () => openEditor(product) },
       // Batch 62: while Inventory mode is On stock comes from lots, so there
@@ -397,7 +397,7 @@ export function ProductList() {
     return items;
   };
 
-  const subLine = (product: Product): string => {
+  const subLine = (product: ProductListItem): string => {
     const parts = [product.sku];
     const variantCount = adminVariantsFor(product.id).length;
     if (variantCount > 0) parts.push(`${variantCount} variant${variantCount === 1 ? '' : 's'}`);

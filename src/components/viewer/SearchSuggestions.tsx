@@ -1,4 +1,4 @@
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 import { PROTECTED_IMAGE_CLASS, protectedImageProps } from '../../lib/protectImage';
 import type { SearchState } from '../../hooks/useSearch';
 import { cardImage } from '../../lib/productImages';
@@ -12,7 +12,7 @@ function SuggestionRow({
   highlighted,
   onSelect,
 }: {
-  product: Product;
+  product: ProductListItem;
   highlighted: boolean;
   onSelect: () => void;
 }) {

@@ -246,3 +246,12 @@ button.glass-cart {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+/* Fix 73.1: the product's long text (About / How to use / Key ingredients)
+   is read a moment after the page opens. When it arrives late it fades in
+   (opacity only); when it was already at hand it shows at once. */
+.pdp-texts--late { animation: pdp-texts-in 0.28s cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes pdp-texts-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .pdp-texts--late { animation: none; }
+}

@@ -17,7 +17,7 @@ import {
 } from '../../lib/productMerge';
 import { BottomSheet } from '../shared/BottomSheet';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
-import type { Product, ProductVariant } from '../../types';
+import type { ProductListItem, ProductVariant } from '../../types';
 import '../../styles/fix72-8-admin.css';
 
 /** How many search results the target picker lists. */
@@ -27,7 +27,7 @@ function optionLabel(v: Pick<ProductVariant, 'region' | 'size'>): string {
   return [v.region, v.size].filter((s) => s && s.trim() !== '').join(' · ') || 'Option';
 }
 
-function ProductLine({ product, note }: { product: Product; note?: string }) {
+function ProductLine({ product, note }: { product: ProductListItem; note?: string }) {
   const image = cardImage(product);
   return (
     <span className="adm-merge__prod">
@@ -56,14 +56,14 @@ export function MergeProductsSheet({
   onClose,
   onMerged,
 }: {
-  source: Product | null;
-  initialTarget: Product | null;
+  source: ProductListItem | null;
+  initialTarget: ProductListItem | null;
   onClose: () => void;
   onMerged: () => void;
 }) {
   const { products, adminVariantsFor, refetch } = useProducts();
   const { showToast } = useToast();
-  const [target, setTarget] = useState<Product | null>(initialTarget);
+  const [target, setTarget] = useState<ProductListItem | null>(initialTarget);
   const [query, setQuery] = useState('');
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [counts, setCounts] = useState<MergeCounts | null>(null);
@@ -249,7 +249,7 @@ export function DuplicatesSheet({
 }: {
   isOpen: boolean;
   onClose: () => void;
-  onMerge: (source: Product, target: Product) => void;
+  onMerge: (source: ProductListItem, target: ProductListItem) => void;
 }) {
   const { products } = useProducts();
   const groups = useMemo(() => findDuplicateGroups(products), [products]);

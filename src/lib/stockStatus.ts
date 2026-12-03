@@ -1,4 +1,4 @@
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 import { isBuyable, productStockFacts } from './buyRule';
 
 export { stockLimit } from './buyRule';
@@ -13,7 +13,7 @@ export { stockLimit } from './buyRule';
  * zero — those rows fall back to the stock_status flag. Only an explicit 0
  * forces Out of Stock.
  */
-export function hasStock(product: Product): boolean {
+export function hasStock(product: ProductListItem): boolean {
   if (product.stock_quantity !== null && product.stock_quantity !== undefined) {
     return product.stock_quantity > 0;
   }
@@ -25,7 +25,7 @@ export function hasStock(product: Product): boolean {
  * when out of stock" is always available; any other needs stock. The admin
  * list keeps the real stock (hasStock).
  */
-export function isInStock(product: Product): boolean {
+export function isInStock(product: ProductListItem): boolean {
   return isBuyable(productStockFacts(product));
 }
 
@@ -35,7 +35,7 @@ export function isInStock(product: Product): boolean {
  * (the Copy Price button) are disabled. Shared by ProductCard, the detail page
  * and the admin list so the check lives in exactly one place.
  */
-export function isOutOfStock(product: Product): boolean {
+export function isOutOfStock(product: ProductListItem): boolean {
   return !isInStock(product);
 }
 
@@ -45,8 +45,8 @@ export function isOutOfStock(product: Product): boolean {
  */
 export function statusFromQuantity(
   quantity: string,
-  fallback: Product['stock_status']
-): Product['stock_status'] {
+  fallback: ProductListItem['stock_status']
+): ProductListItem['stock_status'] {
   const trimmed = quantity.trim();
   if (trimmed === '') return fallback;
   const count = Number(trimmed);

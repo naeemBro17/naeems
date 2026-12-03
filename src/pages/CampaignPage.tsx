@@ -8,7 +8,7 @@ import { campaignHeadline, campaignProductIds, campaignsLoaded } from '../lib/ca
 import { CampaignCard } from '../components/campaign/CampaignCard';
 import { ProductGrid } from '../components/viewer/ProductGrid';
 import { BackButton } from '../components/shared/BackButton';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 
 function InfoIcon() {
   return (
@@ -35,7 +35,7 @@ export function CampaignPage() {
   const campaign = campaigns.find((c) => c.slug === slug) ?? null;
   useDocumentTitle(campaign ? `${campaign.name} | NAEEM'S` : "Sale | NAEEM'S");
 
-  const shown = useMemo((): Product[] => {
+  const shown = useMemo((): ProductListItem[] => {
     if (!campaign) return [];
     const byId = new Map(products.filter((p) => p.is_active).map((p) => [p.id, p]));
     return campaignProductIds(campaign).flatMap((id) => {

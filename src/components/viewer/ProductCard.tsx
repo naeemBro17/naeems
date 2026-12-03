@@ -2,7 +2,7 @@ import { isNewTabClick } from '../../lib/adminPages';
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { PROTECTED_IMAGE_CLASS, protectedImageProps } from '../../lib/protectImage';
 import { useNavigate } from 'react-router-dom';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 import { formatTaka } from '../../lib/format';
 import { getDisplayPrice } from '../../lib/pricing';
 import { isOutOfStock } from '../../lib/stockStatus';
@@ -20,7 +20,7 @@ import { CartButton } from './CartButton';
 import { VariantPickerSheet } from './VariantPickerSheet';
 
 interface ProductCardProps {
-  product: Product;
+  product: ProductListItem;
   /** 'grid' (Home, Search, brand pages) opens the product with the picture
    *  morph. 'related' (the product page's "You may also like" row) is a
    *  smaller card that opens the product with a plain page switch, so it

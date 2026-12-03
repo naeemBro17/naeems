@@ -18,7 +18,7 @@ import { navigateBack } from '../lib/viewTransition';
 import { SearchBar } from '../components/viewer/SearchBar';
 import { SearchSuggestions } from '../components/viewer/SearchSuggestions';
 import { ProductGrid } from '../components/viewer/ProductGrid';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 
 function ClockIcon() {
   return (
@@ -73,7 +73,7 @@ export function SearchPage() {
   ).current;
 
   const openProduct = useCallback(
-    (product: Product) => {
+    (product: ProductListItem) => {
       navigate(productPath(product));
     },
     [navigate]
@@ -86,7 +86,7 @@ export function SearchPage() {
 
   // Batch 70: a product is also found by its options' Region / Size.
   const optionWords = useCallback(
-    (product: Product) =>
+    (product: ProductListItem) =>
       variantsFor(product.id)
         .map((v) => `${v.region ?? ''} ${v.size ?? ''}`)
         .join(' '),

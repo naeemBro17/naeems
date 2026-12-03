@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { trackSearch } from '../lib/analytics';
 import { smartSearch } from '../lib/smartSearch';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 import { inCategory } from '../lib/categoryFilter';
 
 /** localStorage key for the recent-search list (newest first, max 5). */
@@ -13,7 +13,7 @@ const MIN_QUERY_LENGTH = 2;
 
 /** Batch 70: what a product is found by — its name, brand, category and its
  *  own Region / Size, plus anything the page adds (its options' labels). */
-export function searchTextOf(product: Product, extra?: (product: Product) => string): string {
+export function searchTextOf(product: ProductListItem, extra?: (product: ProductListItem) => string): string {
   // Batch 72: skin types and concerns too (typing "acne" or "oily" finds tagged products).
   return [
     product.name,
@@ -31,27 +31,27 @@ export function searchTextOf(product: Product, extra?: (product: Product) => str
 
 interface UseSearchOptions {
   /** Every searchable product (already restricted to active ones). */
-  products: Product[];
+  products: ProductListItem[];
   /** The list to show when the query is empty — carries the default ordering. */
-  defaultOrdered: Product[];
+  defaultOrdered: ProductListItem[];
   /** Category filter applied on top of the search. */
   categoryId: string | null;
   /** Runs after a suggestion is chosen (tap or Enter) — the page navigates. */
-  onSelectSuggestion: (product: Product) => void;
+  onSelectSuggestion: (product: ProductListItem) => void;
   /** Seeds the query on first render — SearchPage restores this from the
    *  ?q= URL param so a deep link or Back lands on the same search. */
   initialQuery?: string;
   /** Batch 70: more words a product is found by (its options' labels). */
-  extraText?: (product: Product) => string;
+  extraText?: (product: ProductListItem) => string;
 }
 
 export interface SearchState {
   query: string;
   setQuery: (value: string) => void;
   /** Products for the grid: ranked by smartSearch when searching, default order otherwise. */
-  results: Product[];
+  results: ProductListItem[];
   /** Top matches for the autocomplete dropdown. */
-  suggestions: Product[];
+  suggestions: ProductListItem[];
   /** Index highlighted by the arrow keys, or -1. */
   highlightIndex: number;
   isFocused: boolean;
@@ -65,7 +65,7 @@ export interface SearchState {
   /** Record the current query as a recent search (Enter / suggestion tap). */
   commitQuery: () => void;
   /** Pick a suggestion: fills the bar, records it, closes the dropdown. */
-  selectSuggestion: (product: Product) => void;
+  selectSuggestion: (product: ProductListItem) => void;
   removeRecent: (term: string) => void;
   clearRecent: () => void;
   clear: () => void;
@@ -133,12 +133,12 @@ export function useSearch({
   // A single character is treated like an empty query for the grid.
   const isSearching = trimmed.length >= MIN_QUERY_LENGTH;
 
-  const ranked = useMemo<Product[]>(() => {
+  const ranked = useMemo<ProductListItem[]>(() => {
     if (!isSearching) return [];
     return smartSearch(products, trimmed, (p) => texts.get(p.id) ?? p.name);
   }, [products, texts, trimmed, isSearching]);
 
-  const results = useMemo<Product[]>(() => {
+  const results = useMemo<ProductListItem[]>(() => {
     const base = isSearching ? ranked : defaultOrdered;
     return categoryId === null ? base : base.filter((p) => inCategory(p, categoryId));
   }, [isSearching, defaultOrdered, ranked, categoryId]);
@@ -188,7 +188,7 @@ export function useSearch({
   );
 
   const selectSuggestion = useCallback(
-    (product: Product) => {
+    (product: ProductListItem) => {
       setQueryState(product.name);
       pushRecent(product.name);
       setDismissed(true);

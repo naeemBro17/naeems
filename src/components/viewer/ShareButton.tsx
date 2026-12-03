@@ -1,10 +1,10 @@
 import type { MouseEvent } from 'react';
-import type { Product } from '../../types';
+import type { ProductListItem } from '../../types';
 import { shareProduct } from '../../lib/share';
 import { useToast } from '../../hooks/useToast';
 
 interface ShareButtonProps {
-  product: Product;
+  product: ProductListItem;
   /** 'card' = small circular overlay on the image; 'header' = detail page header icon. */
   variant: 'card' | 'header';
 }

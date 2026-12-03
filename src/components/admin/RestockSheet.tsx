@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BottomSheet } from '../shared/BottomSheet';
 import { restock, type RestockMode } from '../../lib/brandAdmin';
 import { useToast } from '../../hooks/useToast';
-import type { Product, ProductVariant } from '../../types';
+import type { ProductListItem, ProductVariant } from '../../types';
 
 interface StockRow {
   /** null = the product's own (first) option. */
@@ -11,7 +11,7 @@ interface StockRow {
   current: number | null;
 }
 
-function rowsFor(product: Product, variants: ProductVariant[]): StockRow[] {
+function rowsFor(product: ProductListItem, variants: ProductVariant[]): StockRow[] {
   const label = (region: string | null, size: string | null, fallback: string) =>
     [region ?? '', size ?? ''].filter((p) => p.trim() !== '').join(' · ') || fallback;
   return [
@@ -37,7 +37,7 @@ export function RestockSheet({
   onClose,
   onDone,
 }: {
-  product: Product | null;
+  product: ProductListItem | null;
   variants: ProductVariant[];
   onClose: () => void;
   onDone: () => Promise<void>;

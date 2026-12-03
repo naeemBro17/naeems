@@ -4,7 +4,7 @@
 // PromoCode itself is defined in the global types module (the admin Promo
 // Codes panel manages the same rows outside the checkout flow) and is just
 // re-exported here so this file stays the one-stop import for the feature.
-import type { DiscountReason, OrderPaymentMethod, Product, PromoCode } from '../../types';
+import type { DiscountReason, OrderPaymentMethod, ProductListItem, PromoCode } from '../../types';
 import type { CampaignStyle } from '../../lib/campaigns';
 
 export type { OrderPaymentMethod };
@@ -13,7 +13,7 @@ export type { PromoCode };
 
 /** One cart line resolved against the product catalog for display. */
 export interface CartItem {
-  product: Product;
+  product: ProductListItem;
   quantity: number;
   /** Unit price captured when the item was added; immune to later price edits. */
   unitPrice: number;

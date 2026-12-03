@@ -1,3 +1,4 @@
+import { shopDataChanged } from './shopReadCache';
 import type { Page } from '@playwright/test';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, SUPABASE_ANON_KEY, SUPABASE_URL, supabaseProjectRef } from './env';
 
@@ -82,6 +83,9 @@ async function call<T>(token: string | null, path: string, init: RequestInit): P
     },
   });
   const text = await res.text();
+  // Fix 73.1: a write or rpc made here (outside the browser) may change
+  // what the shop reads return: the tests' shop-read cache forgets them.
+  if ((init.method ?? 'GET') !== 'GET') shopDataChanged();
   let parsed: unknown = null;
   try {
     parsed = text ? JSON.parse(text) : null;

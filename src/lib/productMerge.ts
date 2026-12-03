@@ -4,7 +4,7 @@
 // supabase/migration-066-fix72-8.sql.
 import { supabase } from './supabase';
 import { productImages } from './productImages';
-import type { Product, ProductVariant } from '../types';
+import type { ProductListItem, ProductVariant } from '../types';
 
 /** "no option" on either side of the option list. */
 export const NO_OPTION = 'none';
@@ -18,7 +18,7 @@ export function duplicateNameKey(name: string): string {
     .trim();
 }
 
-type MergeSide = Product;
+type MergeSide = ProductListItem;
 
 /** A copy that looks like the Kaarbar one: no photo, or ৳0. */
 export function looksLikeCopy(p: MergeSide): boolean {

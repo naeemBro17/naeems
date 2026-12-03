@@ -1,10 +1,10 @@
-import type { Product, ToastType } from '../types';
+import type { ProductListItem, ToastType } from '../types';
 import { getDisplayPrice } from './pricing';
 import { formatTaka } from './format';
 import { productPath } from './slugify';
 
 /** Canonical public URL for a product's detail page. */
-export function productUrl(product: Product): string {
+export function productUrl(product: ProductListItem): string {
   return `${window.location.origin}${productPath(product)}`;
 }
 
@@ -14,7 +14,7 @@ export function productUrl(product: Product): string {
  * missing (most desktop browsers) the link is copied instead.
  */
 export async function shareProduct(
-  product: Product,
+  product: ProductListItem,
   showToast: (message: string, type?: ToastType) => void
 ): Promise<void> {
   const url = productUrl(product);

@@ -7,12 +7,12 @@ import { lowStockText, type StockFacts } from '../lib/sellRules';
 import { isOutOfStock } from '../lib/stockStatus';
 import { isVariantInStock, variantDisplayPrice, variantOptionLabel } from '../lib/variants';
 import type { ComboItem, PricedComboLine } from '../lib/combos';
-import type { Product, ProductVariant } from '../types';
+import type { ProductListItem, ProductVariant } from '../types';
 
 /** One combo line with today's price and stock (Batch 52). */
 export interface LiveComboLine extends PricedComboLine {
   key: string;
-  product: Product;
+  product: ProductListItem;
   /** The cart line's option id as saved (null = no option). */
   variantId: string | null;
   /** The chosen option's row (null = the product itself). */

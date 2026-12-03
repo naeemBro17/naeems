@@ -16,7 +16,7 @@ import { HomeWalletOpenNote } from '../components/account/WalletOpenNote';
 import { HomeCampaigns } from '../components/campaign/HomeCampaigns';
 import { EditModeToggle } from '../components/admin/EditModeToggle';
 import { ProductEditSheet } from '../components/admin/edit-sheets/deferred';
-import type { Product } from '../types';
+import type { ProductListItem } from '../types';
 
 function OfflineBanner() {
   return (
@@ -58,9 +58,9 @@ export function readSort(raw: string | null): ShopSort {
   return raw === 'price-low' || raw === 'price-high' || raw === 'newest' ? raw : 'featured';
 }
 
-export function sortProducts(products: Product[], sort: ShopSort): Product[] {
+export function sortProducts(products: ProductListItem[], sort: ShopSort): ProductListItem[] {
   if (sort === 'featured') return products;
-  const price = (p: Product) => getDisplayPrice(p).mainPrice;
+  const price = (p: ProductListItem) => getDisplayPrice(p).mainPrice;
   const copy = [...products];
   if (sort === 'price-low') return copy.sort((a, b) => price(a) - price(b));
   if (sort === 'price-high') return copy.sort((a, b) => price(b) - price(a));

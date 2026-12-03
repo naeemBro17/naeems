@@ -2,7 +2,7 @@ import { ActionLink } from '../shared/ActionLink';
 import { useMemo, useState, useEffect } from 'react';
 import { categoryCircleImage } from '../../lib/smallImages';
 import { useAppNavigate as useNavigate } from '../../hooks/useAppNavigate';
-import type { Category, Product } from '../../types';
+import type { Category, ProductListItem } from '../../types';
 import { normalizeText } from '../../lib/format';
 import { categoryPath, productCategoryIds } from '../../lib/categoryFilter';
 import { applyIdOrder, parseIdList } from '../../lib/settingsLists';
@@ -14,7 +14,7 @@ import { BrowseEditSheet } from '../admin/edit-sheets/deferred';
 
 interface BrowseCirclesProps {
   categories: Category[];
-  products: Product[];
+  products: ProductListItem[];
   selectedId: string | null;
   /** Applies the category filter and scrolls down to the All Products grid. */
   onSelect: (id: string | null) => void;
