@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useMemo, type ReactNode } from 'react';
 import { two, useCountdown, type Left } from './useCountdown';
 import type { CampaignStyle } from '../../lib/campaigns';
+import { WinterHomeCard, WinterPreviewCard, WinterSnow } from './WinterCard';
 
 /** What the card needs about a campaign (a live one, or the admin's
  *  preview of one being edited). */
@@ -81,6 +82,7 @@ function CardBody({
     <>
       {glitter && <Sparkles seed={campaign.id} count={variant === 'home' ? 22 : 34} />}
       {glitter && <span className="cmp-shine" aria-hidden="true" />}
+      {campaign.style === 'winter' && <WinterSnow kind="card" />}
       {before}
       <span className="cmp-in">
         <span className="cmp-eyb">{eyebrow}</span>
@@ -127,6 +129,7 @@ export function CampaignCard({
 }) {
   const left = useCountdown(campaign.ends_at);
   if (left.done) return null;
+  if (variant === 'home' && campaign.style === 'winter') return <WinterHomeCard campaign={campaign} headline={headline} left={left} />;
   const cls = `cmp-card cmp-card--${variant} cmp-card--${campaign.style}`;
   return variant === 'home' ? (
     <Link to={`/campaign/${campaign.slug}`} className={cls} data-testid="campaign-card">
@@ -142,6 +145,7 @@ export function CampaignCard({
 /** The admin's preview: the real card with the countdown frozen at the
  *  chosen dates (no ticking, no link). */
 export function CampaignCardPreview({ campaign, headline, left }: { campaign: CampaignCardData; headline: string; left: Left }) {
+  if (campaign.style === 'winter') return <WinterPreviewCard campaign={campaign} headline={headline} left={left} />;
   return (
     <div className={`cmp-card cmp-card--home cmp-card--${campaign.style} cmp-card--preview`} data-testid="campaign-preview" aria-hidden="true">
       <CardBody campaign={campaign} headline={headline} variant="home" left={left} />

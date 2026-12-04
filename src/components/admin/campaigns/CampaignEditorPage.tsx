@@ -343,7 +343,7 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
           <div className="cmpa-field">
             <span className="cmpa-label">Style</span>
             <span className="cmpa-chips" role="radiogroup" aria-label="Style">
-              {(['plain', 'glitter'] as const).map((s) => (
+              {(['plain', 'glitter', 'winter'] as const).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -356,10 +356,13 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
                   }}
                   data-testid={`campaign-style-${s}`}
                 >
-                  {s === 'plain' ? 'Plain' : 'Glitter'}
+                  {s === 'plain' ? 'Plain' : s === 'glitter' ? 'Glitter' : 'Winter'}
                 </button>
               ))}
             </span>
+            {style === 'winter' && (
+              <small className="cmpa-hint">Winter also shows a pop-up once to each visitor on Home and Shop. Put the date in the name, for example "Winter Fest 12.12".</small>
+            )}
           </div>
           <div className="cmpa-preview">
             <CampaignCardPreview
