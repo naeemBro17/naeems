@@ -15,10 +15,10 @@ import { BottomSheet } from '../../shared/BottomSheet';
 import { fetchCustomerDues } from '../../../lib/money/api';
 import type { CustomerDue } from '../../../lib/money/types';
 import { fetchCustomerStoreWallet } from '../../../lib/storeWallet';
-import { telHref, whatsAppChatUrl } from '../../../lib/phone';
+import { bdPhoneKey, telHref, whatsAppChatUrl } from '../../../lib/phone';
 import { formatTakaBd } from '../../../lib/adminNav';
 import { readSwr } from '../../../lib/swrCache';
-import { balanceView, runningBalances } from '../../../lib/customerBalance';
+import { balanceView, prettyPhone, runningBalances } from '../../../lib/customerBalance';
 import { customerSince, matchOrders } from '../../../lib/customerProfile';
 import {
   fetchContactRoles,
@@ -36,6 +36,7 @@ import { ReceivePaymentSheet } from '../customers/ReceivePaymentSheet';
 import '../../../styles/kaarbarMerge.css';
 import '../../../styles/customerTools.css';
 import '../../../styles/fix74-1.css';
+import '../../../styles/fix74-3.css';
 
 const FIRST_ORDERS = 20;
 
@@ -192,6 +193,9 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
   const mainPhone = customer?.phone ?? '';
   const whatsappPhone = roles.whatsapp || mainPhone;
   const deliveryPhone = roles.delivery || mainPhone;
+  // Fix 74.3: number and Gmail under the name (Naeem: "eikhane number + gmail dekhano uchit").
+  const phoneLine = mainPhone ? prettyPhone(bdPhoneKey(mainPhone) ?? mainPhone) : '';
+  const contactLines = [phoneLine, customer?.email ?? ''].filter((line, i, all) => line !== '' && line !== name && all.indexOf(line) === i);
   const orderDue = customer?.total_due ?? 0;
   const view = balanceView({ due: orderDue + previousLeft, credit: canSeeMoney ? (due?.credit ?? 0) : 0, wallet: canSeeMoney ? wallet : 0 });
   const firstOrderAt = orders && orders.length > 0 ? orders.reduce((min, o) => (o.created_at < min ? o.created_at : min), orders[0].created_at) : null;
@@ -229,7 +233,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
   };
 
   return (
-    <AdminFormPage title={name} backLabel="Back to customers" onBack={onBack} testId="customer-page" className="cx-fpage" guard={false}>
+    <AdminFormPage title={name} hideTitle backLabel="Back to customers" onBack={onBack} testId="customer-page" className="cx-fpage" guard={false}>
       {status === 'loading' && <SkeletonRows rows={4} thumb={false} />}
       {status === 'missing' && <p className="adm-fpage__notice">This customer was not found.</p>}
       {customer && (
@@ -241,10 +245,18 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
               </p>
             )}
             <ActionLink to={adminPath.customerProfile(customer.key)} className="cx-head" onOpen={onOpenProfile} data-testid="customer-open-profile">
-              <CustomerAvatar name={name} photoUrl={login?.photoUrl ?? null} size={46} />
+              <CustomerAvatar name={name} photoUrl={login?.photoUrl ?? null} size={52} />
               <span className="cx-head__text">
                 <span className="cx-head__name">{name}</span>
-                <span className="cx-head__hint">Tap to view profile</span>
+                {contactLines.length > 0 ? (
+                  contactLines.map((line) => (
+                    <span key={line} className="cx-head__sub" data-testid="customer-contact-line">
+                      {line}
+                    </span>
+                  ))
+                ) : (
+                  <span className="cx-head__hint">Tap to view profile</span>
+                )}
               </span>
               <AdminIcon name="chevron-right" />
             </ActionLink>
@@ -262,11 +274,6 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
                 )}
               </span>
             </div>
-            {customer.note && (
-              <p className="adm-customer__note" data-testid="customer-added-note">
-                {customer.note}
-              </p>
-            )}
 
             <div className="cx-actions" role="group" aria-label="Contact" data-testid="customer-actions">
               {callUrl ? (
@@ -358,7 +365,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
                       <span className="cx-order__top">
                         <span className="cx-order__no">
                           Order #{o.order_number}
-                          {o.source === 'kaarbar' && <span className="status-badge status-badge--neutral">Kaarbar</span>}
+                          {o.source === 'kaarbar' && <span className="cx-kb">Kaarbar</span>}
                         </span>
                         {o.total !== null && <span className="cx-order__amt">{formatTakaBd(o.total)}</span>}
                       </span>

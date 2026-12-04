@@ -57,6 +57,9 @@ interface AdminFormPageProps {
   /** Batch 63: false = the top bar shows no main action on a computer (the
    *  page has its own); the phone dock is unchanged. */
   headerPrimary?: boolean;
+  /** Fix 74.3: the title is kept for screen readers but not shown, for a
+   *  page that shows the name itself (the customer page). */
+  hideTitle?: boolean;
   /** Batch 63: shown in the phone dock before the button (New order's
    *  total). */
   dockLead?: ReactNode;
@@ -96,6 +99,7 @@ export function AdminFormPage({
   guard = true,
   className,
   headerPrimary = true,
+  hideTitle = false,
   dockLead,
   children,
 }: AdminFormPageProps) {
@@ -123,7 +127,7 @@ export function AdminFormPage({
           <span>Back</span>
         </button>
         <div className="adm-fpage__titles">
-          <h1 className="adm-fpage__title">{title}</h1>
+          <h1 className={`adm-fpage__title${hideTitle ? ' visually-hidden' : ''}`}>{title}</h1>
           {subtitle && <p className="adm-fpage__subtitle">{subtitle}</p>}
         </div>
         <div className="adm-fpage__actions">

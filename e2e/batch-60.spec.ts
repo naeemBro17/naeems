@@ -4,6 +4,7 @@ import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, select, useSessionInPage, type TestSession } from './helpers/api';
 import { signInAsTestCustomer } from './helpers/auth';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 60: My Wallet. Every wallet answer is mocked in the browser, so
 // nothing is saved to Supabase and the screens show known numbers: the
@@ -426,6 +427,8 @@ async function adminCustomer(page: Page): Promise<{ confirms: Record<string, unk
   const confirms = await mockRpc(page, 'store_wallet_confirm', { entry_id: 'e9', balance: 5000 });
   const adds = await mockRpc(page, 'store_wallet_add', { entry_id: 'e10', balance: 8000 });
   await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
+  // Fix 74.3: the wallet card opens under its MONEY row.
+  await openProfileRow(page, 'wallet');
   return { confirms, adds };
 }
 
@@ -438,10 +441,10 @@ test('Admin customer profile: the WALLET card below TO RECEIVE: balance, waiting
   await expect(card).toContainText('৳2,000 waiting · bKash · TrxID 9AK2XYZ1AB');
   await expect(card).toContainText('Used on order NM-5120');
   await expect(card).toContainText("Added by NAEEM'S");
-  // Fix 74.1: on the profile's MONEY, the previous balance (TO RECEIVE) first, then WALLET.
+  // Fix 74.1 / 74.3: on the profile's MONEY, the Previous balance row first, then Wallet.
   const below = await page.evaluate(() => {
-    const w = document.querySelector('[data-testid="customer-wallet-card"]');
-    const d = document.querySelector('[data-testid="customer-due-card"]');
+    const w = document.querySelector('[data-testid="customer-row-wallet"]');
+    const d = document.querySelector('[data-testid="customer-row-previous"]');
     return Boolean(w && d && d.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
   expect(below, 'TO RECEIVE comes before WALLET').toBe(true);

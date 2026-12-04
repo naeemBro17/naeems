@@ -5,6 +5,7 @@ import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 54: "Merge old data" on a customer's page.
 //
@@ -219,7 +220,8 @@ async function open(page: Page, theme: 'light' | 'dark', width = WIDTH): Promise
   await page.addInitScript((t) => window.localStorage.setItem('theme', t), theme);
   await useSessionInPage(page, admin);
   await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
-  await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 30_000 });
+  // Fix 74.3: the Kaarbar import card opens under its row.
+  await openProfileRow(page, 'kaarbar');
 }
 
 async function upload(page: Page, pdf: Buffer): Promise<void> {
@@ -283,7 +285,7 @@ for (const theme of ['light', 'dark'] as const) {
     const card = page.getByTestId('merge-old-card');
     await expect(card).toContainText("Bring in this customer's Kaarbar history");
     await expect(card).toContainText('Bills up to 30 Sep 2026 are shown here first. Nothing is saved until you press Merge.');
-    await page.getByTestId('customer-due-card').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.getByTestId('customer-row-kaarbar').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.evaluate(() => window.scrollBy(0, -60));
     await settle(page);
     await page.screenshot({ path: `${SHOTS}/${theme}-1-customer-merge-card.png` });
@@ -397,6 +399,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     // Screen 7: back on the customer's profile (Fix 74.1), the old purchases.
     await expect(page.getByTestId('customer-profile-page')).toBeVisible({ timeout: 30_000 });
+    await openProfileRow(page, 'kaarbar');
     await expect(page.getByTestId('merge-summary')).toContainText('3 receipts · ৳9,230');
     await expect(page.getByTestId('merge-summary')).toContainText('Merged 20 Nov 2026');
     await expect(page.getByTestId('customer-old-purchases').getByTestId('merge-receipt')).toHaveCount(3);
@@ -423,6 +426,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('merge-done').click();
 
     // Undo this merge.
+    await openProfileRow(page, 'kaarbar');
     await page.getByTestId('merge-undo').click();
     await expect(page.getByTestId('confirm-sheet')).toContainText("Removes these 3 receipts from E2E B54 Test Customer's old purchases. Products and buying prices stay.");
     await password(page, 'Undo');

@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from './helpers/env';
 import { passwordSession, rpc, useSessionInPage, type TestSession } from './helpers/api';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Fix 74.1: the new Customers list, customer page and profile page.
 // Read only: nothing is saved. Before migration-071 is run on the shop,
@@ -80,8 +81,10 @@ test('Customers list: a due customer shows the amount with "to receive" in red; 
   await expect(amount).toHaveAttribute('data-tone', 'due', { timeout: 20_000 });
   await expect(amount).toContainText('to receive');
   await expect(amount).toContainText(/৳[\d,]+/);
-  const red = await tokenColor(page, '--adm-red-text');
+  // Fix 74.3: the amount AND the words are the soft red.
+  const red = await tokenColor(page, '--cx-due');
   await expect(amount.locator('.cx-amt__word')).toHaveCSS('color', red);
+  await expect(amount.locator('.cx-amt__num')).toHaveCSS('color', red);
   await expect(page.getByTestId('customers-to-receive-total')).toContainText(/To receive from \d+ customers?/);
   const search = page.getByRole('searchbox', { name: 'Search customers' });
   expect((await search.boundingBox())?.width ?? 0).toBeGreaterThan(220);
@@ -128,8 +131,14 @@ test('the profile page opens from the name and shows the numbers with Delivery /
   await expect(main.getByTestId('customer-number-whatsapp')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('customer-login-line')).toContainText('No login');
   await expect(page.getByTestId('customer-name-edit')).toBeVisible();
+  // Fix 74.3: MONEY rows; the previous balance card opens under its row.
+  await expect(page.getByTestId('customer-row-previous')).toBeVisible();
+  await expect(page.getByTestId('customer-due-card')).toHaveCount(0);
+  await openProfileRow(page, 'previous');
   await expect(page.getByTestId('customer-due-card')).toBeVisible();
   await expect(page.getByTestId('customer-more')).toBeVisible();
+  await expect(page.getByTestId('customer-row-kaarbar')).toBeVisible();
+  await expect(page.getByTestId('customer-hide')).toBeVisible();
   await noSideScroll(page);
   await page.getByRole('button', { name: 'Back to customer' }).click();
   await expect(page.getByTestId('customer-page')).toBeVisible();
@@ -156,6 +165,55 @@ test('frame captures: list, customer page and profile at 390 and 1440, customer 
   await open(page, `/admin/customers/${encodeURIComponent(FARHANA)}`, 390, 'dark');
   await expect(page.getByTestId('customer-order').first()).toBeVisible({ timeout: 20_000 });
   await page.screenshot({ path: `${SHOTS}/farhana-390-dark.png` });
+});
+
+// Fix 74.3: the phone screens next to the approved mockup ("customers-v3").
+test('Fix 74.3 frame captures at 390: list, a customer who owes, the profile (light and dark)', async ({ page }) => {
+  test.setTimeout(180_000);
+  const dir = 'reports/fix-74-3';
+  mkdirSync(dir, { recursive: true });
+  for (const theme of ['light', 'dark'] as const) {
+    const end = theme === 'dark' ? '-dark' : '';
+    await open(page, '/admin?tab=customers&cshow=due', 390, theme);
+    const rows = page.getByTestId('customer-row');
+    await expect(rows.first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('customer-amount').first()).toHaveAttribute('data-tone', 'due', { timeout: 20_000 });
+    // Every row the same height; the name line never wraps to a 3rd line.
+    const heights = await rows.evaluateAll((els) => els.slice(0, 8).map((el) => Math.round(el.getBoundingClientRect().height)));
+    expect(Math.max(...heights) - Math.min(...heights), `row heights ${heights.join(', ')}`).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId('customer-amount').first().locator('.cx-amt__num')).toHaveCSS('color', await tokenColor(page, '--cx-due'));
+    await page.screenshot({ path: `${dir}/list${end}.png` });
+
+    await rows.first().click();
+    await expect(page.getByTestId('customer-page')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('customer-order').first()).toBeVisible({ timeout: 20_000 });
+    // The name once (the top-bar title is for screen readers only); number and Gmail under it.
+    await expect(page.locator('.adm-fpage__title')).toHaveClass(/visually-hidden/);
+    await expect(page.getByTestId('customer-contact-line').first()).toBeVisible();
+    await expect(page.getByTestId('customer-added-note')).toHaveCount(0);
+    await expect(page.getByTestId('customer-amount').locator('.cx-amt__num')).toHaveCSS('color', await tokenColor(page, '--cx-due'));
+    expect(await orangeThings(page), 'one orange thing on the customer page (New order)').toBe(1);
+    await noSideScroll(page);
+    await page.screenshot({ path: `${dir}/customer${end}.png` });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const last = await page.getByTestId('customer-order').last().boundingBox();
+    const bar = await page.getByTestId('customer-bottom-bar').boundingBox();
+    expect(last && bar && last.y + last.height <= bar.y + 1, 'the bottom bar does not cover the last order').toBe(true);
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByTestId('customer-open-profile').click();
+    await expect(page.getByTestId('customer-profile-page')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('customer-row-previous')).toContainText(/৳[\d,]+/, { timeout: 20_000 });
+    await expect(page.getByTestId('customer-more')).toBeVisible();
+    expect(await orangeThings(page), 'nothing orange on the profile').toBe(0);
+    await noSideScroll(page);
+    await page.screenshot({ path: `${dir}/profile${end}.png`, fullPage: true });
+    if (theme === 'light') {
+      await openProfileRow(page, 'previous');
+      await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 20_000 });
+      await page.screenshot({ path: `${dir}/profile-money.png`, fullPage: true });
+    }
+  }
 });
 
 function adminProfile(key: string): string {

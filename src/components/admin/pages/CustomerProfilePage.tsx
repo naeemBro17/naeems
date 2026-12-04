@@ -9,8 +9,8 @@ import { deleteCustomer, setCustomerHidden } from '../../../lib/customers';
 import { useToast } from '../../../hooks/useToast';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { SkeletonRows } from '../ui/AdminUi';
-import { AdminIcon } from '../ui/AdminIcon';
-import { CustomerNotesEditor } from '../CustomerNotes';
+import { AdminIcon, type AdminUiIconName } from '../ui/AdminIcon';
+import { CustomerNotesEditor, CustomerTagChips } from '../CustomerNotes';
 import { fetchCustomerNotes, knownTags, type CustomerNote } from '../../../lib/brandAdmin';
 import { CustomerDueCard } from '../money/CustomerDueCard';
 import { CustomerWalletCard } from '../money/CustomerWalletCard';
@@ -19,9 +19,13 @@ import { CustomerNumbersCard } from '../customers/CustomerNumbersCard';
 import { CustomerAvatar } from '../customers/CustomerAvatar';
 import { nameProblem, type ContactRoles, type NumberRole } from '../../../lib/customerProfile';
 import { fetchContactRoles, fetchCustomerLogins, setCustomerName, setNumberRole, type CustomerLogin } from '../../../lib/customerProfileApi';
+import { fetchCustomerDues } from '../../../lib/money/api';
+import { fetchCustomerStoreWallet } from '../../../lib/storeWallet';
+import { formatTakaBd } from '../../../lib/adminNav';
 import '../../../styles/kaarbarMerge.css';
 import '../../../styles/customerTools.css';
 import '../../../styles/fix74-1.css';
+import '../../../styles/fix74-3.css';
 
 function monthYear(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', month: 'short', year: 'numeric' });
@@ -35,6 +39,38 @@ function loginLine(customer: CustomerRow, login: CustomerLogin | null): string {
   }
   if (customer.added_by_hand) return customer.joined_at ? `No login · added by you ${monthYear(customer.joined_at)}` : 'No login · added by you';
   return 'No login · orders entered by you';
+}
+
+type ProfilePanel = 'due' | 'wallet' | 'kaarbar';
+
+/** Fix 74.3: one row of an iPhone-style group; tap opens its panel below. */
+function GroupRow({
+  icon,
+  label,
+  value,
+  open,
+  onToggle,
+  testId,
+}: {
+  icon: AdminUiIconName;
+  label: string;
+  value: string;
+  open: boolean;
+  onToggle: () => void;
+  testId: string;
+}) {
+  return (
+    <button type="button" className="cx-grow" aria-expanded={open} onClick={onToggle} data-testid={testId}>
+      <span className="cx-grow__label">
+        <AdminIcon name={icon} />
+        <span>{label}</span>
+      </span>
+      <span className="cx-grow__value">
+        {value}
+        <AdminIcon name="chevron-right" className="cx-grow__chev" />
+      </span>
+    </button>
+  );
 }
 
 interface CustomerProfilePageProps {
@@ -112,6 +148,28 @@ export function CustomerProfilePage({ customerKey, onBack, onDeleted, onOpenJoin
   const mayRename = rolesLive && (isAdmin === true || can('manage_customers'));
   const canSeeMoney = can('view_profit_costs');
 
+  // Fix 74.3: MONEY and Kaarbar import are rows; the old cards open under them.
+  const [panel, setPanel] = useState<ProfilePanel | null>(null);
+  const [money, setMoney] = useState<{ previous: number; wallet: number | null } | null>(null);
+  const [moneyReload, setMoneyReload] = useState(0);
+
+  useEffect(() => {
+    if (!canSeeMoney) return;
+    let alive = true;
+    void Promise.all([fetchCustomerDues(), fetchCustomerStoreWallet(customerKey)]).then(([dues, w]) => {
+      if (alive) setMoney({ previous: dues.get(customerKey)?.previous_left ?? 0, wallet: w ? w.balance : null });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [canSeeMoney, customerKey, moneyReload]);
+
+  const togglePanel = (next: ProfilePanel) => {
+    // Closing a money card reads the row's number again (it may have been edited).
+    if (panel === 'due' || panel === 'wallet') setMoneyReload((n) => n + 1);
+    setPanel(panel === next ? null : next);
+  };
+
   const toggleHidden = async () => {
     if (!customer) return;
     setIsWorking(true);
@@ -179,7 +237,7 @@ export function CustomerProfilePage({ customerKey, onBack, onDeleted, onOpenJoin
   const name = customer ? customer.full_name || customer.email || customer.phone : 'Customer';
 
   return (
-    <AdminFormPage title="Profile" subtitle={customer ? name : undefined} backLabel="Back to customer" onBack={onBack} testId="customer-profile-page">
+    <AdminFormPage title="Profile" backLabel="Back to customer" onBack={onBack} testId="customer-profile-page">
       {status === 'loading' && <SkeletonRows rows={4} thumb={false} />}
       {status === 'missing' && <p className="adm-fpage__notice">This customer was not found.</p>}
       {customer && (
@@ -246,6 +304,16 @@ export function CustomerProfilePage({ customerKey, onBack, onDeleted, onOpenJoin
               {loginLine(customer, login)}
             </p>
             {editingName && <p className="cx-profile__meta">Old orders keep the name they were placed with.</p>}
+            {note && note.tags.length > 0 && (
+              <div className="cx-profile__tags">
+                <CustomerTagChips tags={note.tags} />
+              </div>
+            )}
+            {customer.note && (
+              <p className="cx-profile__added" data-testid="customer-added-note">
+                {customer.note}
+              </p>
+            )}
             <ul className="adm-customer__facts cx-facts">
               {customer.id && (
                 <li>
@@ -269,21 +337,26 @@ export function CustomerProfilePage({ customerKey, onBack, onDeleted, onOpenJoin
           </div>
 
           {customer.id && (
-            <CustomerNotesEditor
-              key={customer.id}
-              customerId={customer.id}
-              note={note}
-              knownTags={knownTags(notes)}
-              canEdit={can('edit_customer_notes')}
-              onSaved={(saved) => {
-                markClean();
-                setNotes((prev) => {
-                  const next = new Map(prev);
-                  next.set(customer.id ?? '', saved);
-                  return next;
-                });
-              }}
-            />
+            <>
+              <h3 className="cx-group-title">NOTE AND TAGS</h3>
+              <div className="cx-group cx-group--pad">
+                <CustomerNotesEditor
+                  key={customer.id}
+                  customerId={customer.id}
+                  note={note}
+                  knownTags={knownTags(notes)}
+                  canEdit={can('edit_customer_notes')}
+                  onSaved={(saved) => {
+                    markClean();
+                    setNotes((prev) => {
+                      const next = new Map(prev);
+                      next.set(customer.id ?? '', saved);
+                      return next;
+                    });
+                  }}
+                />
+              </div>
+            </>
           )}
 
           {/* Batch 55: the customer's numbers (Super Admin); Fix 74.1: Delivery / WhatsApp chips. */}
@@ -299,62 +372,106 @@ export function CustomerProfilePage({ customerKey, onBack, onDeleted, onOpenJoin
           )}
 
           {canSeeMoney && (
-            <section className="ct-section" aria-label="Money">
-              <h3 className="km-title cx-section-title">MONEY</h3>
-              {/* Batch 41 Part 4 / Batch 50: previous balance with Edit (correction). */}
-              <CustomerDueCard
-                customerKey={customer.key}
-                name={customer.full_name}
-                phone={customer.phone}
-                orderDue={customer.total_due ?? 0}
-                showReminder={false}
-              />
-              {/* Batch 60: the customer's wallet. */}
-              <CustomerWalletCard customerKey={customer.key} />
-            </section>
-          )}
-
-          {(isAdmin === true || canSeeMoney || mayManage) && <h3 className="km-title cx-section-title">MORE</h3>}
-          {/* Batch 55: Merge with another customer (Super Admin). */}
-          {isAdmin === true && (
-            <section className="ct-section" data-testid="customer-more">
-              <div className="km-card ct-more">
-                <ActionLink to={adminPath.customerJoin(customer.key)} className="ct-more__row" onOpen={() => onOpenJoin()} data-testid="customer-join">
-                  <span>Merge with another customer</span>
-                  <AdminIcon name="chevron-right" />
-                </ActionLink>
+            <section aria-label="Money">
+              <h3 className="cx-group-title">MONEY</h3>
+              <div className="cx-group">
+                <GroupRow
+                  icon="clock"
+                  label="Previous balance"
+                  value={money ? formatTakaBd(money.previous) : ''}
+                  open={panel === 'due'}
+                  onToggle={() => togglePanel('due')}
+                  testId="customer-row-previous"
+                />
+                {panel === 'due' && (
+                  <div className="cx-gpanel" data-own-save>
+                    {/* Batch 41 Part 4 / Batch 50: previous balance with Edit (correction). */}
+                    <CustomerDueCard
+                      customerKey={customer.key}
+                      name={customer.full_name}
+                      phone={customer.phone}
+                      orderDue={customer.total_due ?? 0}
+                      showReminder={false}
+                    />
+                  </div>
+                )}
+                {money?.wallet !== null && (
+                  <>
+                    <GroupRow
+                      icon="payouts"
+                      label="Wallet"
+                      value={money ? formatTakaBd(money.wallet ?? 0) : ''}
+                      open={panel === 'wallet'}
+                      onToggle={() => togglePanel('wallet')}
+                      testId="customer-row-wallet"
+                    />
+                    {panel === 'wallet' && (
+                      <div className="cx-gpanel" data-own-save>
+                        {/* Batch 60: the customer's wallet. */}
+                        <CustomerWalletCard customerKey={customer.key} onChanged={() => setMoneyReload((n) => n + 1)} />
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             </section>
           )}
 
-          {/* Batch 54: Merge old data (Super Admin) / old Kaarbar purchases, with Undo merge. */}
-          {canSeeMoney && <MergeOldSection customerKey={customer.key} name={customer.full_name || customer.phone} phone={customer.phone} />}
-
-          {mayManage && (
-            <div className="adm-customer__manage" data-testid="customer-manage">
-              <button
-                type="button"
-                className="adm-btn adm-btn--ghost"
-                onClick={() => void toggleHidden()}
-                disabled={isWorking}
-                data-testid="customer-hide"
-              >
-                {customer.hidden ? 'Unhide customer' : 'Hide customer'}
-              </button>
-              {mayDelete && (
-                <button
-                  type="button"
-                  className="adm-btn adm-btn--ghost adm-btn--danger-text"
-                  onClick={() => setConfirmDelete(true)}
-                  data-testid="customer-delete"
-                >
-                  Delete customer
-                </button>
+          {(isAdmin === true || canSeeMoney || mayManage) && (
+            <>
+              <h3 className="cx-group-title">MORE</h3>
+              <div className="cx-group" data-testid="customer-more">
+                {/* Batch 55: Merge with another customer (Super Admin). */}
+                {isAdmin === true && (
+                  <ActionLink to={adminPath.customerJoin(customer.key)} className="cx-grow" onOpen={() => onOpenJoin()} data-testid="customer-join">
+                    <span className="cx-grow__label">
+                      <AdminIcon name="customers" />
+                      <span>Merge with another customer</span>
+                    </span>
+                    <span className="cx-grow__value">
+                      <AdminIcon name="chevron-right" className="cx-grow__chev" />
+                    </span>
+                  </ActionLink>
+                )}
+                {/* Batch 54: old Kaarbar purchases, with Undo merge. */}
+                {canSeeMoney && (
+                  <>
+                    <GroupRow
+                      icon="import"
+                      label="Kaarbar import"
+                      value=""
+                      open={panel === 'kaarbar'}
+                      onToggle={() => togglePanel('kaarbar')}
+                      testId="customer-row-kaarbar"
+                    />
+                    {panel === 'kaarbar' && (
+                      <div className="cx-gpanel" data-own-save>
+                        <MergeOldSection customerKey={customer.key} name={customer.full_name || customer.phone} phone={customer.phone} />
+                      </div>
+                    )}
+                  </>
+                )}
+                {mayManage && (
+                  <button type="button" className="cx-grow" onClick={() => void toggleHidden()} disabled={isWorking} data-testid="customer-hide">
+                    <span className="cx-grow__label">
+                      <AdminIcon name={customer.hidden ? 'eye' : 'eye-off'} />
+                      <span>{customer.hidden ? 'Unhide customer' : 'Hide customer'}</span>
+                    </span>
+                  </button>
+                )}
+                {mayDelete && (
+                  <button type="button" className="cx-grow cx-grow--danger" onClick={() => setConfirmDelete(true)} data-testid="customer-delete">
+                    <span className="cx-grow__label">
+                      <AdminIcon name="trash" />
+                      <span>Delete customer</span>
+                    </span>
+                  </button>
+                )}
+              </div>
+              {mayManage && !mayDelete && customer.all_orders > 0 && (
+                <p className="cx-group-foot">A customer with orders can be hidden, not deleted, so the order history stays complete.</p>
               )}
-            </div>
-          )}
-          {mayManage && !mayDelete && customer.all_orders > 0 && (
-            <p className="admin-panel__description">A customer with orders can be hidden, not deleted, so the order history stays complete.</p>
+            </>
           )}
         </div>
       )}

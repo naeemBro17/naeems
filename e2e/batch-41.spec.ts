@@ -6,6 +6,7 @@ import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_MOD_PASSWORD, E2E_P
 import { callFunction, passwordSession, rpc, select, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
 import { startDevServer } from './helpers/devServer';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 41: money — accounts, expenses, investors, owner, dues, opening
 // balances, write-offs, the Money page.
@@ -326,6 +327,7 @@ test('Customer: due + previous balance, "Send due reminder" opens WhatsApp with 
   // Fix 74.1: the money card is on the profile page; the reminder is the
   // customer page's Reminder button.
   await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
+  await openProfileRow(page, 'previous');
   const card = page.getByTestId('customer-due-card');
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('customer-previous-balance')).toHaveText('৳1,000');
