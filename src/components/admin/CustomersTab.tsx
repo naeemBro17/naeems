@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readSwr, writeSwr } from '../../lib/swrCache';
 import { bdPhoneKey, phoneSearchCore } from '../../lib/phone';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useUrlParam } from '../../hooks/useUrlParams';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchCustomersV3, type CustomerRow } from '../../lib/adminData';
@@ -9,7 +9,7 @@ import { AdminIcon } from './ui/AdminIcon';
 import { adminPath, isNewTabClick, openInNewTab } from '../../lib/adminPages';
 import { isTestCustomer, isTestViewer } from '../../lib/testData';
 import { formatTakaBd } from '../../lib/adminNav';
-import { AdminPageHeader, AdminSearch, ChipRow, EmptyState, SkeletonRows } from './ui/AdminUi';
+import { AdminPageHeader, AdminSearch, AdminThemeButton, ChipRow, EmptyState, SkeletonRows } from './ui/AdminUi';
 import { CustomerTagChips } from './CustomerNotes';
 import { fetchCustomerNotes, knownTags, type CustomerNote } from '../../lib/brandAdmin';
 import { fetchCustomerDues } from '../../lib/money/api';
@@ -20,6 +20,7 @@ import { CustomerAvatar } from './customers/CustomerAvatar';
 import { CustomerAmount } from './customers/CustomerAmount';
 import '../../styles/fix74-1.css';
 import '../../styles/fix74-3.css';
+import '../../styles/fix74-4.css';
 
 // Batch 32 Part 4: hidden customers only with "Hidden"; "Due" (also from
 // Admin Home's due row) shows everyone who still owes money, hidden or not,
@@ -117,12 +118,31 @@ function SortButton({
  * "View profit & costs" the balance with one word under it — red "to
  * receive", green "in advance", grey "settled". Needs "View customers".
  */
-export function CustomersTab() {
+interface CustomersTabProps {
+  /** Fix 74.4: on a computer the list sits beside the open customer. */
+  split?: boolean;
+  /** The open customer's key: that row is highlighted. */
+  selectedKey?: string | null;
+  /** Goes up when the open customer page changed money, so the list reads its numbers again. */
+  refresh?: number;
+}
+
+export function CustomersTab({ split = false, selectedKey = null, refresh = 0 }: CustomersTabProps) {
   const { staff, isAdmin, can, session } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   // Batch 32 Part 3: the profile is a page of its own; Back returns here
   // with the search, sort and scroll kept.
-  const openCustomer = (key: string) => navigate(adminPath.customer(key), { state: { fromList: true } });
+  // Fix 74.4: beside the open customer, a row keeps the list's search and filters in the address and replaces the
+  // open customer (so Back does not walk through every customer you looked at).
+  const rowPath = (key: string) => {
+    if (!split) return adminPath.customer(key);
+    const params = new URLSearchParams(location.search);
+    params.delete('tab');
+    const rest = params.toString();
+    return `${adminPath.customer(key)}${rest ? `?${rest}` : ''}`;
+  };
+  const openCustomer = (key: string) => navigate(rowPath(key), { state: { fromList: true }, replace: split && selectedKey !== null });
   // Batch 31 Part 3: the automatic tests' own customers stay out of the
   // list for real staff (the test logins still see them).
   const hideTestCustomers = !isTestViewer(staff);
@@ -182,7 +202,7 @@ export function CustomersTab() {
     return () => {
       alive = false;
     };
-  }, [canSeeMoney]);
+  }, [canSeeMoney, refresh]);
 
   useEffect(() => {
     let alive = true;
@@ -197,7 +217,7 @@ export function CustomersTab() {
     return () => {
       alive = false;
     };
-  }, [copyKey]);
+  }, [copyKey, refresh]);
 
   const showMoney = rows.some((r) => r.total_spent !== null);
   // Batch 30: what each customer still owes (registered or phone-only).
@@ -267,6 +287,25 @@ export function CustomersTab() {
   const redOnes = visible.filter((r) => dueOf(r) > 0);
   const dueTotal = redOnes.reduce((s, r) => s + Math.max(dueOf(r), 0), 0);
   const canAdd = canManage && (isAdmin === true || can('create_orders') || can('manage_customers'));
+  // Fix 74.4: Add is a quiet outlined button now (it was orange): orange is for one main action per screen.
+  const addButton = canAdd ? (
+    <button
+      type="button"
+      className="adm-btn adm-btn--ghost"
+      onClick={() => navigate(adminPath.newCustomer(), { state: { fromList: true } })}
+      aria-label="Add customer"
+    >
+      <AdminIcon name="plus" />
+      {split ? (
+        <span>Add</span>
+      ) : (
+        <>
+          <span className="adm-only-mobile">Add</span>
+          <span className="adm-only-desktop">Add customer</span>
+        </>
+      )}
+    </button>
+  ) : undefined;
 
   const sortOptions: { id: SortKey; label: string }[] = [
     { id: 'recent', label: 'Last order' },
@@ -299,24 +338,18 @@ export function CustomersTab() {
   };
 
   return (
-    <section aria-label="Customers" className="adm-customers">
-      <AdminPageHeader
-        title="Customers"
-        primary={
-          canAdd ? (
-            <button
-              type="button"
-              className="adm-btn adm-btn--primary"
-              onClick={() => navigate(adminPath.newCustomer(), { state: { fromList: true } })}
-              aria-label="Add customer"
-            >
-              <AdminIcon name="plus" />
-              <span className="adm-only-mobile">Add</span>
-              <span className="adm-only-desktop">Add customer</span>
-            </button>
-          ) : undefined
-        }
-      />
+    <section aria-label="Customers" className={`adm-customers${split ? ' cx-lpane' : ''}`}>
+      {split ? (
+        <header className="cx-lhead">
+          <h1 className="cx-lhead__title">Customers</h1>
+          <span className="cx-lhead__tools">
+            <AdminThemeButton variant="ghost" />
+            {addButton}
+          </span>
+        </header>
+      ) : (
+        <AdminPageHeader title="Customers" primary={addButton} />
+      )}
 
       <div className="cx-filter">
         <AdminSearch value={search} onChange={setSearch} placeholder="Search name or phone" label="Search customers" />
@@ -351,14 +384,16 @@ export function CustomersTab() {
               <div
                 key={c.key}
                 role="listitem"
-                className="adm-crow2"
+                className={`adm-crow2${selectedKey === c.key ? ' adm-crow2--on' : ''}`}
                 data-testid="customer-row"
                 onClick={(e) => (isNewTabClick(e) ? openInNewTab(adminPath.customer(c.key)) : openCustomer(c.key))}
               >
                 {/* Batch 47: a real link (Ctrl+click / "Open in new tab" work). */}
                 <Link
-                  to={adminPath.customer(c.key)}
+                  to={rowPath(c.key)}
                   state={{ fromList: true }}
+                  replace={split && selectedKey !== null}
+                  aria-current={selectedKey === c.key ? 'true' : undefined}
                   className="adm-lrow__open cx-row"
                   onClick={(e) => e.stopPropagation()}
                 >

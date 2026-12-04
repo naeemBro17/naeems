@@ -1,0 +1,95 @@
+/* Fix 74.4: Customers on a computer (list + open customer) and three small phone items.
+   Every rule starts with .adm so it wins over fix74-1.css and fix74-3.css whatever order Vite loads them in. */
+
+/* Phone and computer, light and dark: the dark "Receive payment" and the Delivery / WhatsApp chips are soft in dark mode
+   (a bright white block next to the one orange button was too loud). Light mode is unchanged. */
+.adm { --cx-dark-bg: #17171a; --cx-dark-fg: #ffffff; --cx-dark-line: #17171a; --cx-chip-bg: #17171a; --cx-chip-fg: #ffffff; }
+:root[data-theme='dark'] .adm { --cx-dark-bg: #2b2b31; --cx-dark-fg: #f2f2f4; --cx-dark-line: #3c3c44; --cx-chip-bg: #2f2f36; --cx-chip-fg: #f2f2f4; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .adm { --cx-dark-bg: #2b2b31; --cx-dark-fg: #f2f2f4; --cx-dark-line: #3c3c44; --cx-chip-bg: #2f2f36; --cx-chip-fg: #f2f2f4; }
+}
+.adm .cx-bottom__dark { background: var(--cx-dark-bg); color: var(--cx-dark-fg); border-color: var(--cx-dark-line); }
+:root[data-theme='dark'] .adm .cx-chip[aria-pressed='true'] { background: var(--cx-chip-bg); color: var(--cx-chip-fg); border-color: #45454e; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .adm .cx-chip[aria-pressed='true'] { background: var(--cx-chip-bg); color: var(--cx-chip-fg); border-color: #45454e; }
+}
+
+/* Profile (phone): less empty space between the name block and PHONE NUMBERS. */
+.adm .cx-profile .ct-section { margin-top: -10px; }
+.adm .cx-profile__added { margin-bottom: 0; }
+
+@media (min-width: 1024px) {
+  /* The two sides, flush with the menu on the left and the window edges (cancels the content padding 22px 26px 40px). */
+  .adm .cx-split { margin: -22px -26px -40px; height: calc(100vh - var(--cx-top, 0px)); min-height: 520px;
+    display: grid; grid-template-columns: 380px minmax(0, 1fr); }
+  .adm .cx-split__list { min-height: 0; overflow-y: auto; background: var(--adm-card); border-right: 1px solid var(--cx-line); padding-top: 22px; }
+  .adm .cx-split__detail { min-height: 0; overflow-y: auto; padding: 28px 36px 40px; }
+  .adm .cx-split__empty { min-height: calc(100vh - var(--cx-top, 0px) - 120px); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; color: var(--adm-muted); font-size: 14px; }
+  .adm .cx-split__empty .adm-icon { width: 34px; height: 34px; }
+  .adm .cx-split__empty p { margin: 0; }
+
+  /* Left side */
+  .adm .cx-lhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 20px 14px; }
+  .adm .cx-lhead__title { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--adm-text); }
+  .adm .cx-lhead__tools { display: flex; align-items: center; gap: 8px; }
+  .adm .cx-lpane .cx-filter { padding: 0 20px; }
+  .adm .cx-lpane .adm-chips { margin: 0; padding: 12px 20px 10px; }
+  .adm .cx-lpane .cx-total { margin: 4px 0 0; border-radius: 0; background: transparent; padding: 11px 20px;
+    border-top: 1px solid var(--cx-line); border-bottom: 1px solid var(--cx-line); }
+  .adm .cx-lpane .adm-list { margin: 0; }
+  .adm .cx-lpane .cx-list .adm-crow2 { padding: 0 20px; }
+  .adm .cx-lpane .cx-list .adm-crow2--on { background: var(--cx-soft); box-shadow: inset 3px 0 0 var(--adm-text); }
+  .adm .cx-lpane .adm-list-foot { padding: 12px 20px 24px; }
+
+  /* Right side: no top bar (the list is the way back) */
+  .adm .cx-fpage--split > .adm-fpage__bar { display: none; }
+  .adm .adm-fpage.cx-fpage--split .adm-fpage__body { max-width: none; padding: 0; }
+  .adm .cx-fpage--split .cx-page { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; row-gap: 0;
+    align-items: center;
+    grid-template-areas: 'banner banner' 'head bottom' 'stats stats' 'actions actions' 'otitle osearch' 'orders orders'; }
+  .adm .cx-fpage--split .cx-page__left,
+  .adm .cx-fpage--split .cx-page__right { display: contents; position: static; }
+  .adm .cx-fpage--split .adm-customer__hidden-note { grid-area: banner; margin-bottom: 16px; }
+
+  .adm .cx-fpage--split .cx-head { grid-area: head; gap: 18px; }
+  .adm .cx-fpage--split .cx-head > .adm-icon { display: none; }
+  .adm .cx-fpage--split .cx-head__text { display: flex; flex-direction: row; flex-wrap: wrap; align-items: baseline; min-width: 0; row-gap: 4px; }
+  .adm .cx-fpage--split .cx-head__name { flex-basis: 100%; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .adm .cx-fpage--split .cx-head__sub { display: inline; margin-top: 0; font-size: 14px; white-space: normal; overflow: visible; }
+  .adm .cx-fpage--split .cx-head__sub + .cx-head__sub::before { content: '\00b7'; margin: 0 9px; }
+
+  .adm .cx-fpage--split .cx-bottom { grid-area: bottom; display: flex; gap: 10px; margin: 0; padding: 0; border: 0; background: none; position: static; }
+  .adm .cx-fpage--split .cx-bottom .adm-btn { height: 42px; padding: 0 22px; border-radius: 12px; font-size: 14px; white-space: nowrap; }
+
+  .adm .cx-fpage--split .cx-stats { grid-area: stats; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    margin-top: 26px; background: var(--adm-card); border: 1px solid var(--cx-card-line); border-radius: 14px; }
+  .adm .cx-fpage--split .cx-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 18px 22px; }
+  .adm .cx-fpage--split .cx-stat + .cx-stat { border-left: 1px solid var(--cx-card-line); }
+  .adm .cx-fpage--split .cx-stat__label { font-size: 12.5px; color: var(--adm-muted); }
+  .adm .cx-fpage--split .cx-stat__value { font-size: 20px; font-weight: 700; color: var(--adm-text); font-variant-numeric: tabular-nums; }
+
+  .adm .cx-fpage--split .cx-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 0; padding: 0;
+    border: 0; border-radius: 0; background: none; }
+  .adm .cx-fpage--split .cx-actions__btn { flex-direction: row; gap: 8px; height: 42px; padding: 0 16px; font-size: 14px; white-space: nowrap;
+    border: 1px solid var(--cx-line); border-radius: 12px; background: var(--adm-card); color: var(--adm-text); }
+  .adm .cx-fpage--split .cx-actions__btn span { color: var(--adm-text); }
+  .adm .cx-fpage--split .cx-actions__profile { margin-left: auto; }
+
+  .adm .cx-fpage--split .cx-otitle { grid-area: otitle; margin: 30px 0 12px; font-size: 17px; font-weight: 700; color: var(--adm-text); }
+  .adm .cx-fpage--split .cx-search { grid-area: osearch; justify-self: end; width: 320px; max-width: 100%; margin: 30px 0 12px; }
+  .adm .cx-fpage--split .cx-orders { grid-area: orders; display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+
+  /* One-line order cards. The two wrapper rows disappear so every part becomes a column. */
+  .adm .cx-fpage--split .cx-order { display: grid; align-items: center; column-gap: 18px; row-gap: 3px; padding: 15px 22px; border-radius: 12px;
+    grid-template-columns: minmax(180px, 1.1fr) minmax(0, 1.5fr) auto 100px 96px;
+    grid-template-areas: 'no note pill amt bal' 'date note pill amt bal'; }
+  .adm .cx-fpage--split .cx-order__top,
+  .adm .cx-fpage--split .cx-order__mid { display: contents; }
+  .adm .cx-fpage--split .cx-order__no { grid-area: no; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .adm .cx-fpage--split .cx-order__date { grid-area: date; font-size: 13px; color: var(--adm-muted); }
+  .adm .cx-fpage--split .cx-order__note { grid-area: note; font-size: 14px; color: var(--adm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adm .cx-fpage--split .cx-order .cx-pill { grid-area: pill; justify-self: end; }
+  .adm .cx-fpage--split .cx-order__amt { grid-area: amt; justify-self: end; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .adm .cx-fpage--split .cx-bal { grid-area: bal; justify-self: end; }
+}

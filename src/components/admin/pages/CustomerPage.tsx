@@ -37,6 +37,7 @@ import '../../../styles/kaarbarMerge.css';
 import '../../../styles/customerTools.css';
 import '../../../styles/fix74-1.css';
 import '../../../styles/fix74-3.css';
+import '../../../styles/fix74-4.css';
 
 const FIRST_ORDERS = 20;
 
@@ -56,6 +57,10 @@ interface CustomerPageProps {
   onOpenProfile: () => void;
   /** Fix 74.1: New order with this customer and their delivery number picked. */
   onNewOrder: (path: string) => void;
+  /** Fix 74.4: shown beside the Customers list on a computer (no top bar; stats, Profile button, one-line orders). */
+  split?: boolean;
+  /** Fix 74.4: called after a payment was saved, so the list beside it reads its numbers again. */
+  onChanged?: () => void;
 }
 
 /** The customer's photo: from the Customers list's copy when there is one,
@@ -116,7 +121,7 @@ function ReminderSheet({
  * Receive payment + New order always at the bottom. Numbers, wallet,
  * previous balance, notes, merge and hide / delete are on the profile page.
  */
-export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, onNewOrder }: CustomerPageProps) {
+export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, onNewOrder, split = false, onChanged }: CustomerPageProps) {
   const { can } = useAuth();
   const { settings } = useProducts();
   const { showToast } = useToast();
@@ -200,6 +205,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
   const view = balanceView({ due: orderDue + previousLeft, credit: canSeeMoney ? (due?.credit ?? 0) : 0, wallet: canSeeMoney ? wallet : 0 });
   const firstOrderAt = orders && orders.length > 0 ? orders.reduce((min, o) => (o.created_at < min ? o.created_at : min), orders[0].created_at) : null;
   const since = customer ? customerSince(firstOrderAt, customer.joined_at) : null;
+  const headLines = split && since ? [...contactLines, `Since ${since}`] : contactLines;
   const callUrl = telHref(mainPhone);
   const chatUrl = whatsAppChatUrl(whatsappPhone);
   const canRemind = canSeeMoney && view.tone === 'due';
@@ -233,7 +239,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
   };
 
   return (
-    <AdminFormPage title={name} hideTitle backLabel="Back to customers" onBack={onBack} testId="customer-page" className="cx-fpage" guard={false}>
+    <AdminFormPage title={name} hideTitle backLabel="Back to customers" onBack={onBack} testId="customer-page" className={`cx-fpage${split ? ' cx-fpage--split' : ''}`} guard={false}>
       {status === 'loading' && <SkeletonRows rows={4} thumb={false} />}
       {status === 'missing' && <p className="adm-fpage__notice">This customer was not found.</p>}
       {customer && (
@@ -245,11 +251,11 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
               </p>
             )}
             <ActionLink to={adminPath.customerProfile(customer.key)} className="cx-head" onOpen={onOpenProfile} data-testid="customer-open-profile">
-              <CustomerAvatar name={name} photoUrl={login?.photoUrl ?? null} size={52} />
+              <CustomerAvatar name={name} photoUrl={login?.photoUrl ?? null} size={split ? 64 : 52} />
               <span className="cx-head__text">
                 <span className="cx-head__name">{name}</span>
-                {contactLines.length > 0 ? (
-                  contactLines.map((line) => (
+                {headLines.length > 0 ? (
+                  headLines.map((line) => (
                     <span key={line} className="cx-head__sub" data-testid="customer-contact-line">
                       {line}
                     </span>
@@ -261,19 +267,39 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
               <AdminIcon name="chevron-right" />
             </ActionLink>
 
-            <div className="cx-balance">
-              {customer.total_due !== null ? <CustomerAmount view={view} big /> : <span />}
-              <span className="cx-balance__facts" data-testid="customer-facts">
-                {customer.order_count} order{customer.order_count === 1 ? '' : 's'}
-                {customer.total_spent !== null ? ` · ${formatTakaBd(customer.total_spent)} bought` : ''}
-                {since && (
-                  <>
-                    <br />
-                    Customer since {since}
-                  </>
+            {split ? (
+              <div className="cx-stats" data-testid="customer-stats">
+                <div className="cx-stat">{customer.total_due !== null ? <CustomerAmount view={view} big /> : null}</div>
+                <div className="cx-stat">
+                  <span className="cx-stat__label">Orders</span>
+                  <span className="cx-stat__value">{customer.order_count}</span>
+                </div>
+                {customer.total_spent !== null && (
+                  <div className="cx-stat">
+                    <span className="cx-stat__label">Total bought</span>
+                    <span className="cx-stat__value">{formatTakaBd(customer.total_spent)}</span>
+                  </div>
                 )}
-              </span>
-            </div>
+                <div className="cx-stat">
+                  <span className="cx-stat__label">Last order</span>
+                  <span className="cx-stat__value">{customer.last_order_at ? shortDate(customer.last_order_at) : 'No orders yet'}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="cx-balance">
+                {customer.total_due !== null ? <CustomerAmount view={view} big /> : <span />}
+                <span className="cx-balance__facts" data-testid="customer-facts">
+                  {customer.order_count} order{customer.order_count === 1 ? '' : 's'}
+                  {customer.total_spent !== null ? ` · ${formatTakaBd(customer.total_spent)} bought` : ''}
+                  {since && (
+                    <>
+                      <br />
+                      Customer since {since}
+                    </>
+                  )}
+                </span>
+              </div>
+            )}
 
             <div className="cx-actions" role="group" aria-label="Contact" data-testid="customer-actions">
               {callUrl ? (
@@ -312,6 +338,17 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
                 {makingPdf ? <span className="spinner" aria-hidden="true" /> : <AdminIcon name="document" />}
                 <span>Statement</span>
               </button>
+              {split && (
+                <ActionLink
+                  to={adminPath.customerProfile(customer.key)}
+                  className="cx-actions__btn cx-actions__profile"
+                  onOpen={onOpenProfile}
+                  data-testid="customer-profile-button"
+                >
+                  <AdminIcon name="profile" />
+                  <span>Profile</span>
+                </ActionLink>
+              )}
             </div>
 
             {(canReceive || can('create_orders')) && (
@@ -338,6 +375,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
           </div>
 
           <div className="cx-page__right">
+            {split && <h2 className="cx-otitle">Orders</h2>}
             <div className="cx-search">
               <AdminSearch value={search} onChange={setSearch} placeholder="Search order, note, product" label="Search this customer's orders" />
             </div>
@@ -371,7 +409,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
                       </span>
                       {o.note && <span className="cx-order__note">{o.note}</span>}
                       <span className="cx-order__mid">
-                        <span>
+                        <span className="cx-order__date">
                           {shortDate(o.created_at)}
                           {o.source !== 'kaarbar' ? ` · ${label}` : ''}
                         </span>
@@ -412,7 +450,10 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
               orders={orders}
               canPayPrevious={canSeeMoney}
               canPayOrders={canPayOrders}
-              onSaved={() => setReload((n) => n + 1)}
+              onSaved={() => {
+                setReload((n) => n + 1);
+                onChanged?.();
+              }}
             />
           )}
         </div>
