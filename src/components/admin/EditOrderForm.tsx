@@ -35,7 +35,7 @@ import type { OrderWithDetails } from '../../types';
 import { useProducts } from '../../contexts/ProductContext';
 import { fetchPackUnits, packKey, type PackUnit } from '../../lib/inventory/api';
 import { PackStockLine, useStockUnitsMap } from './PackStockLine';
-import { MANUAL_ORDER_SOURCES, ORDER_SOURCE_LABELS, isHandOverSource, type StockWarning } from '../../lib/manualOrders';
+import { MANUAL_ORDER_SOURCES, ORDER_SOURCE_LABELS, isHandOverSource, isKaarbarOrder, type StockWarning } from '../../lib/manualOrders';
 import type { OrderSource } from '../../types';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { useAuth } from '../../contexts/AuthContext';
@@ -549,6 +549,12 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
               sets the delivery fee to 0 (he can still type another). */}
           <div className="form-field">
             <span className="form-label">Source</span>
+            {isKaarbarOrder(order) ? (
+              // Batch 74: an old Kaarbar bill stays a Kaarbar order.
+              <p className="form-hint" data-testid="edit-order-source">
+                Kaarbar (old bill). The source can't be changed.
+              </p>
+            ) : (
             <div className="chip-group" role="group" aria-label="Order source" data-testid="edit-order-source">
               {sourceChoices(order.source).map((opt) => (
                 <button
@@ -562,6 +568,7 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
                 </button>
               ))}
             </div>
+            )}
           </div>
           <div className="form-row">
             <div className="form-field">
@@ -663,7 +670,7 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
                 payLaterAvailable={payLaterReady}
                 methodMissing={methodMissing}
               />
-              {storeWallet && (storeWallet.onOrder > 0 || storeWallet.balance > 0) && (
+              {storeWallet && !isKaarbarOrder(order) && (storeWallet.onOrder > 0 || storeWallet.balance > 0) && (
                 <div className="form-field" data-testid="edit-order-use-wallet">
                   {storeWallet.onOrder > 0 && <p className="form-hint">Paid from wallet {formatTaka(storeWallet.onOrder)}</p>}
                   {storeWallet.balance > 0 && order.status !== 'cancelled' && order.status !== 'returned' && (

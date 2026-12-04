@@ -114,17 +114,30 @@ function normalizeOrderItemRow(row: Record<string, unknown>): OrderItem {
 
 type OrdersQueryResult = { data: Record<string, unknown>[] | null; error: { code?: string; message: string } | null };
 
-async function selectOrdersList(): Promise<OrdersQueryResult> {
-  const b48 = await supabase.from('orders').select(ORDER_SELECT_049).order('created_at', { ascending: false });
+/** Batch 74: which orders a list load asks for. Old Kaarbar orders (about
+ *  300) are left out of the main load and fetched on their own only when a
+ *  screen needs them (bandwidth). */
+export type OrdersListPart = 'website' | 'kaarbar';
+
+async function selectOrdersList(part: OrdersListPart = 'website'): Promise<OrdersQueryResult> {
+  const query = (columns: string) => {
+    const q = supabase.from('orders').select(columns);
+    return (part === 'kaarbar' ? q.eq('source', 'kaarbar') : q.neq('source', 'kaarbar')).order('created_at', {
+      ascending: false,
+    }) as unknown as PromiseLike<OrdersQueryResult>;
+  };
+  const b48 = await query(ORDER_SELECT_049);
   if (b48.error?.code !== UNDEFINED_COLUMN) return b48;
-  const b32 = await supabase.from('orders').select(ORDER_SELECT_035).order('created_at', { ascending: false });
+  const b32 = await query(ORDER_SELECT_035);
   if (b32.error?.code !== UNDEFINED_COLUMN) return b32;
-  const newest = await supabase.from('orders').select(ORDER_SELECT_033).order('created_at', { ascending: false });
+  const newest = await query(ORDER_SELECT_033);
   if (newest.error?.code !== UNDEFINED_COLUMN) return newest;
-  const latest = await supabase.from('orders').select(ORDER_SELECT_030).order('created_at', { ascending: false });
+  const latest = await query(ORDER_SELECT_030);
   if (latest.error?.code !== UNDEFINED_COLUMN) return latest;
-  const res = await supabase.from('orders').select(ORDER_SELECT).order('created_at', { ascending: false });
+  const res = await query(ORDER_SELECT);
   if (res.error?.code === UNDEFINED_COLUMN) {
+    // No source column at all: there are no Kaarbar orders either.
+    if (part === 'kaarbar') return { data: [], error: null };
     return supabase.from('orders').select(ORDER_SELECT_LEGACY).order('created_at', { ascending: false });
   }
   return res;
@@ -322,14 +335,40 @@ async function selectOrderHistory(orderId: string): Promise<OrdersQueryResult> {
   return res;
 }
 
-/** Admin Orders tab: every order, newest first (RLS: admin only). */
+/** Admin Orders tab: every website order, newest first (RLS: admin only).
+ *  Batch 74: old Kaarbar orders are not in it — fetchKaarbarOrders(). */
 export async function fetchAllOrders(): Promise<Order[]> {
-  const { data, error } = await selectOrdersList();
+  const { data, error } = await selectOrdersList('website');
   if (error) {
     console.error('fetchAllOrders failed:', error.message);
     return [];
   }
   return (data ?? []).map(normalizeOrderRow);
+}
+
+/** Batch 74: the old Kaarbar orders (same columns as the list), newest
+ *  first. Null when they could not be read. */
+export async function fetchKaarbarOrders(): Promise<Order[] | null> {
+  const { data, error } = await selectOrdersList('kaarbar');
+  if (error) {
+    console.error('fetchKaarbarOrders failed:', error.message);
+    return null;
+  }
+  return (data ?? []).map(normalizeOrderRow);
+}
+
+/** Batch 74: the day of the first old Kaarbar order (one tiny read, so the
+ *  month bar can reach back without loading them), or null. */
+export async function fetchFirstKaarbarOrderAt(): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('created_at')
+    .eq('source', 'kaarbar')
+    .order('created_at', { ascending: true })
+    .limit(1);
+  if (error) return null;
+  const row = (data as { created_at: string }[] | null)?.[0];
+  return row ? row.created_at : null;
 }
 
 /** Admin: change an order's status, always leaving a history row — see

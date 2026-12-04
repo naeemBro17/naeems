@@ -5,6 +5,7 @@ import { fetchCustomersV3, type CustomerRow } from '../../../../lib/adminData';
 import {
   chipTexts,
   dueBox,
+  previousBalanceWarning,
   itemsByKey,
   mergeRows,
   receiptStatus,
@@ -161,6 +162,9 @@ export function MergeReviewPage({
   const siteDue = site ? Math.round((site.ordersDue + site.previous) * 100) / 100 : null;
   const box = siteDue === null ? null : dueBox(kaarbarDue, siteDue);
   const canEdit = isAdmin === true && site !== null && site.phoneKey !== null;
+  // Batch 74: the bills become orders; their due comes out of the previous balance.
+  const billsDue = rows ? rows.bills.reduce((sum, b) => sum + (b.kind === 'sale' ? (b.due_amount ?? 0) : 0), 0) : 0;
+  const prevWarn = site ? previousBalanceWarning(billsDue, site.previous) : null;
 
   // "Yes, same person": the PDF's number becomes this customer's old
   // number. With no number in the PDF nothing is saved; merging is allowed
@@ -319,6 +323,11 @@ export function MergeReviewPage({
         )}
       </div>
 
+      {prevWarn && (
+        <p className="km-check km-check--bad" role="status" data-testid="merge-previous-warning">
+          {prevWarn}
+        </p>
+      )}
       <div className="km-bar">
         <button type="button" className="km-btn km-btn--orange" disabled={!canMerge} onClick={() => setConfirming(true)} data-testid="merge-go">
           Merge {counts.toMerge} receipt{counts.toMerge === 1 ? '' : 's'}

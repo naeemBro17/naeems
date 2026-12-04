@@ -543,7 +543,9 @@ export type OrderStatus = 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'c
 /** Where an order came from. 'web' is the only source the checkout flow
  *  itself ever writes; every other value is chosen by hand in the admin
  *  "New order" form (Batch 22) for an order Naeem typed in himself. */
-export type OrderSource = 'web' | 'facebook' | 'whatsapp' | 'phone' | 'shop' | 'family' | 'other';
+/** Batch 74: 'kaarbar' = an old Kaarbar bill turned into an order (staff
+ *  only; never chosen for a new order, never changed). */
+export type OrderSource = 'web' | 'facebook' | 'whatsapp' | 'phone' | 'shop' | 'family' | 'other' | 'kaarbar';
 
 /** Why a line's price was cut below its real (list) price, or an order-level
  *  discount was given — chosen from a fixed chip list in the manual order

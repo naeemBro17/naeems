@@ -3,7 +3,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import { adminPath, isNewTabClick, openInNewTab } from '../../lib/adminPages';
 import { useUrlParam, useUrlParams } from '../../hooks/useUrlParams';
 import { formatTaka } from '../../lib/format';
-import { ORDER_SOURCE_LABELS, computeMonthlySummary } from '../../lib/manualOrders';
+import { ORDER_SOURCE_LABELS, computeMonthlySummary, isKaarbarOrder } from '../../lib/manualOrders';
+import {
+  earliestListMonth,
+  loadKaarbarOrders,
+  kaarbarFirstOrderAt,
+  mergeOrderLists,
+  mergePaymentMaps,
+  needsKaarbarOrders,
+  type KaarbarLoad,
+} from '../../lib/kaarbarOrders';
 import { adminDeleteOrders, isEarlyStageOrder, refreshSteadfastStatus } from '../../lib/orders';
 import { useProducts } from '../../contexts/ProductContext';
 import { fetchAdminOrderDetail, fetchOrderNumberById } from '../../lib/adminData';
@@ -51,6 +60,7 @@ const SOURCE_OPTIONS: { value: SourceFilter; label: string }[] = [
   { value: 'shop', label: ORDER_SOURCE_LABELS.shop },
   { value: 'family', label: ORDER_SOURCE_LABELS.family },
   { value: 'other', label: ORDER_SOURCE_LABELS.other },
+  { value: 'kaarbar', label: ORDER_SOURCE_LABELS.kaarbar },
 ];
 
 // Batch 48: how the order is paid (Nagad joins bKash).
@@ -96,7 +106,7 @@ interface OrdersTabProps {
  * matches the orange badge), then rows on a phone / a table on a computer:
  * order number, customer, items, total, status and Steadfast status.
  */
-export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) {
+export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: OrdersTabProps) {
   const { showToast } = useToast();
   const { isAdmin, can } = useAuth();
   const { openUntil } = useSafetyLock();
@@ -107,7 +117,8 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
   // early-stage orders, or any order for the Super Admin while his Safety
   // Lock is off. The database checks the same rule again.
   const canDeleteNow = (order: Order): boolean =>
-    (isAdmin && openUntil !== null) || (canDeleteEarly && isEarlyStageOrder(order));
+    // Batch 74: an old Kaarbar order is removed only by Undo merge.
+    !isKaarbarOrder(order) && ((isAdmin && openUntil !== null) || (canDeleteEarly && isEarlyStageOrder(order)));
   // Filters live in the URL so leaving the admin panel and coming Back keeps
   // them (hooks/useUrlParams.ts); prefixed so they can't clash with the
   // Products tab's own.
@@ -140,6 +151,36 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
       else params.set('month', next);
     });
   const isWide = useWideList();
+  // Batch 74: old Kaarbar orders join the list only when it needs them
+  // (a month before October 2026, All, a search or the Kaarbar filter).
+  const [firstKaarbarMonth, setFirstKaarbarMonth] = useState<string | null>(null);
+  const [kaarbar, setKaarbar] = useState<KaarbarLoad | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void kaarbarFirstOrderAt().then((at) => {
+      if (alive) setFirstKaarbarMonth(at ? dhakaMonthKey(new Date(at)) : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const wantKaarbar = needsKaarbarOrders({
+    month,
+    searching: search.trim() !== '',
+    sourceFilter,
+    firstMonth: firstKaarbarMonth,
+  });
+  useEffect(() => {
+    if (!wantKaarbar || kaarbar) return;
+    let alive = true;
+    void loadKaarbarOrders().then((got) => {
+      if (alive && got) setKaarbar(got);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [wantKaarbar, kaarbar]);
+  const orders = useMemo(() => mergeOrderLists(websiteOrders, kaarbar?.orders ?? null), [websiteOrders, kaarbar]);
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [selectedForDelete, setSelectedForDelete] = useState<Set<string>>(new Set());
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -175,18 +216,19 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
     return () => {
       alive = false;
     };
-  }, [orders]);
+  }, [websiteOrders]);
+  const allPayments = useMemo(() => mergePaymentMaps(payments, kaarbar?.payments ?? null), [payments, kaarbar]);
 
   const dueOf = useMemo(() => {
     const map = new Map<string, number>();
-    if (!payments) return map;
+    if (!allPayments) return map;
     for (const o of orders) {
       if (o.status === 'cancelled' || o.status === 'returned') continue;
-      const due = summarizePayments(o.total, payments.get(o.id) ?? []).due;
+      const due = summarizePayments(o.total, allPayments.get(o.id) ?? []).due;
       if (due > 0) map.set(o.id, due);
     }
     return map;
-  }, [orders, payments]);
+  }, [orders, allPayments]);
 
   useEffect(() => {
     let alive = true;
@@ -247,8 +289,9 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
   const earliestMonth = useMemo(() => {
     let earliest = currentMonth;
     for (const key of monthOf.values()) if (key < earliest) earliest = key;
+    earliest = earliestListMonth(earliest, firstKaarbarMonth);
     return earliest;
-  }, [monthOf, currentMonth]);
+  }, [monthOf, currentMonth, firstKaarbarMonth]);
   const monthOrders = useMemo(
     () => (month === 'all' ? orders : orders.filter((o) => monthOf.get(o.id) === month)),
     [orders, month, monthOf]
@@ -380,10 +423,10 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
     const ready = details.filter((d): d is NonNullable<typeof d> => d !== null);
     if (ready.length < job.length) throw new Error('Some orders could not be loaded.');
     return {
-      invoices: ready.map((d) => invoiceFromOrder(d, payments ? (payments.get(d.id) ?? []) : null)),
+      invoices: ready.map((d) => invoiceFromOrder(d, allPayments ? (allPayments.get(d.id) ?? []) : null)),
       orderIds: ready.map((d) => d.id),
     };
-  }, [printJob, payments]);
+  }, [printJob, allPayments]);
 
   const handleDeleteSelected = async () => {
     const { results, error } = await adminDeleteOrders(selectedOrders.map((o) => o.id));
@@ -549,7 +592,7 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
             </span>
           </div>
           {filtered.map((order) => {
-            const summary = payments ? summarizePayments(order.total, payments.get(order.id) ?? []) : null;
+            const summary = allPayments ? summarizePayments(order.total, allPayments.get(order.id) ?? []) : null;
             const due = summary ? summary.due : order.payment_status === 'paid' ? 0 : order.total;
             const pay = paymentText(order, due);
             const status = savedTrack(order, { storedStep: latestSteps.get(order.id) ?? null }).status;
@@ -602,7 +645,11 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
                   <span className="ol-cell">
                     <span className="ol-name">{order.customer_name}</span>
                     <span className="ol-sub">
-                      <b>{order.order_number}</b> · {orderDay(order.created_at)} · {ORDER_SOURCE_LABELS[order.source]}
+                      <b>{order.order_number}</b> · {orderDay(order.created_at)}
+                      {isKaarbarOrder(order) ? ' ' : ` · ${ORDER_SOURCE_LABELS[order.source]}`}
+                      {isKaarbarOrder(order) && (
+                        <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">Kaarbar</span>
+                      )}
                       {printedAt?.has(order.id) && (
                         <span className="ol-printed" data-testid="order-printed-mark">
                           <PrinterIcon />
@@ -629,7 +676,7 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
           {filtered.map((order) => {
             // Batch 35 Part 4: one status pill, and a money pill only when
             // something is still owed.
-            const summary = payments ? summarizePayments(order.total, payments.get(order.id) ?? []) : null;
+            const summary = allPayments ? summarizePayments(order.total, allPayments.get(order.id) ?? []) : null;
             const due = summary ? summary.due : order.payment_status === 'paid' ? 0 : order.total;
             const owed = owedText(order, due);
             const info = TRACK_STATUS[savedTrack(order, { storedStep: latestSteps.get(order.id) ?? null }).status];
@@ -688,8 +735,16 @@ export function OrdersTab({ orders, onReload, initialOrderId }: OrdersTabProps) 
                   </span>
                   <span className="adm-orow2__line">
                     <span className="adm-orow2__sub">
-                      <span className="adm-orow__number">{order.order_number}</span>, {orderDay(order.created_at)},{' '}
-                      {ORDER_SOURCE_LABELS[order.source]}
+                      <span className="adm-orow__number">{order.order_number}</span>
+                      {isKaarbarOrder(order) ? (
+                        <>
+                          {' '}
+                          <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">Kaarbar</span>{' '}
+                          {orderDay(order.created_at)}
+                        </>
+                      ) : (
+                        `, ${orderDay(order.created_at)}, ${ORDER_SOURCE_LABELS[order.source]}`
+                      )}
                     </span>
                     <span className={`track-pill track-pill--${info.tone}`} data-testid="order-status-pill">
                       {info.admin}

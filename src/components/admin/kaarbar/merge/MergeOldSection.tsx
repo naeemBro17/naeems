@@ -102,8 +102,12 @@ export function MergeOldSection({ customerKey, name, phone }: { customerKey: str
   const total = bills.reduce((s, b) => s + (b.kind === 'return' ? -b.bill_total : b.bill_total), 0);
   const merged = bills.filter((b) => b.from_merge);
   const lastAt = bills.map((b) => b.merged_at).filter((d): d is string => d !== null).sort().pop() ?? null;
-  const shown = showAll ? bills : bills.slice(0, FIRST);
-  const rest = bills.length - shown.length;
+  // Batch 74: a bill that became an order is shown in ORDERS (with Paid /
+  // Unpaid), not here again. Only bills not converted yet are receipts.
+  const asOrders = bills.filter((b) => b.order_number !== null).length;
+  const receipts = bills.filter((b) => b.order_number === null);
+  const shown = showAll ? receipts : receipts.slice(0, FIRST);
+  const rest = receipts.length - shown.length;
 
   const undo = async (): Promise<string | null> => {
     const answer = await undoCustomerMerge(customerKey);
@@ -134,6 +138,11 @@ export function MergeOldSection({ customerKey, name, phone }: { customerKey: str
           Merged
         </span>
       </div>
+      {asOrders > 0 && (
+        <p className="admin-panel__description" data-testid="merge-as-orders">
+          {asOrders === bills.length ? 'All of them are' : `${asOrders} of them are`} in ORDERS below, as Kaarbar orders.
+        </p>
+      )}
       {shown.map((b) => (
         <ReceiptCard
           key={b.id}
@@ -157,11 +166,13 @@ export function MergeOldSection({ customerKey, name, phone }: { customerKey: str
           <AdminIcon name="chevron-right" />
         </button>
       )}
-      <p className="admin-panel__description">From Kaarbar, before the site. Not counted in the orders, total spent or due above.</p>
+      {receipts.length > 0 && (
+        <p className="admin-panel__description">From Kaarbar, before the site. Not counted in the orders, total spent or due above.</p>
+      )}
       <PasswordSheet
         isOpen={undoing}
         title="Undo this merge?"
-        text={`Removes these ${merged.length} receipts from ${name || 'this customer'}'s old purchases. Products and buying prices stay.`}
+        text={`Removes these ${merged.length} receipts from ${name || 'this customer'}'s old purchases${asOrders > 0 ? ', and the Kaarbar orders made from them' : ''}. Products and buying prices stay.`}
         confirmLabel="Undo"
         danger
         onConfirm={undo}

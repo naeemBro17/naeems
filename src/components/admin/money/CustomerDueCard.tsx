@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { reminderOrderId } from '../../../lib/kaarbarOrders';
 import { useToast } from '../../../hooks/useToast';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useProducts } from '../../../contexts/ProductContext';
@@ -70,7 +71,8 @@ export function CustomerDueCard({
   const previous = history.previous_left;
   const sitesDue = due?.order_due ?? orderDue;
   const total = sitesDue + previous;
-  const orderId = sitesDue > 0 ? (due?.latest_unpaid_order_id ?? null) : null;
+  // Batch 74: never a link to an old Kaarbar order (the customer can't open it).
+  const orderId = reminderOrderId(sitesDue, due);
   const link = orderId ? customerOrderLink(window.location.origin, orderId) : null;
   const text = reminderMessage(settings.due_reminder_template ?? '', { name, due: total, date: dhakaToday(), link });
   const waUrl = reminderWhatsAppUrl(phone, text);

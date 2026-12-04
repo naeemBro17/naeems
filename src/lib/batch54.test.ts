@@ -63,7 +63,7 @@ describe('party statement reader — the real layout', () => {
     expect(s.reportDate).toBe('2026-11-20');
   });
 
-  it('all 7 bills, each with its Rec/Paid, Due and first Remarks line', () => {
+  it('all 7 bills, each with its Rec/Paid, Due and whole Remarks (Batch 74)', () => {
     expect(s.bills.map((b) => `${b.billNo}:${b.date}:${b.total}:${b.paid}:${b.due}`)).toEqual([
       'SS0858:2025-11-12:5020:5020:0',
       'SS0907:2026-01-19:4860:4860:0',
@@ -74,7 +74,7 @@ describe('party statement reader — the real layout', () => {
       '1105:2026-09-25:5950:0:5950',
     ]);
     expect(bill(s, 'SS0858').note).toBe('Payment received in full.');
-    expect(bill(s, 'SS0877').note).toBe("Black Friday Sale '25 Upto 40% Discount.");
+    expect(bill(s, 'SS0877').note).toBe("Black Friday Sale '25 Upto 40% Discount." + '\nPaid by bKash.'.repeat(8));
     expect(bill(s, '1105').note).toBe('22% Discount');
     expect(bill(s, 'SS0976').note).toBe('');
     // Money In = every Rec/Paid (+ Payment In rows: none in this file).
@@ -136,6 +136,32 @@ describe('party statement reader — the real layout', () => {
       { date: '2026-10-08', amount: 3950 },
       { date: '2026-10-09', amount: 2000 },
     ]);
+  });
+});
+
+describe('Batch 74: a note that wraps onto more lines is kept whole', () => {
+  // Kaarbar prints a long Remarks on several lines, the next ones indented
+  // under the first. Before Batch 74 only the first line was kept.
+  const wrapped: PdfText[] = [
+    ...statementPieces(),
+    { page: 1, y: 443.6, x: 157.2, w: 80, h: 9, str: 'Trx: CLB123YKMF' },
+    { page: 1, y: 437.0, x: 157.2, w: 60, h: 9, str: 'Installment 1 : 2000 ;' },
+    { page: 3, y: 689.4, x: 157.2, w: 40, h: 9, str: 'হেব\u0000াইস' },
+  ];
+  const s = read(wrapped);
+
+  it('every line of the note, one per line; no empty pieces', () => {
+    expect(bill(s, 'SS0858').note).toBe('Payment received in full.\nTrx: CLB123YKMF\nInstallment 1 : 2000 ;');
+    expect(bill(s, '1105').note).toBe('22% Discount\nহেবাইস');
+  });
+
+  it('the other bills, their lines and totals are read exactly as before', () => {
+    const before = read(statementPieces());
+    expect(s.bills.map((b) => [b.billNo, b.total, b.paid, b.due, b.lines.length])).toEqual(
+      before.bills.map((b) => [b.billNo, b.total, b.paid, b.due, b.lines.length])
+    );
+    expect(bill(s, 'SS0877').note).toBe("Black Friday Sale '25 Upto 40% Discount." + '\nPaid by bKash.'.repeat(8));
+    expect(bill(s, 'SS0976').note).toBe('');
   });
 });
 
