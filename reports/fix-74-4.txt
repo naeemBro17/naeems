@@ -1,0 +1,132 @@
+FIX 74.4 - CUSTOMERS ON A COMPUTER: LIST ON THE LEFT, THE OPEN CUSTOMER ON THE RIGHT
+Branch: fix/batch-74-4-customers-pc    Version: 1.74.4    Date: 5 Dec 2026
+
+WHAT NAEEM MUST DO
+1. Merge the pull request.
+2. No SQL to run.
+3. On the computer, open Admin, Customers. Click a customer, then click another one. The list stays on the left;
+   the customer on the right changes. No more Back, Back, Back.
+
+====================================================================
+1. WHAT I DID
+====================================================================
+Computer screens (1024px and wider): Customers is now one screen with two sides. On the left is the list (title,
+theme button, "Add", search, chips, the "To receive from N customers" bar, the customers). On the right is the open
+customer. Before you pick anyone, the right side says "Choose a customer on the left". Clicking another customer only
+changes the right side. The list keeps its search, filter and scroll position. The open customer's row is soft grey
+with a dark bar on its left edge. Each side scrolls on its own, and the page itself does not scroll.
+
+The customer on the right follows the approved mockup: a big photo, the name, and one grey line with the number,
+the gmail and "Since ...". At the top right are "Receive payment" (dark) and "New order" (the only orange thing).
+Then a box with four numbers (To receive, Orders, Total bought, Last order), a row of outlined buttons (Call,
+WhatsApp, Reminder, Statement, and Profile at the far right), "Orders" with its search on the same line, and one-line
+order cards.
+
+When you save a payment on the right, the list on the left reads its numbers again, so the red amounts update.
+
+Clicking from one customer to the next does not pile up history. Back from a customer goes to the list, not
+through every customer you looked at.
+
+Phone (under 1024px): works exactly as before, plus three small changes:
+  a) "+ Add" on the Customers list is now a quiet outlined button, not orange.
+  b) In dark mode, "Receive payment" is soft dark grey with light text, not a bright white block. The Delivery /
+     WhatsApp chips on the profile use the same soft colours.
+  c) On the profile, there is a little less space under the name block.
+
+====================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+====================================================================
+None needed.
+
+====================================================================
+3. WHAT I COULD NOT FINISH
+====================================================================
+- One check is only a partial pass (see the checklist): when a customer's gmail is long, "Since ..." drops to a second
+  line under the number and gmail, and that line starts with a dot. I had used both allowed browser runs, so I did
+  not change it without being able to check it. A small next fix: hide the dot at the start of a wrapped line, or
+  put "Since" on its own line on purpose.
+- I could not measure the profile spacing (item c) against PHONE NUMBERS exactly. The test customer had a NOTE AND
+  TAGS section between the name and PHONE NUMBERS. The gap above it looks right (about 28px), so I left the two
+  numbers as given.
+- The Delivery / WhatsApp chips were not visible in the dark profile screenshot (the screen was taller than the
+  phone). The colour rule is in place but I did not see it in a picture.
+
+====================================================================
+CHECK IT LOOKS LIKE THE MOCKUP (screenshots in reports/fix-74-4/)
+====================================================================
+PASS  Left column 380px wide (the test measured exactly 380), white, thin line on its right; title "Customers" with the
+      theme button and "Add" on the right; search, chips wrapping to two lines, the "To receive from 14 customers"
+      bar with the soft red total.
+PASS  The open customer's row is soft grey with a dark 3px bar on its left edge (white bar in dark mode).
+PARTIAL  Right side: big photo; name 26px bold; "Receive payment" (dark) and "New order" (orange) at the top right,
+      nothing else orange (the test counted exactly 1 orange thing on the whole Customers screen). The grey line is
+      "number · gmail · Since ..." on one line for short gmails; with a long gmail "Since ..." wraps to a second line
+      that starts with a dot (see section 3).
+PASS  The stat box has a thin border and dividers; "To receive" is soft red in light and dark.
+PASS  The outlined action buttons are on one line (the test measured the same top for all 5), "Profile" at the far right.
+PASS  "Orders" title on the left, the search on the right on the same line.
+PASS  Order cards are one line: number + grey Kaarbar chip, date and status under it, then the note, then the Paid or
+      due pill, amount, Bal. The amounts are in the same column in every card (the test measured this).
+      (The first run showed one order number, #SS0980, wrapping onto two lines. Fixed by keeping the number on one
+      line. The second run is clean.)
+PASS  Both sides scroll on their own; the page itself does not scroll (the test measured 0px page scroll).
+PASS  Dark mode is readable: quiet lines, "Receive payment" soft grey, no bright white blocks on the right side.
+
+Small phone items (list-phone.png, customer-phone-dark.png, profile-phone-dark.png):
+  a) "+ Add" is a grey outlined button: PASS.
+  b) Dark "Receive payment" is soft dark grey #2b2b31 with light text: PASS (the test checks the exact colour).
+  c) The profile space is smaller: looks right; see section 3 for what I could not measure.
+
+Two CSS fixes after the first run (both in src/styles/fix74-4.css):
+  - The grey line under the name was stacked in three lines because an older rule (fix74-1.css) sets a column
+    direction. Added "flex-direction: row".
+  - Order numbers keep to one line ("white-space: nowrap").
+
+====================================================================
+4. WHAT I FOUND ALONG THE WAY (not fixed)
+====================================================================
+- On the computer in dark mode, the selected chip in the list ("To receive 14") is bright white. The prompt only asked
+  to soften the profile chips, so I left it. It is the same bright-white problem as the old "Receive payment".
+- e2e/batch-26-screens.spec.ts (1280px) opens a customer and expects the note box on the customer page. Since Fix 74.1
+  the note lives on the profile page, so that screenshot test was probably already failing before this fix. Not
+  touched.
+- The green circles in the screenshots are the test's placeholder picture for Google photos, not real photos.
+
+====================================================================
+5. DESIGN DECISIONS
+====================================================================
+- I used the prompt's code as written, except the two one-line CSS fixes above.
+- To make sure the screenshot shows a customer who owes money, the computer test clicks the "To receive" chip
+  before it searches. It also checks that the address keeps that filter (cshow=due) next to the search (cq=a).
+- I added one extra screenshot (profile-phone-dark.png) to check items b and c.
+
+====================================================================
+RUN IN THE FIRST FULL VERIFY AFTER 14 DEC
+====================================================================
+- e2e/batch-32.spec.ts - "Part 3: on a computer ...": at 1280px the customer now opens beside the list, so the test
+  now checks that the list stays and there is no Back bar, instead of clicking "Back to customers".
+- e2e/fix-74-1.spec.ts - checked, no change needed (its orange counts are on the phone customer page, where "Add" is
+  not counted).
+Other files that open Customers on a computer only take screenshots (batch-32-screens, batch-35-screens, batch-74,
+fix-74-1 frame captures). They will show the new two-sided screen, which is expected.
+
+====================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (record only, not done)
+====================================================================
+1. Keyboard arrows (up / down) to move between customers on a computer. Why: going through the "To receive" list
+   to chase dues becomes very fast. Size: small.
+2. Same list + open item screen for Orders on a computer. Why: Orders is used even more than Customers and has the
+   same Back, Back, Back problem. Size: medium.
+3. A "Copy phone number" button next to the number. Why: on a computer you often paste the number into WhatsApp Web
+   or a courier site. Size: small.
+4. Make the list's selected chip soft in dark mode like the other buttons. Why: one bright white block pulls the eye
+   away from the one orange action. Size: small.
+
+====================================================================
+RESULT
+====================================================================
+Branch: fix/batch-74-4-customers-pc
+npm run build: PASSED (zero errors)
+npx vitest run: PASSED (82 files, 1090 tests)
+npx playwright test e2e/fix-74-4.spec.ts: PASSED (2 of 2) on both runs (2 runs used, the allowed maximum).
+No other e2e file was run (Supabase egress rule).

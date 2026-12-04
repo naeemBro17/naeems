@@ -17,6 +17,7 @@ import { MyProfileTab } from '../components/admin/MyProfileTab';
 import { HomeTab } from '../components/admin/HomeTab';
 import { MoreTab } from '../components/admin/MoreTab';
 import { CustomersTab } from '../components/admin/CustomersTab';
+import { CustomersSplit, useWideScreen } from '../components/admin/CustomersSplit';
 import { BannerTextsTab } from '../components/admin/BannerTextsTab';
 import { BrandsTab } from '../components/admin/BrandsTab';
 import { PayoutsTab } from '../components/admin/PayoutsTab';
@@ -91,6 +92,7 @@ function newOrderPick(search: string): NewOrderPick | null {
 export function AdminPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const wide = useWideScreen();
   // Batch 32 Part 3: /admin/orders/new, /admin/products/:id/edit, … are
   // pages of their own inside the same admin shell.
   const sub = parseAdminSubPage(location.pathname);
@@ -99,9 +101,15 @@ export function AdminPage() {
   // Batch 66: /admin/campaigns is the Campaigns list.
   if (location.pathname.replace(/\/+$/, '') === '/admin/campaigns') return <Navigate to="/admin?tab=campaigns" replace />;
   if (sub === 'unknown') return <Navigate to="/admin" replace />;
+  // Fix 74.4: on a computer the Customers list and the open customer share one screen. Picking another customer
+  // must not rebuild the list (it would lose its scroll and search), so the page guard keeps one key for both.
+  const onCustomersScreen =
+    (sub !== null && sub.kind === 'customer') ||
+    (sub === null && location.pathname.replace(/\/+$/, '') === '/admin' && new URLSearchParams(location.search).get('tab') === 'customers');
+  const guardKey = wide && onCustomersScreen ? 'customers-split' : location.pathname;
   return (
     <SafetyLockProvider>
-      <LeaveGuardProvider key={location.pathname} onBack={onBack}>
+      <LeaveGuardProvider key={guardKey} onBack={onBack}>
         <AdminPageContent sub={sub} onBack={onBack} />
       </LeaveGuardProvider>
     </SafetyLockProvider>
@@ -115,6 +123,7 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
   const { requestLeave, leave } = useLeaveGuard();
   const [searchParams] = useSearchParams();
   const [roleName, setRoleName] = useState<string | null>(null);
+  const wide = useWideScreen();
 
   // Batch 25: one list decides the sidebar, the bottom bar and the More
   // page (lib/adminNav.ts). The database refuses the same actions anyway.
@@ -240,6 +249,8 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
 
   const pendingOrders = orders.filter((o) => o.status === 'pending').length;
   const title = adminTitle(isAdmin === true, roleName);
+  // Fix 74.4: list + open customer on one screen (computer only).
+  const customersSplit = wide && active === 'customers' && (sub === null || sub.kind === 'customer');
 
   return (
       <AdminLayout
@@ -254,6 +265,27 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
         shoppingCount={shoppingCount}
         hideTabbar={sub !== null && isFormSubPage(sub)}
       >
+        {customersSplit && (
+          <CustomersSplit
+            list={(refresh) => <CustomersTab split selectedKey={sub?.kind === 'customer' ? sub.customerKey : null} refresh={refresh} />}
+            detail={
+              sub?.kind === 'customer'
+                ? (refreshList) => (
+                    <CustomerPage
+                      key={sub.customerKey}
+                      split
+                      customerKey={sub.customerKey}
+                      onBack={back}
+                      onChanged={refreshList}
+                      onOpenOrder={(orderNumber) => navigate(adminPath.order(orderNumber), { state: { fromList: true } })}
+                      onOpenProfile={() => navigate(adminPath.customerProfile(sub.customerKey), { state: { fromList: true } })}
+                      onNewOrder={(path) => navigate(path, { state: { fromList: true } })}
+                    />
+                  )
+                : null
+            }
+          />
+        )}
         {sub?.kind === 'new-order' && (
           <NewOrderPage
             onBack={back}
@@ -277,7 +309,7 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
             }
           />
         )}
-        {sub?.kind === 'customer' && (
+        {sub?.kind === 'customer' && !customersSplit && (
           <CustomerPage
             key={sub.customerKey}
             customerKey={sub.customerKey}
@@ -392,7 +424,7 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
         {active === 'inventory' && <InventoryTab />}
         {active === 'money' && <MoneyTab />}
         {active === 'reports' && <ReportsTab />}
-        {active === 'customers' && <CustomersTab />}
+        {active === 'customers' && !customersSplit && <CustomersTab />}
         {active === 'reviews' && <ReviewsTab />}
         {active === 'design' && <BannerTextsTab />}
         {active === 'promo-codes' && <PromoCodesTab />}

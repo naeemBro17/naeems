@@ -479,8 +479,11 @@ test('Part 3: on a computer, another sidebar item asks first; products and custo
   await page.locator('[data-testid="customer-row"] .adm-lrow__open').first().click({ timeout: 15_000 });
   await expect(page.getByTestId('customer-page')).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/customers\//);
-  await page.getByRole('button', { name: 'Back to customers' }).click();
+  // Fix 74.4: on a computer the list stays beside the open customer (no Back bar) and keeps the search.
   await expect(page).toHaveURL(/cq=/);
+  await expect(page.getByTestId('customers-split')).toBeVisible();
+  await expect(page.getByTestId('customer-row').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to customers' })).toBeHidden();
 });
 
 /* ---------------------------------------------------------------- Part 4 */
