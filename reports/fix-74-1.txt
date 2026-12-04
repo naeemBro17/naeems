@@ -1,0 +1,35 @@
+FIX 74.1 — CUSTOMERS (new list, customer page, profile page, names, delivery / WhatsApp numbers, merging two login accounts)
+Date: 4 Dec 2026
+Status: NOT STARTED — stopped at the first check, as the task instructed.
+
+1. WHAT I DID
+The task says: start from main only after Batch 74 is merged, and check that
+src/types/index.ts on main has the order source 'kaarbar'. If not, stop.
+I checked GitHub on 4 Dec 2026:
+- main ends at "Merge pull request #109" (Fix 73.1). Batch 74 is not in it.
+- src/types/index.ts on main has no 'kaarbar'.
+- Batch 74 itself is safely pushed on its own branch
+  (feature/batch-74-kaarbar-orders, last commit 5ebe1b4), waiting for its PR to be merged.
+So I stopped. No code, no database and no tests were touched, and no bandwidth was used.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed.
+
+3. WHAT I COULD NOT FINISH
+All of Fix 74.1, because it is built on top of Batch 74 (Kaarbar orders, the 'kaarbar'
+order source and the Kaarbar import screens). Building it on the old main would mean
+writing it twice or causing merge conflicts.
+
+4. WHAT I FOUND ALONG THE WAY
+Nothing new.
+
+5. DESIGN DECISIONS
+None.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+None this time.
+
+WHAT NAEEM MUST DO, IN ORDER
+1. Open the Batch 74 pull request on GitHub (branch feature/batch-74-kaarbar-orders),
+   run its SQL in Supabase as its report says, and merge it into main.
+2. Run Fix 74.1 again. It will start from the new main.
