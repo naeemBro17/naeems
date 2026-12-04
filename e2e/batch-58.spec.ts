@@ -156,7 +156,7 @@ async function mockCustomer(page: Page, credit: number): Promise<void> {
 test('Customer page → To receive: no separate "Credit" line any more (Batch 60: it is the wallet)', async ({ page }) => {
   test.setTimeout(60_000);
   await mockCustomer(page, 200);
-  await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
   const card = page.getByTestId('customer-due-card');
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('customer-total-due')).toHaveText('৳0');
@@ -168,7 +168,7 @@ test('Customer page → To receive: no separate "Credit" line any more (Batch 60
 test('Customer page: no credit line when nothing was paid too much', async ({ page }) => {
   test.setTimeout(60_000);
   await mockCustomer(page, 0);
-  await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
   await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('customer-credit')).toHaveCount(0);
 });

@@ -70,10 +70,25 @@ export interface MergeSide {
   bills: number;
 }
 
+/** Fix 74.1: a login's email and last sign-in (so Naeem keeps the one she uses). */
+export interface MergeLogin {
+  email: string;
+  lastSignInAt: string | null;
+}
+
 export interface MergePreview {
   keep: MergeSide;
   remove: MergeSide;
   after: { orders: number; due: number };
+  /** Null for a customer with no login (or before migration-071). */
+  keepLogin: MergeLogin | null;
+  removeLogin: MergeLogin | null;
+}
+
+function login(raw: unknown): MergeLogin | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  return { email: String(o.email ?? ''), lastSignInAt: (o.last_sign_in_at as string | null) ?? null };
 }
 
 function side(raw: unknown): MergeSide {
@@ -85,7 +100,13 @@ export function fetchMergePreview(keepKey: string, removeKey: string): Promise<A
   return call('admin_merge_preview', { p_keep_key: keepKey, p_remove_key: removeKey }, (raw) => {
     const o = obj(raw);
     const after = obj(o.after);
-    return { keep: side(o.keep), remove: side(o.remove), after: { orders: num(after.orders), due: num(after.due) } };
+    return {
+      keep: side(o.keep),
+      remove: side(o.remove),
+      after: { orders: num(after.orders), due: num(after.due) },
+      keepLogin: login(o.keep_login),
+      removeLogin: login(o.remove_login),
+    };
   });
 }
 

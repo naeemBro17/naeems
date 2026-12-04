@@ -477,7 +477,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.addInitScript((t) => window.localStorage.setItem('theme', t), theme);
     await useSessionInPage(page, admin);
-    await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+    await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
     await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 30_000 });
 
     // Old purchases (Batch 54: receipt cards; a tap opens the receipt page).

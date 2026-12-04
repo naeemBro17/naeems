@@ -83,6 +83,19 @@ interface NewOrderFormProps {
   /** Called with the new order's id once saved — the page opens its detail
    *  immediately so Naeem lands right on the invoice/Steadfast button. */
   onCreated: (orderId: string) => void | Promise<void>;
+  /** Fix 74.1: opened with a customer's New order button — that customer
+   *  is picked at once and their delivery number goes in the phone field. */
+  pickCustomer?: NewOrderPick | null;
+}
+
+export interface NewOrderPick {
+  key: string;
+  /** What to search for (their main number, else their name). */
+  query: string;
+  /** The number picked for delivery (null = theirs as saved). */
+  deliveryPhone: string | null;
+  /** The name on their customer page (null = as the search has it). */
+  name: string | null;
 }
 
 export interface NewOrderFormState {
@@ -172,7 +185,7 @@ function PlusIcon() {
  * the Batch 22 sheet's form, unchanged inside; the page around it has the
  * Back button and the Create order button.
  */
-export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) {
+export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }: NewOrderFormProps) {
   // Batch 24: custom prices, "Free" and order discounts are money changes —
   // Super Admin only. A moderator's manual order is always at the real
   // price (admin_create_order() refuses anything else from them).
@@ -495,6 +508,24 @@ export function NewOrderForm({ formId, onState, onCreated }: NewOrderFormProps) 
     setAltPhone(customer.altPhone ?? '');
     if (customer.district) handleLocationChange(customer.district, customer.thana);
   };
+
+  // Fix 74.1: the customer the page was opened for (once).
+  const pickedOnce = useRef(false);
+  useEffect(() => {
+    if (!pickCustomer || pickedOnce.current) return;
+    pickedOnce.current = true;
+    void findCustomers(pickCustomer.query).then((rows) => {
+      const found = rows?.find((r) => r.key === pickCustomer.key);
+      if (!found) return;
+      handlePickCustomer({
+        ...found,
+        fullName: pickCustomer.name || found.fullName,
+        phone: pickCustomer.deliveryPhone || found.phone,
+      });
+    });
+    // handlePickCustomer is a plain function of this render; the pick runs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickCustomer]);
 
   const handleSmartStart = () => {
     setBeforeFill({ address, altPhone, pickedCustomer, customerQuery });

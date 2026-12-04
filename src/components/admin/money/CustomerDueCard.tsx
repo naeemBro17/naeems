@@ -18,39 +18,29 @@ function dhakaDayOf(iso: string): string {
 }
 
 /**
- * Batch 41 Part 4: on the customer page (only with "View profit & costs"):
- * what they owe (site orders + previous balance), "Send due reminder"
- * (WhatsApp with the Settings text and a link to their own order page on
- * this site), "Copy message", the reminders already sent, and money
- * received against a previous balance. (Batch 58's "Credit" line is gone:
- * Batch 60 puts money paid above an order into the customer's wallet.)
+ * Fix 74.1: what the due card knows (dues, history), the reminder text and
+ * Send / Copy (with their logging) — shared by the profile's money card
+ * and the customer page's Reminder button. The reminder opens WhatsApp on
+ * `whatsappPhone` (the number picked for WhatsApp; the main number when
+ * none is picked); the reminder is still filed under the customer's phone.
  */
-export function CustomerDueCard({
+export function useDueReminder({
   customerKey,
   name,
   phone,
   orderDue,
+  whatsappPhone,
 }: {
   customerKey: string;
   name: string;
   phone: string;
-  /** The site orders' due the page already shows. */
   orderDue: number;
+  whatsappPhone?: string;
 }) {
   const { showToast } = useToast();
   const { settings } = useProducts();
-  const accounts = usePayAccounts();
   const [due, setDue] = useState<CustomerDue | null>(null);
   const [history, setHistory] = useState<CustomerMoneyHistory | null>(null);
-  const [paying, setPaying] = useState(false);
-  const [amount, setAmount] = useState('');
-  const [accountId, setAccountId] = useState('');
-  const [date, setDate] = useState(dhakaToday());
-  const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState<{ id: string; amount: number } | null>(null);
-  const { isAdmin } = useAuth();
-  const [correcting, setCorrecting] = useState(false);
 
   const load = useCallback(async () => {
     const [dues, hist] = await Promise.all([fetchCustomerDues(), fetchCustomerHistory(customerKey, phone)]);
@@ -62,20 +52,14 @@ export function CustomerDueCard({
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!accountId && accounts.length > 0) setAccountId(accounts[0].id);
-  }, [accounts, accountId]);
-
-  if (!history) return null;
-
-  const previous = history.previous_left;
+  const previous = history?.previous_left ?? 0;
   const sitesDue = due?.order_due ?? orderDue;
   const total = sitesDue + previous;
   // Batch 74: never a link to an old Kaarbar order (the customer can't open it).
   const orderId = reminderOrderId(sitesDue, due);
   const link = orderId ? customerOrderLink(window.location.origin, orderId) : null;
   const text = reminderMessage(settings.due_reminder_template ?? '', { name, due: total, date: dhakaToday(), link });
-  const waUrl = reminderWhatsAppUrl(phone, text);
+  const waUrl = reminderWhatsAppUrl(whatsappPhone || phone, text);
 
   const send = async () => {
     if (!waUrl) return;
@@ -93,6 +77,94 @@ export function CustomerDueCard({
       await load();
     }
   };
+
+  return { due, history, previous, sitesDue, total, text, waUrl, send, copy, load };
+}
+
+export type DueReminder = ReturnType<typeof useDueReminder>;
+
+/** Fix 74.1: the reminder message with Send / Copy and the reminders
+ *  already sent (the customer page's Reminder sheet). */
+export function DueReminderBody({ reminder }: { reminder: DueReminder }) {
+  const { history, total, text, waUrl, send, copy } = reminder;
+  return (
+    <div className="inv-stack money-due" data-testid="customer-due-reminder">
+      {total > 0 && (
+        <>
+          <pre className="money-message" data-testid="customer-reminder-text">
+            {text}
+          </pre>
+          <div className="inv-actions">
+            <button type="button" className="adm-btn adm-btn--primary" onClick={() => void send()} disabled={!waUrl} data-testid="customer-send-reminder">
+              Send due reminder
+            </button>
+            <button type="button" className="adm-btn" onClick={() => void copy()} data-testid="customer-copy-reminder">
+              Copy message
+            </button>
+          </div>
+          {!waUrl && <p className="inv-muted">This customer has no phone number WhatsApp can use.</p>}
+        </>
+      )}
+      {history && history.reminders.length > 0 && (
+        <div className="inv-stack" data-testid="customer-reminders">
+          <p className="inv-muted">Reminders</p>
+          {history.reminders.map((r) => (
+            <p key={r.at} className="money-history">
+              Due reminder {r.how === 'whatsapp' ? 'sent' : 'copied'}, {moneyText(r.amount)}, {dhakaDayOf(r.at)}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Batch 41 Part 4: on the customer page (only with "View profit & costs"):
+ * what they owe (site orders + previous balance), "Send due reminder"
+ * (WhatsApp with the Settings text and a link to their own order page on
+ * this site), "Copy message", the reminders already sent, and money
+ * received against a previous balance. (Batch 58's "Credit" line is gone:
+ * Batch 60 puts money paid above an order into the customer's wallet.)
+ * Fix 74.1: it lives on the profile page's MONEY. The reminder message and
+ * its history moved to the customer page's Reminder button; the previous
+ * balance payment is also offered by its Receive payment button.
+ */
+export function CustomerDueCard({
+  customerKey,
+  name,
+  phone,
+  orderDue,
+  showReminder = true,
+  whatsappPhone,
+}: {
+  customerKey: string;
+  name: string;
+  phone: string;
+  /** The site orders' due the page already shows. */
+  orderDue: number;
+  showReminder?: boolean;
+  whatsappPhone?: string;
+}) {
+  const { showToast } = useToast();
+  const accounts = usePayAccounts();
+  const reminder = useDueReminder({ customerKey, name, phone, orderDue, whatsappPhone });
+  const { history, previous, sitesDue, total, load } = reminder;
+  const [paying, setPaying] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [accountId, setAccountId] = useState('');
+  const [date, setDate] = useState(dhakaToday());
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<{ id: string; amount: number } | null>(null);
+  const { isAdmin } = useAuth();
+  const [correcting, setCorrecting] = useState(false);
+
+  useEffect(() => {
+    if (!accountId && accounts.length > 0) setAccountId(accounts[0].id);
+  }, [accounts, accountId]);
+
+  if (!history) return null;
 
   const pay = async (e: FormEvent) => {
     e.preventDefault();
@@ -155,33 +227,7 @@ export function CustomerDueCard({
         <b data-testid="customer-total-due">{moneyText(total)}</b>
       </div>
 
-      {total > 0 && (
-        <>
-          <pre className="money-message" data-testid="customer-reminder-text">
-            {text}
-          </pre>
-          <div className="inv-actions">
-            <button type="button" className="adm-btn adm-btn--primary" onClick={() => void send()} disabled={!waUrl} data-testid="customer-send-reminder">
-              Send due reminder
-            </button>
-            <button type="button" className="adm-btn" onClick={() => void copy()} data-testid="customer-copy-reminder">
-              Copy message
-            </button>
-          </div>
-          {!waUrl && <p className="inv-muted">This customer has no phone number WhatsApp can use.</p>}
-        </>
-      )}
-
-      {history.reminders.length > 0 && (
-        <div className="inv-stack" data-testid="customer-reminders">
-          <p className="inv-muted">Reminders</p>
-          {history.reminders.map((r) => (
-            <p key={r.at} className="money-history">
-              Due reminder {r.how === 'whatsapp' ? 'sent' : 'copied'}, {moneyText(r.amount)}, {dhakaDayOf(r.at)}
-            </p>
-          ))}
-        </div>
-      )}
+      {showReminder && <DueReminderBody reminder={reminder} />}
 
       {history.corrections.length > 0 && (
         <div className="inv-stack" data-testid="customer-corrections">

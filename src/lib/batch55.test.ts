@@ -126,6 +126,7 @@ describe('Batch 55: the join page route', () => {
     if (page === null || page === 'unknown') throw new Error('not parsed');
     expect(canOpenSubPage(page, { isAdmin: true, can: () => true })).toBe(true);
     expect(canOpenSubPage(page, { isAdmin: false, can: () => true })).toBe(false);
-    expect(subPageFallback(page)).toBe('/admin/customers/ph%3A01977123456');
+    // Fix 74.1: Merge is on the profile page.
+    expect(subPageFallback(page)).toBe('/admin/customers/ph%3A01977123456/profile');
   });
 });

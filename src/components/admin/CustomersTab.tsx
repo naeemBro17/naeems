@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { readSwr, writeSwr } from '../../lib/swrCache';
-import { phoneSearchCore } from '../../lib/phone';
+import { bdPhoneKey, phoneSearchCore } from '../../lib/phone';
 import { Link, useNavigate } from 'react-router-dom';
 import { useUrlParam } from '../../hooks/useUrlParams';
 import { useAuth } from '../../contexts/AuthContext';
@@ -14,26 +14,107 @@ import { CustomerTagChips } from './CustomerNotes';
 import { fetchCustomerNotes, knownTags, type CustomerNote } from '../../lib/brandAdmin';
 import { fetchCustomerDues } from '../../lib/money/api';
 import type { CustomerDue } from '../../lib/money/types';
+import { balanceView, prettyPhone, type BalanceView } from '../../lib/customerBalance';
+import { fetchCustomerLogins, fetchCustomerWallets, type CustomerLogin } from '../../lib/customerProfileApi';
+import { CustomerAvatar } from './customers/CustomerAvatar';
+import { CustomerAmount } from './customers/CustomerAmount';
+import '../../styles/fix74-1.css';
 
 // Batch 32 Part 4: hidden customers only with "Hidden"; "Due" (also from
 // Admin Home's due row) shows everyone who still owes money, hidden or not,
-// so its count matches Home's.
-type ShowFilter = 'all' | 'due' | 'hidden';
-const SHOW_FILTERS: readonly ShowFilter[] = ['all', 'due', 'hidden'];
+// so its count matches Home's. Fix 74.1 adds "In advance" and "Settled"
+// (Naeem's colours: red / green / grey).
+type ShowFilter = 'all' | 'due' | 'advance' | 'settled' | 'hidden';
+const SHOW_FILTERS: readonly ShowFilter[] = ['all', 'due', 'advance', 'settled', 'hidden'];
 
 type SortKey = 'recent' | 'orders' | 'spent' | 'due' | 'joined' | 'name';
 const SORT_KEYS: readonly SortKey[] = ['recent', 'orders', 'spent', 'due', 'joined', 'name'];
+
+const TAG_CHIP = 'tag:';
 
 function dayMonth(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short' });
 }
 
+/** Fix 74.1: "01712-345678 · last 3 Dec" under the name. */
+function rowSub(c: CustomerRow): string {
+  if (!c.last_order_at) return 'No orders yet';
+  return `${c.phone ? prettyPhone(bdPhoneKey(c.phone) ?? c.phone) : 'No number'} · last ${dayMonth(c.last_order_at)}`;
+}
+
+/** Fix 74.1: the sort choices behind a small icon button, so the search
+ *  box keeps the whole width on a phone (it used to be cut to "Sear"). */
+function SortButton({
+  sort,
+  options,
+  onChange,
+}: {
+  sort: SortKey;
+  options: { id: SortKey; label: string }[];
+  onChange: (key: SortKey) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const current = options.find((o) => o.id === sort)?.label ?? '';
+  return (
+    <div className="cx-sort" ref={box}>
+      <button
+        type="button"
+        className="cx-sort__btn"
+        aria-label={`Sort customers: ${current}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        data-testid="customer-sort"
+      >
+        <AdminIcon name="sort" />
+      </button>
+      {open && (
+        <div className="cx-sort__menu" role="menu" aria-label="Sort customers">
+          {options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={o.id === sort}
+              className="cx-sort__opt"
+              onClick={() => {
+                onChange(o.id);
+                setOpen(false);
+              }}
+            >
+              {o.label}
+              {o.id === sort && <AdminIcon name="check" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
- * Admin → Customers (Batch 25 Part 4). A read-only list of shopper accounts
- * with their order count, total spent and last order. Needs "View
- * customers"; the money column only appears with "See sales figures" (the
- * database leaves it out otherwise).
+ * Admin → Customers (Batch 25 Part 4; Fix 74.1 layout). Each row: photo
+ * (Google photo or initials), name, "phone · last 3 Dec", tags, and with
+ * "View profit & costs" the balance with one word under it — red "to
+ * receive", green "in advance", grey "settled". Needs "View customers".
  */
 export function CustomersTab() {
   const { staff, isAdmin, can, session } = useAuth();
@@ -59,27 +140,43 @@ export function CustomersTab() {
   // customers", changed with "Edit customer notes".
   const [notes, setNotes] = useState<Map<string, CustomerNote>>(() => new Map());
 
+  // Fix 74.1: Google photos (read once with the list, kept like the list).
+  const loginKey = session ? `admin-customer-logins:${session.user.id}` : null;
+  const [logins, setLogins] = useState<Map<string, CustomerLogin>>(() => {
+    const saved = loginKey ? readSwr<[string, CustomerLogin][]>(loginKey)?.data : null;
+    return new Map(saved ?? []);
+  });
+
   useEffect(() => {
     let alive = true;
     void fetchCustomerNotes().then((map) => {
       if (alive) setNotes(map);
     });
+    void fetchCustomerLogins().then((map) => {
+      if (!alive) return;
+      setLogins(map);
+      if (loginKey && map.size > 0) writeSwr(loginKey, [...map.entries()]);
+    });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [loginKey]);
 
   const tags = useMemo(() => knownTags(notes), [notes]);
 
   // Batch 41 Part 4: with "View profit & costs" the due also counts a
-  // customer's previous balance (opening dues from Kaarbar).
+  // customer's previous balance (opening dues from Kaarbar). Fix 74.1:
+  // and the wallet, for the green "in advance".
   const [moneyDues, setMoneyDues] = useState<Map<string, CustomerDue>>(() => new Map());
+  const [wallets, setWallets] = useState<Map<string, number>>(() => new Map());
   const canSeeMoney = can('view_profit_costs');
   useEffect(() => {
     if (!canSeeMoney) return;
     let alive = true;
-    void fetchCustomerDues().then((map) => {
-      if (alive) setMoneyDues(map);
+    void Promise.all([fetchCustomerDues(), fetchCustomerWallets()]).then(([map, walletMap]) => {
+      if (!alive) return;
+      setMoneyDues(map);
+      setWallets(walletMap);
     });
     return () => {
       alive = false;
@@ -106,12 +203,23 @@ export function CustomersTab() {
   const showDue = rows.some((r) => r.total_due !== null);
   const notesFor = (c: CustomerRow) => (c.id ? (notes.get(c.id)?.tags ?? []) : []);
   const dueOf = (c: CustomerRow): number => (c.total_due ?? 0) + (moneyDues.get(c.key)?.previous_left ?? 0);
+  const viewOf = (c: CustomerRow): BalanceView =>
+    balanceView({ due: dueOf(c), credit: moneyDues.get(c.key)?.credit ?? 0, wallet: wallets.get(c.key) ?? 0 });
+  const toneOf = (c: CustomerRow) => viewOf(c).tone;
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
     const real = hideTestCustomers ? rows.filter((r) => !isTestCustomer({ name: r.full_name, email: r.email })) : rows;
     const shown = real.filter((r) =>
-      show === 'hidden' ? r.hidden : show === 'due' ? dueOf(r) > 0 : !r.hidden
+      show === 'hidden'
+        ? r.hidden
+        : show === 'due'
+          ? dueOf(r) > 0
+          : show === 'advance'
+            ? !r.hidden && toneOf(r) === 'advance'
+            : show === 'settled'
+              ? !r.hidden && toneOf(r) === 'settled'
+              : !r.hidden
     );
     const tagged = tagFilter
       ? shown.filter((r) => notesFor(r).some((t) => t.toLowerCase() === tagFilter.toLowerCase()))
@@ -130,6 +238,7 @@ export function CustomersTab() {
     sorted.sort((a, b) => {
       // Batch 41 Part 4: "To receive" lists the largest due first.
       if (show === 'due') return dueOf(b) - dueOf(a);
+      if (show === 'advance') return viewOf(b).amount - viewOf(a).amount;
       switch (sort) {
         case 'orders':
           return b.order_count - a.order_count;
@@ -146,13 +255,47 @@ export function CustomersTab() {
       }
     });
     return sorted;
-  }, [rows, search, sort, tagFilter, notes, hideTestCustomers, show, moneyDues]);
+  }, [rows, search, sort, tagFilter, notes, hideTestCustomers, show, moneyDues, wallets]);
 
   const realRows = hideTestCustomers ? rows.filter((r) => !isTestCustomer({ name: r.full_name, email: r.email })) : rows;
+  const shownRows = realRows.filter((r) => !r.hidden);
   const hiddenCount = realRows.filter((r) => r.hidden).length;
   const dueCount = realRows.filter((r) => dueOf(r) > 0).length;
-  const dueTotal = visible.reduce((s, r) => s + Math.max(dueOf(r), 0), 0);
+  const advanceCount = canSeeMoney ? shownRows.filter((r) => toneOf(r) === 'advance').length : 0;
+  const settledCount = canSeeMoney ? shownRows.filter((r) => toneOf(r) === 'settled').length : 0;
+  const redOnes = visible.filter((r) => dueOf(r) > 0);
+  const dueTotal = redOnes.reduce((s, r) => s + Math.max(dueOf(r), 0), 0);
   const canAdd = canManage && (isAdmin === true || can('create_orders') || can('manage_customers'));
+
+  const sortOptions: { id: SortKey; label: string }[] = [
+    { id: 'recent', label: 'Last order' },
+    { id: 'orders', label: 'Most orders' },
+    ...(showMoney ? [{ id: 'spent' as const, label: 'Most spent' }] : []),
+    ...(showDue ? [{ id: 'due' as const, label: 'Most due' }] : []),
+    { id: 'joined', label: 'Newest' },
+    { id: 'name', label: 'Name A–Z' },
+  ];
+
+  // One row of chips: All, To receive, In advance, Settled, the tags, Hidden.
+  const chips = [
+    { id: 'all', label: 'All' },
+    ...(showDue ? [{ id: 'due', label: 'To receive', count: dueCount }] : []),
+    ...(canSeeMoney ? [{ id: 'advance', label: 'In advance', count: advanceCount }] : []),
+    ...(canSeeMoney ? [{ id: 'settled', label: 'Settled', count: settledCount }] : []),
+    ...tags.map((t) => ({ id: `${TAG_CHIP}${t}`, label: t })),
+    ...(canManage ? [{ id: 'hidden', label: 'Hidden', count: hiddenCount }] : []),
+  ];
+  const activeChip = tagFilter ? `${TAG_CHIP}${tagFilter}` : show;
+  const pickChip = (id: string) => {
+    if (id.startsWith(TAG_CHIP)) {
+      const tag = id.slice(TAG_CHIP.length);
+      setTagFilter(tagFilter === tag ? '' : tag);
+      setShow('all');
+      return;
+    }
+    setTagFilter('');
+    setShow(id as ShowFilter);
+  };
 
   return (
     <section aria-label="Customers" className="adm-customers">
@@ -174,55 +317,21 @@ export function CustomersTab() {
         }
       />
 
-      <div className="adm-filter-row">
+      <div className="cx-filter">
         <AdminSearch value={search} onChange={setSearch} placeholder="Search name or phone" label="Search customers" />
-        <select className="adm-select" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort customers">
-          <option value="recent">Last order</option>
-          <option value="orders">Most orders</option>
-          {showMoney && <option value="spent">Most spent</option>}
-          {showDue && <option value="due">Most due</option>}
-          <option value="joined">Newest</option>
-          <option value="name">Name A–Z</option>
-        </select>
-        {tags.length > 0 && (
-          <select
-            className="adm-select"
-            value={tagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
-            aria-label="Filter by tag"
-            data-testid="customer-tag-filter"
-          >
-            <option value="">All tags</option>
-            {tags.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        )}
+        <SortButton sort={sort} options={sortOptions} onChange={setSort} />
       </div>
 
-      {(canManage || showDue) && (
-        <ChipRow
-          label="Show customers"
-          active={show}
-          onSelect={(id) => setShow(id as ShowFilter)}
-          chips={[
-            { id: 'all', label: 'All' },
-            ...(showDue ? [{ id: 'due', label: 'To receive', count: dueCount }] : []),
-            ...(canManage ? [{ id: 'hidden', label: 'Hidden', count: hiddenCount }] : []),
-          ]}
-        />
-      )}
+      {chips.length > 1 && <ChipRow label="Show customers" active={activeChip} onSelect={pickChip} chips={chips} />}
 
-      {show === 'due' && showDue && !isLoading && (
-        <p className="adm-list-foot money-total" data-testid="customers-to-receive-total">
-          To receive: <b>{formatTakaBd(dueTotal)}</b>
-          {canSeeMoney ? ' (site orders + previous balances)' : ''}
+      {showDue && !isLoading && redOnes.length > 0 && (
+        <p className="cx-total" data-testid="customers-to-receive-total">
+          <span>
+            To receive from {redOnes.length} customer{redOnes.length === 1 ? '' : 's'}
+          </span>
+          <b>{formatTakaBd(dueTotal)}</b>
         </p>
       )}
-
-      <div className="adm-spacer" />
 
       {isLoading ? (
         <SkeletonRows rows={8} thumb={false} />
@@ -233,51 +342,55 @@ export function CustomersTab() {
       ) : visible.length === 0 ? (
         <EmptyState icon="search" title={tagFilter ? 'No customer has that tag' : 'No customer matches that search'} />
       ) : (
-        <div className="adm-list adm-clist2" role="list" aria-label="Customers">
-          {visible.map((c) => (
-            // Batch 35 Part 4: name and total spent; "1 order, last 8 Oct";
-            // a small due pill only when owed. The phone lives on the
-            // customer page (search still finds it).
-            <div
-              key={c.key}
-              role="listitem"
-              className="adm-lrow adm-crow2"
-              data-testid="customer-row"
-              onClick={(e) => (isNewTabClick(e) ? openInNewTab(adminPath.customer(c.key)) : openCustomer(c.key))}
-            >
-              {/* Batch 47: a real link (Ctrl+click / "Open in new tab" work). */}
-              <Link
-                to={adminPath.customer(c.key)}
-                state={{ fromList: true }}
-                className="adm-lrow__open adm-crow2__open"
-                onClick={(e) => e.stopPropagation()}
+        <div className="adm-list cx-list" role="list" aria-label="Customers">
+          {visible.map((c) => {
+            const name = c.full_name || c.email || c.phone;
+            const view = viewOf(c);
+            return (
+              <div
+                key={c.key}
+                role="listitem"
+                className="adm-crow2"
+                data-testid="customer-row"
+                onClick={(e) => (isNewTabClick(e) ? openInNewTab(adminPath.customer(c.key)) : openCustomer(c.key))}
               >
-                <span className="adm-orow2__line">
-                  <span className="adm-orow2__name">
-                    {c.full_name || c.email || c.phone}
-                    {c.hidden && (
-                      <span className="adm-tag adm-crow__hidden" data-testid="customer-hidden-tag">
-                        Hidden
+                {/* Batch 47: a real link (Ctrl+click / "Open in new tab" work). */}
+                <Link
+                  to={adminPath.customer(c.key)}
+                  state={{ fromList: true }}
+                  className="adm-lrow__open cx-row"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <CustomerAvatar name={name} photoUrl={logins.get(c.key)?.photoUrl ?? null} size={48} />
+                  <span className="cx-row__body">
+                    <span className="cx-row__main">
+                      <span className="cx-row__name" data-testid="customer-row-name">
+                        {name}
+                        {c.hidden && (
+                          <span className="adm-tag adm-crow__hidden" data-testid="customer-hidden-tag">
+                            Hidden
+                          </span>
+                        )}
+                      </span>
+                      <span className="cx-row__sub">
+                        {rowSub(c)}
+                      </span>
+                      {notesFor(c).length > 0 && (
+                        <span className="cx-row__tags">
+                          <CustomerTagChips tags={notesFor(c)} />
+                        </span>
+                      )}
+                    </span>
+                    {canSeeMoney && showDue && (
+                      <span data-testid={view.tone === 'due' ? 'customer-due' : undefined}>
+                        <CustomerAmount view={view} />
                       </span>
                     )}
                   </span>
-                  {showMoney && c.total_spent !== null && <span className="adm-orow2__total adm-price">{formatTakaBd(c.total_spent)}</span>}
-                </span>
-                <span className="adm-orow2__line">
-                  <span className="adm-orow2__sub">
-                    {c.order_count} order{c.order_count === 1 ? '' : 's'}
-                    {c.last_order_at ? `, last ${dayMonth(c.last_order_at)}` : ''}
-                  </span>
-                </span>
-                {showDue && dueOf(c) ? (
-                  <span className="adm-orow2__money" data-testid="customer-due">
-                    {formatTakaBd(dueOf(c))} due
-                  </span>
-                ) : null}
-              </Link>
-              <CustomerTagChips tags={notesFor(c)} />
-            </div>
-          ))}
+                </Link>
+              </div>
+            );
+          })}
         </div>
       )}
       {visible.length > 0 && (
@@ -285,7 +398,6 @@ export function CustomersTab() {
           {visible.length} of {rows.length} customer{rows.length === 1 ? '' : 's'}
         </p>
       )}
-
     </section>
   );
 }

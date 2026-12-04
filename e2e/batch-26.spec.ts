@@ -640,6 +640,8 @@ test('customer notes and tags: save, chips, filter; private from the customer; e
   const row = page.locator('[data-testid="customer-row"]').first();
   await expect(row).toBeVisible({ timeout: 15_000 });
   await row.locator('.adm-lrow__open').click();
+  // Fix 74.1: notes and tags are on the profile page (tap the name).
+  await page.getByTestId('customer-open-profile').click();
   await page.locator('[data-testid="customer-note-text"]').fill('E2E: prefers evening delivery');
   await page.locator('[data-testid="customer-tag-input"]').fill(TAG_VIP);
   await page.locator('[data-testid="customer-tag-input"]').press('Enter');
@@ -648,12 +650,14 @@ test('customer notes and tags: save, chips, filter; private from the customer; e
   await page.locator('[data-testid="customer-note-save"]').click();
   await expect(page.locator('[data-testid="customer-note-save"]')).toBeDisabled({ timeout: 10_000 });
   // Batch 32 Part 3: the customer is a page; Back returns to the list.
+  await page.getByRole('button', { name: 'Back to customer' }).click();
   await page.getByRole('button', { name: 'Back to customers' }).click();
   await expect(row.locator('[data-testid="customer-tags"]')).toHaveText(`${TAG_VIP}${TAG_FAMILY}`);
 
   // Tag filter: only customers with that tag.
   await page.goto('/admin?tab=customers');
-  await page.locator('[data-testid="customer-tag-filter"]').selectOption(TAG_VIP);
+  // Fix 74.1: the tags are chips in the "Show customers" row.
+  await page.getByRole('group', { name: 'Show customers' }).getByRole('button', { name: TAG_VIP, exact: true }).click();
   await expect(page).toHaveURL(/ctag=/);
   const rows = page.locator('[data-testid="customer-row"]');
   await expect(rows).toHaveCount(1);
@@ -695,6 +699,7 @@ test('customer notes and tags: save, chips, filter; private from the customer; e
   await useSessionInPage(staffPage, staff);
   await staffPage.goto(`/admin?tab=customers&cq=${encodeURIComponent(E2E_EMAIL)}`);
   await staffPage.locator('[data-testid="customer-row"] .adm-lrow__open').first().click({ timeout: 15_000 });
+  await staffPage.getByTestId('customer-open-profile').click();
   await expect(staffPage.locator('[data-testid="customer-note"]')).toContainText('prefers evening delivery');
   await expect(staffPage.locator('[data-testid="customer-note-text"]')).toHaveCount(0);
   await staffPage.close();

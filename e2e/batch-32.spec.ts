@@ -517,7 +517,8 @@ test('Part 4: add a customer (a known phone opens them), delete one with no orde
   const found = await rpc<{ customer_key: string }[]>(admin.accessToken, 'admin_find_customers_v2', { p_query: ADDED_PHONE });
   expect((found.data ?? []).map((r) => r.customer_key)).toContain(`ph:${ADDED_PHONE}`);
 
-  // No orders → Delete is offered; confirmed; gone.
+  // No orders → Delete is offered; confirmed; gone. Fix 74.1: on the profile page.
+  await page.getByTestId('customer-open-profile').click();
   await page.getByTestId('customer-delete').click();
   await page.getByRole('dialog', { name: 'Delete this customer?' }).getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText('Customer deleted')).toBeVisible({ timeout: 15_000 });
@@ -547,8 +548,10 @@ test('Part 4: hide / unhide a customer with orders; delete refused; staff need "
   const key = `ph:${PAY_LATER_PHONE}`;
 
   await useSessionInPage(page, admin);
-  await page.goto(`/admin/customers/${encodeURIComponent(key)}`);
-  await expect(page.getByTestId('customer-page')).toBeVisible({ timeout: 15_000 });
+  // Fix 74.1: Hide / Delete are on the profile page.
+  await page.goto(`/admin/customers/${encodeURIComponent(key)}/profile`);
+  await expect(page.getByTestId('customer-profile-page')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('customer-hide')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('customer-delete')).toHaveCount(0);
   await page.getByTestId('customer-hide').click();
   await expect(page.getByTestId('customer-hidden-banner')).toBeVisible({ timeout: 15_000 });
@@ -569,7 +572,7 @@ test('Part 4: hide / unhide a customer with orders; delete refused; staff need "
   expect(refused.ok).toBe(false);
 
   // Unhide.
-  await page.goto(`/admin/customers/${encodeURIComponent(key)}`);
+  await page.goto(`/admin/customers/${encodeURIComponent(key)}/profile`);
   await page.getByTestId('customer-hide').click();
   await expect(page.getByTestId('customer-hidden-banner')).toHaveCount(0, { timeout: 15_000 });
   const back = await rpc<{ customer_key: string }[]>(admin.accessToken, 'admin_find_customers_v2', { p_query: PAY_LATER_PHONE });

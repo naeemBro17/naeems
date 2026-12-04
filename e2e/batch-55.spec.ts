@@ -196,7 +196,7 @@ async function open(page: Page, theme: 'light' | 'dark', path: string, width = W
 }
 
 async function openCustomer(page: Page, theme: 'light' | 'dark'): Promise<void> {
-  await open(page, theme, `/admin/customers/${encodeURIComponent(KEEP.key)}`);
+  await open(page, theme, `/admin/customers/${encodeURIComponent(KEEP.key)}/profile`);
   await expect(page.getByTestId('customer-numbers')).toBeVisible({ timeout: 30_000 });
 }
 

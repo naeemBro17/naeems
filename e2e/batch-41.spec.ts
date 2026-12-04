@@ -323,11 +323,16 @@ async function mockCustomer(page: Page, orderDue: number, previous: number, remi
 test('Customer: due + previous balance, "Send due reminder" opens WhatsApp with our own link, the history line is written', async ({ page }) => {
   test.setTimeout(60_000);
   const { recorded } = await mockCustomer(page, 2070, 1000, []);
-  await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  // Fix 74.1: the money card is on the profile page; the reminder is the
+  // customer page's Reminder button.
+  await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
   const card = page.getByTestId('customer-due-card');
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('customer-previous-balance')).toHaveText('৳1,000');
   await expect(page.getByTestId('customer-total-due')).toHaveText('৳3,070');
+  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  await expect(page.getByTestId('customer-amount')).toContainText('৳3,070', { timeout: 20_000 });
+  await page.getByTestId('customer-reminder').click();
   const origin = new URL(page.url()).origin;
   await expect(page.getByTestId('customer-reminder-text')).toContainText('You have Tk. 3,070 left to pay as on');
   await expect(page.getByTestId('customer-reminder-text')).toContainText(`View your orders: ${origin}/orders/${FAKE_ORDER}`);
@@ -348,6 +353,8 @@ test('Customer: only a previous balance → the message has no "View your orders
   test.setTimeout(60_000);
   await mockCustomer(page, 0, 1000, []);
   await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  await expect(page.getByTestId('customer-amount')).toContainText('৳1,000', { timeout: 20_000 });
+  await page.getByTestId('customer-reminder').click();
   await expect(page.getByTestId('customer-reminder-text')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('customer-reminder-text')).toContainText('Tk. 1,000');
   await expect(page.getByTestId('customer-reminder-text')).not.toContainText('View your orders');

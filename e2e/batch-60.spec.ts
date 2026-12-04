@@ -425,11 +425,11 @@ async function adminCustomer(page: Page): Promise<{ confirms: Record<string, unk
   });
   const confirms = await mockRpc(page, 'store_wallet_confirm', { entry_id: 'e9', balance: 5000 });
   const adds = await mockRpc(page, 'store_wallet_add', { entry_id: 'e10', balance: 8000 });
-  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
   return { confirms, adds };
 }
 
-test('Admin customer page: the WALLET card above TO RECEIVE: balance, waiting request with Confirm, history', async ({ page }) => {
+test('Admin customer profile: the WALLET card below TO RECEIVE: balance, waiting request with Confirm, history', async ({ page }) => {
   test.setTimeout(90_000);
   const { confirms } = await adminCustomer(page);
   const card = page.getByTestId('customer-wallet-card');
@@ -438,13 +438,13 @@ test('Admin customer page: the WALLET card above TO RECEIVE: balance, waiting re
   await expect(card).toContainText('৳2,000 waiting · bKash · TrxID 9AK2XYZ1AB');
   await expect(card).toContainText('Used on order NM-5120');
   await expect(card).toContainText("Added by NAEEM'S");
-  // Above TO RECEIVE.
-  const above = await page.evaluate(() => {
+  // Fix 74.1: on the profile's MONEY, the previous balance (TO RECEIVE) first, then WALLET.
+  const below = await page.evaluate(() => {
     const w = document.querySelector('[data-testid="customer-wallet-card"]');
     const d = document.querySelector('[data-testid="customer-due-card"]');
-    return Boolean(w && d && w.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return Boolean(w && d && d.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING);
   });
-  expect(above, 'WALLET comes before TO RECEIVE').toBe(true);
+  expect(below, 'TO RECEIVE comes before WALLET').toBe(true);
   // No separate Credit line any more.
   await expect(page.getByTestId('customer-credit')).toHaveCount(0);
   await noSideScroll(page);
