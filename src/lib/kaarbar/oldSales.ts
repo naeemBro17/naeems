@@ -413,9 +413,13 @@ export interface StatementBill {
   /** Batch 54: the bill's own Rec/Paid Amt and Due (null when not shown). */
   paid: number | null;
   due: number | null;
-  /** Batch 54: the first line of its Remarks (max 200 letters), or ''. */
+  /** Batch 54: its Remarks, or ''. Batch 74: every line of it (a long
+   *  note wraps onto the next lines), one line each, max NOTE_MAX letters. */
   note: string;
 }
+
+/** Batch 74: the longest bill note kept (Kaarbar notes are much shorter). */
+export const NOTE_MAX = 1000;
 
 /** Batch 54: a "Payment In" row of the statement. */
 export interface StatementPayment {
@@ -703,9 +707,17 @@ function partyPhone(items: readonly PdfText[], all: string): string {
   return near[0]?.str.trim() ?? '';
 }
 
-/** The text of a "Remarks:" line after the word: the bill's note. */
+/** The text of a "Remarks:" line after the word: the bill's note. Batch 74:
+ *  pdf.js gives Bangla text with empty (NUL) pieces; they are dropped. */
 function remarksText(line: Line): string {
-  return line.text.replace(/^remarks?\s*:\s*/i, '').trim().slice(0, 200);
+  return line.text.replace(/^remarks?\s*:\s*/i, '').replace(/\u0000/g, '').trim();
+}
+
+/** Batch 74: a note line added to the note read so far. */
+function addNoteLine(note: string, line: string): string {
+  const text = line.replace(/\u0000/g, '').trim();
+  if (text === '') return note;
+  return (note === '' ? text : `${note}\n${text}`).slice(0, NOTE_MAX);
 }
 
 /** Reads one party statement. Bills come back in the order of the file. */
@@ -770,11 +782,16 @@ export function readStatement(items: readonly PdfText[]): { statement: Statement
       continue;
     }
     if (/^remarks?\s*:/i.test(line.segs[0]?.text ?? '')) {
-      if (tx && mode !== 'remarks' && tx.note === '') tx.note = remarksText(line);
+      if (tx && mode !== 'remarks' && tx.note === '') tx.note = addNoteLine('', remarksText(line));
       mode = 'remarks';
       continue;
     }
-    if (!tx || mode === 'remarks') continue;
+    if (!tx) continue;
+    if (mode === 'remarks') {
+      // Batch 74: a long note wraps onto the next lines, up to the next bill.
+      tx.note = addNoteLine(tx.note, line.text);
+      continue;
+    }
     if (mode === 'head') {
       // A date, bill number or amount that wrapped onto the next line.
       if (tc.date) tx.dateText += ` ${tc.date}`;

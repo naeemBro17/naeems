@@ -4143,3 +4143,8 @@ a.adm-lrow__open:focus-visible {
   gap: 6px;
   text-decoration: none;
 }
+
+/* Batch 74: an old Kaarbar bill's note keeps its lines. */
+.adm-ocard__note-text {
+  white-space: pre-line;
+}

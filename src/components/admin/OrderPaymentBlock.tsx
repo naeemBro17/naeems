@@ -11,6 +11,8 @@ import {
   PAYMENT_STATE_LABELS,
   addOrderPayment,
   deleteOrderPayment,
+  historyPaymentTitle,
+  isHistoryPayment,
   markOrderFullyPaid,
   updateOrderPayment,
   type OrderPayment,
@@ -191,7 +193,8 @@ export function OrderPaymentBlock({
           <span className="order-pay__value order-pay__value--due" data-testid="payment-due">{formatTaka(summary.due)}</span>
         </div>
       </div>
-      {summary.due > 0 && order.status !== 'cancelled' && (order.collect_mode === 'pay_later' || order.status !== 'delivered') && (
+      {/* Batch 74: an old Kaarbar bill has no courier. */}
+      {summary.due > 0 && order.status !== 'cancelled' && order.source !== 'kaarbar' && (order.collect_mode === 'pay_later' || order.status !== 'delivered') && (
         <p className="order-pay__mode" data-testid="payment-collect-mode">
           {order.collect_mode === 'pay_later'
             ? `Customer pays later · courier collects ${formatTaka(0)}`
@@ -225,8 +228,12 @@ export function OrderPaymentBlock({
             <li key={p.id} className="order-pay__row" data-testid="payment-row">
               <span className="order-pay__row-main">
                 <span className="order-pay__row-title">
-                  {/* Batch 60: money from (or back to) the customer's wallet. */}
-                  {p.method === 'store_wallet' ? (
+                  {/* Batch 74: an old Kaarbar bill's payment, or a share of a
+                      previous-balance payment — history, read only. */}
+                  {isHistoryPayment(p) ? (
+                    historyPaymentTitle(p)
+                  ) : /* Batch 60: money from (or back to) the customer's wallet. */
+                  p.method === 'store_wallet' ? (
                     p.kind === 'refund' ? (
                       'Back to the customer’s wallet'
                     ) : (
@@ -242,15 +249,15 @@ export function OrderPaymentBlock({
                 </span>
                 <span className="order-pay__row-sub">
                   {paidTime(p.paid_at)}
-                  {p.created_by_username ? ` · by ${p.created_by_username}` : ''}
-                  {p.note ? ` · ${p.note}` : ''}
+                  {p.created_by_username && !isHistoryPayment(p) ? ` · by ${p.created_by_username}` : ''}
+                  {p.note && p.source !== 'previous_payment' ? ` · ${p.note}` : ''}
                 </span>
               </span>
               <span className={`order-pay__row-amount${p.kind === 'refund' ? ' order-pay__row-amount--refund' : ''}`}>
                 {p.kind === 'refund' ? '−' : ''}
                 {formatTaka(p.amount)}
               </span>
-              {isAdmin && p.method !== 'store_wallet' && (
+              {isAdmin && p.method !== 'store_wallet' && !isHistoryPayment(p) && (
                 <span className="order-pay__row-actions">
                   <button type="button" className="account-card__edit" onClick={() => openEdit(p)} aria-label={`Edit payment ${formatTaka(p.amount)}`}>
                     Edit

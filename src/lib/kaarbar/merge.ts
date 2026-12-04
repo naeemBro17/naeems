@@ -115,6 +115,20 @@ export function amountToMatchKaarbar(kaarbar: number, siteOrdersDue: number): nu
   return n >= 0 ? n : null;
 }
 
+/**
+ * Batch 74: merged bills become orders at once, each with its own due, and
+ * that due comes out of the customer's previous balance. When the bills ask
+ * more than the previous balance holds, the difference shows as a credit
+ * (the total due stays the same). This says so before Merge; null = fine.
+ */
+export function previousBalanceWarning(billsDue: number, previous: number): string | null {
+  const over = round2(billsDue - Math.max(previous, 0));
+  if (billsDue < 1 || over < 1) return null;
+  return `These bills still have ${moneyText(billsDue)} due, but the previous balance is ${moneyText(Math.max(previous, 0))}. ` +
+    `After Merge they become orders with that due, and the other ${moneyText(over)} shows as a credit, so the total due stays the same. ` +
+    "If Kaarbar's due is right, set the previous balance first.";
+}
+
 /* ------------------------------------------------------ wrong customer */
 
 function nameKey(name: string): string {

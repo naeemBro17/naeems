@@ -32,7 +32,8 @@ BEGIN
 END;
 $undo$;
 
-SELECT set_config('app.activity_quiet', 'on', true),
+SELECT set_config('app.kaarbar_remove', 'on', true),
+       set_config('app.activity_quiet', 'on', true),
        set_config('app.payments_sync', 'on', true),
        set_config('app.store_wallet_sync', 'on', true);
 
@@ -875,6 +876,298 @@ BEGIN
 END;
 $function$;
 
+-- money_customer_history
+CREATE OR REPLACE FUNCTION public.money_customer_history(p_customer_key text, p_phone text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_pk text := bd_phone_key(p_phone);
+BEGIN
+  IF NOT money_can_view() THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  RETURN jsonb_build_object(
+    'phone_key', v_pk,
+    'previous', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', d.id, 'amount', d.amount, 'at', d.created_at,
+                    'choice', d.choice, 'kaarbar_amount', d.kaarbar_amount, 'site_due_then', d.site_due_then) ORDER BY d.created_at)
+                  FROM customer_opening_dues d WHERE d.phone_key = v_pk), '[]'::jsonb),
+    'previous_left', CASE WHEN v_pk IS NULL THEN 0 ELSE money_previous_left(v_pk) END,
+    'corrections', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'at', c.created_at, 'old_amount', c.old_amount,
+                    'new_amount', c.new_amount, 'note', c.note, 'by', c.created_by_username) ORDER BY c.created_at DESC)
+                  FROM customer_previous_corrections c WHERE c.phone_key = v_pk), '[]'::jsonb),
+    'payments', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'amount', p.amount, 'date', p.paid_date,
+                    'account', a.name, 'note', p.note, 'by', p.created_by_username) ORDER BY p.paid_date, p.created_at)
+                  FROM customer_due_payments p JOIN money_accounts a ON a.id = p.account_id WHERE p.phone_key = v_pk), '[]'::jsonb),
+    'reminders', COALESCE((SELECT jsonb_agg(jsonb_build_object('at', r.created_at, 'amount', r.amount, 'how', r.how,
+                    'by', r.created_by_username) ORDER BY r.created_at DESC)
+                  FROM customer_due_reminders r WHERE r.customer_key = p_customer_key
+                     OR (v_pk IS NOT NULL AND r.phone_key = v_pk)), '[]'::jsonb));
+END;
+$function$;
+
+-- kaarbar_customer_old_bills
+CREATE OR REPLACE FUNCTION public.kaarbar_customer_old_bills(p_customer_key text, p_phone text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_pk text := bd_phone_key(p_phone);
+BEGIN
+  IF NOT money_can_view() THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  RETURN COALESCE((
+    SELECT jsonb_agg(jsonb_build_object(
+             'id', b.id, 'kind', b.kind, 'bill_no', b.bill_no, 'date', b.bill_date,
+             'items_total', b.items_total, 'bill_discount', b.bill_discount, 'delivery', b.delivery,
+             'bill_total', b.bill_total,
+             'paid_amount', b.paid_amount, 'due_amount', b.due_amount, 'note', b.note,
+             'merged_at', imp.created_at, 'from_merge', imp.kind = 'merge',
+             'lines', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                                'name', l.kaarbar_name, 'quantity', l.quantity, 'unit', l.unit, 'rate', l.rate,
+                                'line_discount', l.line_discount, 'line_total', l.line_total,
+                                'item_id', l.item_id, 'name_key', i.name_key, 'match_how', i.match_how,
+                                'product_id', i.product_id, 'variant_id', i.variant_id,
+                                'product_name', p.name,
+                                'option', NULLIF(concat_ws(' · ', NULLIF(btrim(v.region), ''), NULLIF(btrim(v.size), '')), ''))
+                              ORDER BY l.line_no), '[]'::jsonb)
+                       FROM kaarbar_bill_lines l
+                       JOIN kaarbar_items i ON i.id = l.item_id
+                       LEFT JOIN products p ON p.id = i.product_id
+                       LEFT JOIN product_variants v ON v.id = i.variant_id
+                       WHERE l.bill_id = b.id))
+           ORDER BY b.bill_date DESC, b.bill_no DESC)
+    FROM kaarbar_bills b
+    LEFT JOIN kaarbar_imports imp ON imp.id = b.import_id
+    WHERE (v_pk IS NOT NULL AND b.phone_key = v_pk)
+       OR b.phone_key IN (SELECT cp.phone_key FROM customer_phones cp WHERE cp.customer_key = p_customer_key)
+       OR (p_customer_key IS NOT NULL AND b.customer_key = p_customer_key)), '[]'::jsonb);
+END;
+$function$;
+
+-- kaarbar_merge_customer
+CREATE OR REPLACE FUNCTION public.kaarbar_merge_customer(p_customer_key text, p_items jsonb, p_bills jsonb, p_phone text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_ckey    text := NULLIF(btrim(COALESCE(p_customer_key, '')), '');
+  v_pk      text;
+  v_import  uuid;
+  v_row     jsonb;
+  v_r       jsonb;
+  v_b       jsonb;
+  v_l       jsonb;
+  v_kind    text;
+  v_no      text;
+  v_date    date;
+  v_bill    uuid;
+  v_item    kaarbar_items%ROWTYPE;
+  v_unit    text;
+  v_qty     numeric;
+  v_items   numeric;
+  v_disc    numeric;
+  v_del     numeric;
+  v_total   numeric;
+  v_sum     numeric;
+  v_n       integer;
+  v_i_added   integer := 0;
+  v_i_updated integer := 0;
+  v_i_made    integer := 0;
+  v_added   integer := 0;
+  v_skipped integer := 0;
+  v_amount  numeric := 0;
+BEGIN
+  PERFORM kaarbar_require(true);
+  IF v_ckey IS NULL THEN
+    RAISE EXCEPTION 'Open the customer again.';
+  END IF;
+  IF jsonb_typeof(p_bills) IS DISTINCT FROM 'array' OR jsonb_array_length(p_bills) = 0 THEN
+    RAISE EXCEPTION 'There is nothing to merge.';
+  END IF;
+  IF p_items IS NOT NULL AND jsonb_typeof(p_items) <> 'array' THEN
+    RAISE EXCEPTION 'The items are not readable. Upload the PDF again.';
+  END IF;
+  v_pk := COALESCE(bd_phone_key(p_phone), CASE WHEN v_ckey LIKE 'ph:%' THEN NULLIF(substr(v_ckey, 4), '') END);
+
+  INSERT INTO kaarbar_imports (kind, customer_key, created_by, created_by_username)
+  VALUES ('merge', v_ckey, auth.uid(), current_actor_username())
+  RETURNING id INTO v_import;
+
+  -- 1) The items made or changed on the page.
+  PERFORM set_config('app.activity_quiet', 'on', true);
+  FOR v_row IN SELECT * FROM jsonb_array_elements(COALESCE(p_items, '[]'::jsonb)) LOOP
+    v_r := kaarbar_save_item_row(v_row, v_import);
+    v_i_added := v_i_added + (v_r ->> 'added')::integer;
+    v_i_updated := v_i_updated + (v_r ->> 'updated')::integer;
+    v_i_made := v_i_made + (v_r ->> 'created')::integer;
+  END LOOP;
+  PERFORM set_config('app.activity_quiet', 'off', true);
+
+  -- 2) The bills.
+  FOR v_b IN SELECT * FROM jsonb_array_elements(p_bills) LOOP
+    v_kind := COALESCE(v_b ->> 'kind', 'sale');
+    v_no := btrim(COALESCE(v_b ->> 'bill_no', ''));
+    v_date := NULLIF(v_b ->> 'date', '')::date;
+    v_items := round(NULLIF(v_b ->> 'items_total', '')::numeric, 2);
+    v_disc := round(COALESCE(NULLIF(v_b ->> 'bill_discount', '')::numeric, 0), 2);
+    v_del := round(COALESCE(NULLIF(v_b ->> 'delivery', '')::numeric, 0), 2);
+    v_total := round(NULLIF(v_b ->> 'bill_total', '')::numeric, 2);
+    IF v_kind NOT IN ('sale', 'return') OR v_no = '' THEN
+      RAISE EXCEPTION 'A bill has no bill number. Upload the PDF again.';
+    END IF;
+    IF v_date IS NULL OR v_date > kaarbar_old_sales_cutoff() THEN
+      RAISE EXCEPTION 'Bill % is after %: those sales are already on the site.', v_no, to_char(kaarbar_old_sales_cutoff(), 'DD Mon YYYY');
+    END IF;
+    IF money_month_locked(v_date) THEN
+      RAISE EXCEPTION '% is locked: bill % can''t be added.', to_char(v_date, 'FMMonth YYYY'), v_no;
+    END IF;
+    IF v_items IS NULL OR v_total IS NULL OR v_total < 0 OR v_del < 0 THEN
+      RAISE EXCEPTION 'Bill % has no total.', v_no;
+    END IF;
+    IF v_disc < -1 OR abs(v_items + v_del - v_disc - v_total) > 1 THEN
+      RAISE EXCEPTION 'Bill %: the lines, delivery and discount do not add up to the bill total.', v_no;
+    END IF;
+    IF jsonb_typeof(v_b -> 'lines') IS DISTINCT FROM 'array' THEN
+      RAISE EXCEPTION 'Bill % has no items.', v_no;
+    END IF;
+    IF EXISTS (SELECT 1 FROM kaarbar_bills WHERE kind = v_kind AND bill_no = v_no) THEN
+      v_skipped := v_skipped + 1;
+      CONTINUE;
+    END IF;
+
+    INSERT INTO kaarbar_bills (kind, bill_no, bill_date, customer_key, phone_key, party_name, party_phone,
+                               items_total, bill_discount, delivery, bill_total, paid_amount, due_amount, note, import_id)
+    VALUES (v_kind, v_no, v_date, v_ckey, v_pk,
+            COALESCE(NULLIF(btrim(COALESCE(v_b ->> 'party_name', '')), ''), 'Kaarbar party'),
+            NULLIF(btrim(COALESCE(v_b ->> 'party_phone', '')), ''),
+            v_items, v_disc, v_del, v_total,
+            round(NULLIF(v_b ->> 'paid_amount', '')::numeric, 2),
+            round(NULLIF(v_b ->> 'due_amount', '')::numeric, 2),
+            NULLIF(left(btrim(COALESCE(v_b ->> 'note', '')), 200), ''),
+            v_import)
+    RETURNING id INTO v_bill;
+
+    v_n := 0;
+    v_sum := 0;
+    FOR v_l IN SELECT * FROM jsonb_array_elements(v_b -> 'lines') LOOP
+      v_n := v_n + 1;
+      v_item := NULL;
+      IF NULLIF(v_l ->> 'item_id', '') IS NOT NULL THEN
+        SELECT * INTO v_item FROM kaarbar_items WHERE id = (v_l ->> 'item_id')::uuid;
+      ELSE
+        SELECT * INTO v_item FROM kaarbar_items WHERE name_key = btrim(COALESCE(v_l ->> 'name_key', ''));
+      END IF;
+      IF v_item.id IS NULL THEN
+        RAISE EXCEPTION 'Bill %: "%" is not on the site. Pick a product or add it as new.', v_no, v_l ->> 'kaarbar_name';
+      END IF;
+      IF v_item.product_id IS NULL THEN
+        RAISE EXCEPTION '"%" has no site product any more. Match it again.', v_item.kaarbar_name;
+      END IF;
+      v_unit := NULLIF(lower(btrim(COALESCE(v_l ->> 'unit', ''))), '');
+      v_qty := NULLIF(v_l ->> 'quantity', '')::numeric;
+      IF v_qty IS NULL OR v_qty <= 0 THEN
+        RAISE EXCEPTION 'Bill %: "%" has no quantity.', v_no, v_item.kaarbar_name;
+      END IF;
+      IF kaarbar_line_unit_cost(v_item, v_unit) IS NULL THEN
+        RAISE EXCEPTION 'Type the buying price of 1 % of "%" first.', v_unit, v_item.kaarbar_name;
+      END IF;
+      INSERT INTO kaarbar_bill_lines (bill_id, line_no, item_id, kaarbar_name, quantity, unit, rate, line_discount, line_total)
+      VALUES (v_bill, v_n, v_item.id, COALESCE(NULLIF(btrim(COALESCE(v_l ->> 'kaarbar_name', '')), ''), v_item.kaarbar_name),
+              v_qty, v_unit,
+              round(COALESCE(NULLIF(v_l ->> 'rate', '')::numeric, 0), 4),
+              round(COALESCE(NULLIF(v_l ->> 'line_discount', '')::numeric, 0), 2),
+              round(COALESCE(NULLIF(v_l ->> 'line_total', '')::numeric, 0), 2));
+      v_sum := v_sum + round(COALESCE(NULLIF(v_l ->> 'line_total', '')::numeric, 0), 2);
+    END LOOP;
+    IF v_n = 0 THEN
+      RAISE EXCEPTION 'Bill % has no items.', v_no;
+    END IF;
+    IF abs(v_sum - v_items) > 1 THEN
+      RAISE EXCEPTION 'Bill %: the item lines do not add up.', v_no;
+    END IF;
+    v_added := v_added + 1;
+    v_amount := v_amount + CASE WHEN v_kind = 'return' THEN -v_total ELSE v_total END;
+  END LOOP;
+
+  -- A hidden product the import made with no shop price yet gets the
+  -- latest price it was sold for in Kaarbar (by the pack) — as Step 2.
+  PERFORM set_config('app.activity_quiet', 'on', true);
+  UPDATE products p
+  SET retail_price = x.rate, updated_at = now()
+  FROM (
+    SELECT DISTINCT ON (i.made_product_id) i.made_product_id AS pid, l.rate
+    FROM kaarbar_items i
+    JOIN kaarbar_bill_lines l ON l.item_id = i.id AND l.unit IS NULL AND l.rate > 0
+    JOIN kaarbar_bills b ON b.id = l.bill_id AND b.kind = 'sale'
+    WHERE i.made_product_id IS NOT NULL AND i.product_id = i.made_product_id
+    ORDER BY i.made_product_id, b.bill_date DESC, b.created_at DESC
+  ) x
+  WHERE p.id = x.pid AND p.retail_price = 0 AND NOT p.is_active;
+  PERFORM set_config('app.activity_quiet', 'off', true);
+
+  UPDATE kaarbar_imports SET row_count = v_added, total_amount = v_amount WHERE id = v_import;
+  PERFORM write_activity('kaarbar.customer_merged', 'kaarbar_import', v_import::text, 'Kaarbar old sales',
+    format('Merged %s old Kaarbar bills (%s) into customer %s%s', v_added, money_short(v_amount), v_ckey,
+           CASE WHEN v_skipped > 0 THEN format(', %s already added skipped', v_skipped) ELSE '' END),
+    jsonb_build_object('customer_key', v_ckey, 'added', v_added, 'skipped', v_skipped, 'total', v_amount,
+                       'items_added', v_i_added, 'items_updated', v_i_updated, 'hidden_made', v_i_made));
+  RETURN jsonb_build_object('import_id', v_import, 'added', v_added, 'skipped', v_skipped, 'total', v_amount,
+                            'items_added', v_i_added, 'items_updated', v_i_updated, 'hidden_made', v_i_made);
+END;
+$function$;
+
+-- kaarbar_undo_customer_merge
+CREATE OR REPLACE FUNCTION public.kaarbar_undo_customer_merge(p_customer_key text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_ckey    text := NULLIF(btrim(COALESCE(p_customer_key, '')), '');
+  v_imports uuid[];
+  v_kept    jsonb;
+  v_removed integer;
+  v_total   numeric;
+BEGIN
+  PERFORM kaarbar_require(true);
+  SELECT array_agg(id) INTO v_imports FROM (
+    SELECT id FROM kaarbar_imports
+    WHERE kind = 'merge' AND customer_key = v_ckey AND undone_at IS NULL
+    FOR UPDATE
+  ) x;
+  IF v_ckey IS NULL OR v_imports IS NULL THEN
+    RAISE EXCEPTION 'There is no merge to undo.';
+  END IF;
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('bill_no', b.bill_no, 'date', b.bill_date, 'amount', b.bill_total,
+                                               'reason', 'month is locked') ORDER BY b.bill_date), '[]'::jsonb)
+  INTO v_kept
+  FROM kaarbar_bills b WHERE b.import_id = ANY (v_imports) AND money_month_locked(b.bill_date);
+
+  SELECT count(*), COALESCE(sum(CASE WHEN kind = 'return' THEN -bill_total ELSE bill_total END), 0)
+  INTO v_removed, v_total
+  FROM kaarbar_bills WHERE import_id = ANY (v_imports) AND NOT money_month_locked(bill_date);
+  DELETE FROM kaarbar_bills WHERE import_id = ANY (v_imports) AND NOT money_month_locked(bill_date);
+
+  UPDATE kaarbar_imports SET undone_at = now(), undone_by_username = current_actor_username(), undo_kept = v_kept
+  WHERE id = ANY (v_imports);
+  PERFORM write_activity('kaarbar.customer_merge_undone', 'kaarbar_import', v_ckey, 'Kaarbar old sales',
+    format('Undid the merge of customer %s: removed %s old bills (%s)%s', v_ckey, v_removed, money_short(v_total),
+           CASE WHEN jsonb_array_length(v_kept) > 0 THEN format(', kept %s in locked months', jsonb_array_length(v_kept)) ELSE '' END),
+    jsonb_build_object('customer_key', v_ckey, 'removed', v_removed, 'total', v_total, 'kept', v_kept));
+  RETURN jsonb_build_object('removed', v_removed, 'total', v_total, 'kept', v_kept);
+END;
+$function$;
+
 -- money_ledger (view)
 CREATE OR REPLACE VIEW money_ledger AS
 SELECT source,
@@ -1091,8 +1384,153 @@ SELECT source,
   WHERE money_can_view();
 
 -- ---------------------------------------------------------------------------
--- 3. The Batch 74 helpers, columns and rules go.
+-- 3. The receipts' notes back to what the merge had kept.
 -- ---------------------------------------------------------------------------
+UPDATE kaarbar_bills b SET note = NULLIF(v.old_note, '')
+FROM (VALUES
+  ($kb$SS0859$kb$, DATE '2026-05-28', $kb$Yeasin - (৳10,000/-);$kb$, $kb$Yeasin - (৳10,000/-);
+14 December 2025.$kb$),
+  ($kb$SS0866$kb$, DATE '2025-11-21', $kb$Yeasin - (৳10,000/-);$kb$, $kb$Yeasin - (৳10,000/-);
+14 December 2025.$kb$),
+  ($kb$SS0841$kb$, DATE '2025-10-05', $kb$Yeasin - (৳10,000/-);$kb$, $kb$Yeasin - (৳10,000/-);
+14 December 2025.$kb$),
+  ($kb$SS0821$kb$, DATE '2025-09-02', $kb$Yeasin - (৳10,000/-);$kb$, $kb$Yeasin - (৳10,000/-);
+14 December 2025.$kb$),
+  ($kb$SS0820$kb$, DATE '2025-08-31', $kb$Yeasin - 12 October$kb$, $kb$Yeasin - 12 October
+10,000$kb$),
+  ($kb$SS1074$kb$, DATE '2026-08-22', $kb$1000.00 credited to A/C 4002****54309 at 2026-08-26$kb$, $kb$1000.00 credited to A/C 4002****54309 at 2026-08-26
+Dear customer, Transfer Misc. Transaction of BDT 1000.00 credited to A/C 4002****54309 at
+2026-09-03 15:16. Balance: BDT 7924.81.
+Dear customer, Transfer Misc. Transaction of BDT 1000.00 credited to A/C 4002****54309 at
+2026-09-03 23:54. Balance: BDT 8924.81.
+৳900 Bank transfer$kb$),
+  ($kb$SS0991$kb$, DATE '2026-06-09', $kb$Bank Transfer 1000$kb$, $kb$Bank Transfer 1000
+Bank Transfer 1450$kb$),
+  ($kb$SS0891$kb$, DATE '2026-05-10', $kb$Max 40% Black Friday Sale Offer plus an additional Max 10% off on top of the Combo offer.$kb$, $kb$Max 40% Black Friday Sale Offer plus an additional Max 10% off on top of the Combo offer.
+Trx: CLI49DZ9GM$kb$),
+  ($kb$SS0924$kb$, DATE '2026-05-10', $kb$Trx: DC28LPMH80; 1000/-$kb$, $kb$Trx: DC28LPMH80; 1000/-
+Trx: DD31QPF1K9; 1000/-
+Trx: BA0003978692
+৳1000 Received$kb$),
+  ($kb$SS0865$kb$, DATE '2026-05-10', $kb$40% Black Friday Sale Offer plus an additional 5% off on top of the$kb$, $kb$40% Black Friday Sale Offer plus an additional 5% off on top of the
+Combo offer.
+Installment 1 : 2000 ;
+Trx: CLB123YKMF$kb$),
+  ($kb$SS1041$kb$, DATE '2026-07-24', $kb$CASH 1000$kb$, $kb$CASH 1000
+Bank 1250
+You have received deposit from iBanking of Tk 1,400.00 from Bank Asia Internet Banking. Fee Tk
+0.00. Balance Tk 6,970.58. TrxID DHI9KH1HVN at 18/08/2026 15:10$kb$),
+  ($kb$SS0935$kb$, DATE '2026-03-30', $kb$2000 Received; CSH.$kb$, $kb$2000 Received; CSH.
+2100 Received ; DF762JUD7K$kb$),
+  ($kb$SS0897$kb$, DATE '2026-01-03', $kb$৳ 2500: bKash(Trx: DAI491Z9SM)$kb$, $kb$৳ 2500: bKash(Trx: DAI491Z9SM)
+৳ 1450: bKash (Trx: DAP2GMZF0O)$kb$),
+  ($kb$SS0893$kb$, DATE '2025-12-26', $kb$Winter Sale '25. Max. 20% Discount.$kb$, $kb$Winter Sale '25. Max. 20% Discount.
+৳4250 Has Been Received.
+৳500 from a previous payment has been adjusted toward this order.
+TOTAL = ৳4750$kb$),
+  ($kb$SS0889$kb$, DATE '2025-12-15', $kb$Payment Received. TRX: CLH08CEZGU$kb$, $kb$Payment Received. TRX: CLH08CEZGU
+(৳500 received will be adjusted in your next purchase.)$kb$),
+  ($kb$SS1046$kb$, DATE '2026-07-27', $kb$Dear Sir, your A/C ***7479 credited (Fund Transfer) by Tk2,400.00 on 27-07-2026 11:18:31 PM$kb$, $kb$Dear Sir, your A/C ***7479 credited (Fund Transfer) by Tk2,400.00 on 27-07-2026 11:18:31 PM
+C/B Tk19,595.12. NexusPay https://bit.ly/nexuspay$kb$),
+  ($kb$SS1028$kb$, DATE '2026-07-17', $kb$Dear Sir, your A/C ***7479 credited (Fund Transfer) by Tk4,500.00 on 17-07-2026 04:43:34 PM$kb$, $kb$Dear Sir, your A/C ***7479 credited (Fund Transfer) by Tk4,500.00 on 17-07-2026 04:43:34 PM
+C/B Tk17,195.12. NexusPay https://bit.ly/nexuspay$kb$),
+  ($kb$SS1095$kb$, DATE '2026-09-16', $kb$#ThankYou50$kb$, $kb$#ThankYou50
+Discount ৳50$kb$),
+  ($kb$SS1071$kb$, DATE '2026-08-21', $kb$৳5000 Paid$kb$, $kb$৳5000 Paid
+DHP2S9UO2O$kb$),
+  ($kb$SS1058$kb$, DATE '2026-08-03', $kb$৳1000$kb$, $kb$৳1000
+৳5000 (DHP2S9UO2O)$kb$),
+  ($kb$SS0904$kb$, DATE '2026-01-14', $kb$+ 1500 CASH - 11/11/25$kb$, $kb$+ 1500 CASH - 11/11/25
++ 1000 AB Bank ; 16/12; 12:04;
++ 3000 bKSH; TRX: DAF15VTCJP$kb$),
+  ($kb$SS0996$kb$, DATE '2026-06-24', $kb$৳3000 Pre paid (Curtain)$kb$, $kb$৳3000 Pre paid (Curtain)
+৳3000 from 01799369121.
+DFO6NEUBHG$kb$),
+  ($kb$SS0936$kb$, DATE '2026-04-01', $kb$Nagad:- ৳1000$kb$, $kb$Nagad:- ৳1000
+Nagad:- ৳1210$kb$),
+  ($kb$SS1042$kb$, DATE '2026-07-25', $kb$You have received Tk 2,780.00 from 01642110182. Fee Tk 0.00. Balance Tk 30,525.84. TrxID$kb$, $kb$You have received Tk 2,780.00 from 01642110182. Fee Tk 0.00. Balance Tk 30,525.84. TrxID
+DHS9VK8CAN at 28/08/2026 23:37$kb$),
+  ($kb$SS0919$kb$, DATE '2026-02-05', $kb$Upto 15% Pre Summer Discount$kb$, $kb$Upto 15% Pre Summer Discount
+Trx: DB50SE7VB4$kb$),
+  ($kb$SS0848$kb$, DATE '2026-05-11', $kb$20 OCTOBER - ৳1500; 15 NOVEMBER - ৳2000;$kb$, $kb$20 OCTOBER - ৳1500; 15 NOVEMBER - ৳2000;
+19 NOVEMBER - ৳150;
+12 March - ৳2000;
+12 May - ৳2000;$kb$),
+  ($kb$SS1070$kb$, DATE '2026-08-19', $kb$DHI0KF8S9U ৳1000$kb$, $kb$DHI0KF8S9U ৳1000
+DIA5DAY18T ৳500$kb$),
+  ($kb$SS0968$kb$, DATE '2026-05-12', $kb$DEQ9MFCT3X$kb$, $kb$DEQ9MFCT3X
+৳4800$kb$),
+  ($kb$SS0954$kb$, DATE '2026-05-08', $kb$Vitamin C - ৳400 Discount$kb$, $kb$Vitamin C - ৳400 Discount
+paid : ৳3500
+DEQ9MFCT3X
+৳4800$kb$),
+  ($kb$SS1059$kb$, DATE '2026-08-08', $kb$৳3,300; TrxID: DH8790PDUZ$kb$, $kb$৳3,300; TrxID: DH8790PDUZ
+৳1,030; TrxID: DH92AFMKSC
+৳200
+Tk 1,900.00 DI698BYO7F
+৳100 Return পােব।$kb$),
+  ($kb$SS0989$kb$, DATE '2026-06-09', $kb$DELIVERY CHARGE FREE$kb$, $kb$DELIVERY CHARGE FREE
+55+13 ডলভাির ী + কড চায$kb$),
+  ($kb$SS0803$kb$, DATE '2025-08-14', $kb$18/07 - 1000 Received (bkash); 18/09 - 2100 Received (bkash); 14/11- 2000 Received (Bkash)$kb$, $kb$18/07 - 1000 Received (bkash); 18/09 - 2100 Received (bkash); 14/11- 2000 Received (Bkash)
+24/12- 1085 Received (Bkash)$kb$),
+  ($kb$SS0906$kb$, DATE '2026-01-19', $kb$50 TK off as 1st Order.$kb$, $kb$50 TK off as 1st Order.
+Trx: DAM9D9J1L1$kb$),
+  ($kb$SS1031$kb$, DATE '2026-07-17', $kb$You have received Tk 682.40 from 01718006369. Fee Tk 0.00. Balance Tk 13,618.44. TrxID$kb$, $kb$You have received Tk 682.40 from 01718006369. Fee Tk 0.00. Balance Tk 13,618.44. TrxID
+DGH1H24ZOT at 17/07/2026 23:20$kb$),
+  ($kb$SS1034$kb$, DATE '2026-07-18', $kb$PRE - ORDER$kb$, $kb$PRE - ORDER
+FB: Mubasshiratul Moomtahina
+Trx: DG806GJI9M$kb$),
+  ($kb$1108$kb$, DATE '2026-09-28', $kb$৳49 Discount for first online order$kb$, $kb$৳49 Discount for first online order
+You have received payment Tk 2,450.00 from 0170XXXXX0811. Fee Tk 0.00. Balance Tk 2,474.12.
+TrxID DJ53G5B781 at 05/10/2026 14:13$kb$),
+  ($kb$SS0978$kb$, DATE '2026-05-22', $kb$EID MUBARAK -$kb$, $kb$EID MUBARAK -
+CASH$kb$),
+  ($kb$SS0890$kb$, DATE '2025-12-15', $kb$Pre-order Trx: CLF95XIAXP$kb$, $kb$Pre-order Trx: CLF95XIAXP
+Trx: DCI49GFI24 (৳1250)$kb$),
+  ($kb$SS1076$kb$, DATE '2026-08-22', $kb$ORAL B SENSITIVEX GENTLE CLEAN - FREE$kb$, $kb$ORAL B SENSITIVEX GENTLE CLEAN - FREE
+DJ70JPH5B8$kb$),
+  ($kb$1102$kb$, DATE '2026-09-22', $kb$Hello, Hereʼs a Tk. 350/- coupon for you! 🎁$kb$, $kb$Hello, Hereʼs a Tk. 350/- coupon for you! 🎁
+Coupon Code: #THANKYOU350
+How to use: You can use the coupon on 3 separate purchases:
+• Tk. 150 off on your 1st purchase ✅
+• Tk. 100 off on your 2nd purchase
+• Tk. 100 off on your 3rd purchase
+Valid until: 31 December 2026
+Just show this coupon and mention the code #THANKYOU350 when making your purchase.$kb$),
+  ($kb$SS0881$kb$, DATE '2025-11-30', $kb$Winter Sale '25$kb$, $kb$Winter Sale '25
+TrxID: CLL2C6B6RU$kb$),
+  ($kb$SS0817$kb$, DATE '2025-08-31', $kb$PAID 2000 - 26/09 CSH$kb$, $kb$PAID 2000 - 26/09 CSH
+PAID 5000 - 26/11 Bkash
+PAID 2160 - 21/12 Bkash$kb$),
+  ($kb$SS1030$kb$, DATE '2026-07-17', $kb$Dear Sir, your A/C ***7479 credited (NPSB Internet Banking Fund Transfer) by Tk5,000.00 on$kb$, $kb$Dear Sir, your A/C ***7479 credited (NPSB Internet Banking Fund Transfer) by Tk5,000.00 on
+06-08-2026 12:38:52 PM C/B Tk5,085.12. NexusPay https://bit.ly/nexus$kb$),
+  ($kb$SS1027$kb$, DATE '2026-07-16', $kb$Tk 1,500.00 DGG2G0MTFK$kb$, $kb$Tk 1,500.00 DGG2G0MTFK
+Tk 1,000.00 DGI2HMWRJ
+Tk 450$kb$),
+  ($kb$SS0869$kb$, DATE '2026-05-11', $kb$40% Black Friday Sale Offer plus an additional 5% off on top of the Combo offer.$kb$, $kb$40% Black Friday Sale Offer plus an additional 5% off on top of the Combo offer.
+FROM ISLAMI BANK 29 NOV; 12:43
+৳6900$kb$),
+  ($kb$SS0873$kb$, DATE '2026-05-11', $kb$FROM ISLAMI BANK 29 NOV; 12:43$kb$, $kb$FROM ISLAMI BANK 29 NOV; 12:43
+৳6900
+125 Delivery Charge$kb$),
+  ($kb$SS0879$kb$, DATE '2026-05-11', $kb$MAX 40% Black Friday off plus an additional MAX 5% off on top of the Combo offer with$kb$, $kb$MAX 40% Black Friday off plus an additional MAX 5% off on top of the Combo offer with
+Shampoo and Conditioner.$kb$),
+  ($kb$SS0876$kb$, DATE '2026-02-04', $kb$Payment (৳11,000/-) Has Been Received.$kb$, $kb$Payment (৳11,000/-) Has Been Received.
+*Bank Transfer*
+21 January 2025$kb$)
+) AS v(bill_no, bill_date, old_note, note)
+WHERE b.bill_no = v.bill_no AND b.bill_date = v.bill_date AND b.note = v.note;
+
+-- ---------------------------------------------------------------------------
+-- 4. The Batch 74 helpers, columns and rules go.
+-- ---------------------------------------------------------------------------
+DROP TRIGGER IF EXISTS kaarbar_order_guard ON orders;
+DROP TRIGGER IF EXISTS kaarbar_payment_guard ON order_payments;
+DROP TRIGGER IF EXISTS kaarbar_item_cost_changed ON kaarbar_items;
+DROP FUNCTION IF EXISTS kaarbar_order_guard();
+DROP FUNCTION IF EXISTS kaarbar_payment_guard();
+DROP FUNCTION IF EXISTS kaarbar_item_cost_changed();
+DROP FUNCTION IF EXISTS kaarbar_convert_bills(date, text);
 DROP FUNCTION IF EXISTS kaarbar_convert_bills(date);
 DROP FUNCTION IF EXISTS kaarbar_due_payment_changed();
 DROP FUNCTION IF EXISTS kaarbar_apply_due_payments(text);
@@ -1116,6 +1554,41 @@ ALTER TABLE order_item_costs ADD CONSTRAINT order_item_costs_source_check
 ALTER TABLE order_payments DROP CONSTRAINT IF EXISTS order_payments_source_check;
 ALTER TABLE order_payments ADD CONSTRAINT order_payments_source_check
   CHECK (source = ANY (ARRAY['manual', 'mark_paid', 'status_paid', 'steadfast_cod', 'store_wallet']));
+
+-- ---------------------------------------------------------------------------
+-- 5. The cost corrections THIS file made go back (the list Batch 74 wrote
+--    down), and only while they still hold the new value. Corrections Naeem
+--    had already run before Batch 74 stay.
+-- ---------------------------------------------------------------------------
+DO $undo$
+BEGIN
+  IF to_regclass('public.batch74_cost_fixes') IS NULL THEN
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT 1 FROM batch74_cost_fixes WHERE fix = 'cotton_pads_item') THEN
+    UPDATE kaarbar_items
+       SET cost_per_pack = 200, unit_costs = jsonb_set(unit_costs, '{pcs}', '200'::jsonb), updated_at = now()
+     WHERE id = '9e1befe9-5725-41a4-a9f6-3e3864cf7c87' AND cost_per_pack = 2.50 AND unit_costs ->> 'pcs' = '2.5';
+  END IF;
+  IF EXISTS (SELECT 1 FROM batch74_cost_fixes WHERE fix = 'cotton_pads_buying_price') THEN
+    UPDATE product_buying_prices SET unit_cost_bdt = 200, updated_at = now()
+     WHERE id = '0838e57e-58e9-4c14-abcf-2a7ebf41c8c9' AND unit_cost_bdt = 2.50;
+  END IF;
+  IF EXISTS (SELECT 1 FROM batch74_cost_fixes WHERE fix = 'fish_oil') THEN
+    UPDATE kaarbar_items SET unit_costs = jsonb_set(unit_costs, '{pcs}', '18'::jsonb), updated_at = now()
+     WHERE id = '6261cb25-8fae-414d-8841-caead26c5da8' AND unit_costs ->> 'pcs' = '7';
+  END IF;
+  IF EXISTS (SELECT 1 FROM batch74_cost_fixes WHERE fix = 'boj_eye_serum') THEN
+    UPDATE kaarbar_items SET cost_per_pack = 1180, updated_at = now()
+     WHERE id = '582c1762-c5f7-4829-b0a2-a761b9533af6' AND cost_per_pack = 393.33;
+  END IF;
+  IF EXISTS (SELECT 1 FROM batch74_cost_fixes WHERE fix = 'hair_cap') THEN
+    UPDATE kaarbar_items SET unit_costs = jsonb_set(unit_costs, '{pcs}', '5'::jsonb), updated_at = now()
+     WHERE id = '15c077dc-ec4f-4014-ab70-1d292d25e982' AND unit_costs ->> 'pcs' = '1';
+  END IF;
+END;
+$undo$;
+DROP TABLE IF EXISTS batch74_cost_fixes;
 
 COMMIT;
 

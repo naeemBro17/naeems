@@ -21,7 +21,10 @@ export interface OrderPayment {
   trx_id: string | null;
   paid_at: string;
   note: string | null;
-  source: 'manual' | 'mark_paid' | 'status_paid' | 'steadfast_cod' | 'store_wallet';
+  /** Batch 74: 'kaarbar_bill' = what was paid on the old Kaarbar bill;
+   *  'previous_payment' = a share of a previous-balance payment put on an
+   *  old Kaarbar order. Both are read-only history, never money again. */
+  source: 'manual' | 'mark_paid' | 'status_paid' | 'steadfast_cod' | 'store_wallet' | 'kaarbar_bill' | 'previous_payment';
   created_by_username: string | null;
   updated_by_username: string | null;
 }
@@ -123,8 +126,32 @@ export async function fetchOrderPayments(orderId: string): Promise<OrderPayment[
 }
 
 /** Every order's payments (staff list views) — null before migration-033. */
-export async function fetchAllPayments(): Promise<Map<string, OrderPayment[]> | null> {
-  const { data, error } = await supabase.from('order_payments').select(PAYMENT_SELECT);
+/** Batch 74: the payment rows that come with an old Kaarbar order. */
+export const KAARBAR_PAYMENT_SOURCES: readonly OrderPayment['source'][] = ['kaarbar_bill', 'previous_payment'];
+
+/** Batch 74: a payment row that can't be changed or deleted (history). */
+export function isHistoryPayment(p: Pick<OrderPayment, 'source'>): boolean {
+  return KAARBAR_PAYMENT_SOURCES.includes(p.source);
+}
+
+/** Batch 74: the title of a history payment row, or null for a normal one.
+ *  "Paid in Kaarbar (Cash)"; a previous-balance share says which payment
+ *  it came from: "From a previous-balance payment, 1 Dec 2026". */
+export function historyPaymentTitle(p: Pick<OrderPayment, 'source' | 'method' | 'paid_at'>): string | null {
+  if (p.source === 'kaarbar_bill') return `Paid in Kaarbar (${PAYMENT_METHOD_NAMES[p.method]})`;
+  if (p.source === 'previous_payment') {
+    const day = new Date(p.paid_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', year: 'numeric' });
+    return `From a previous-balance payment, ${day}`;
+  }
+  return null;
+}
+
+/** Every order's payments, by order. Batch 74: 'website' leaves out the
+ *  rows of old Kaarbar bills (about 300; loaded with those orders only). */
+export async function fetchAllPayments(part: 'website' | 'kaarbar' = 'website'): Promise<Map<string, OrderPayment[]> | null> {
+  const base = supabase.from('order_payments').select(PAYMENT_SELECT);
+  const list = `(${KAARBAR_PAYMENT_SOURCES.join(',')})`;
+  const { data, error } = await (part === 'kaarbar' ? base.in('source', [...KAARBAR_PAYMENT_SOURCES]) : base.not('source', 'in', list));
   if (error) return null;
   const map = new Map<string, OrderPayment[]>();
   for (const row of (data ?? []) as Record<string, unknown>[]) {

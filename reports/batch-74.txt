@@ -1,0 +1,258 @@
+BATCH 74 (Step 2 of 2) — Old Kaarbar bills become real orders
+Branch: feature/batch-74-kaarbar-orders   Version 1.74.0
+Step 1's check and plan: reports/batch-74-step1.txt
+
+=====================================================================
+WHAT NAEEM MUST DO, IN ORDER
+=====================================================================
+1. Merge the PR (Vercel deploys). The new screens work with or without
+   the SQL: until it runs there are simply no Kaarbar orders.
+2. Run supabase/migration-070-batch74.sql in Supabase — the WHOLE file,
+   once, in the SQL Editor. Send Claude the last line it shows. It should
+   look like this (numbers from the dry run on 4 Dec):
+     Old bills now orders: 309 (not yet: 0) | Orders by source: kaarbar 309,
+     web 26, facebook 22, shop 15, whatsapp 3 | Profit all time: 278821.91 |
+     Customers owe: 53418.00 | Money check difference: 0.00 |
+     Notes on old orders: 195
+3. Open Orders -> pick Aug 2025; open Tamanna Bhuiyan's page; open
+   Reports -> Sales -> All time.
+4. Merge the "Borsha" Kaarbar statement on the Borsha customer with
+   number 01813111440 (bill SS0934, ৳4,030, 30 Mar 2026 — it is NOT on the
+   site yet). After this batch, a merge turns the bills into orders at
+   once; nothing else to run.
+5. One tap: Customers -> Borsha -> MORE -> "Merge with another customer"
+   to join the two "Borsha" accounts with the same number 01813111440
+   (made 25 Oct and 20 Nov). I did not merge them.
+
+=====================================================================
+1. WHAT I DID
+=====================================================================
+Checked your decisions on the live database (read only):
+  - Janata Pharmacy: previous balance now ৳0 (your ৳1,000 correction). OK.
+  - Radiya Borsha: her 8 bills are in the archive on her account
+    (SS0864, 0868, 0902, 0905, 0929, 0943, 0967, 0981), not yet orders. OK.
+    (Step 1 said "9 bills" for Radiya + Borsha together; Radiya has 8.)
+  - SS0934 "Borsha" (৳4,030, 30 Mar 2026): NOT in the archive. Please merge
+    the Borsha statement on the 01813111440 customer (step 4 above).
+  - Atiya ৳3 (SS1003): merged. OK.
+
+The final SQL (migration-070-batch74.sql; undo in migration-070-batch74-undo.sql):
+  1. Your four cost corrections first, each only while the old wrong
+     value is still there. On live, Cotton Pads and Fish Oil were already
+     corrected; BoJ Revive and the hair cap were not. The file writes down
+     which ones it really changed, so the undo puts back only those.
+  2. Old bills (before 1 Oct 2026) become Delivered orders, source
+     "Kaarbar", number SS + 4 digits, with the same lines, totals and
+     costs. What was paid on a bill is one CASH payment "Paid in Kaarbar"
+     on the bill date (your decision). Previous-balance payments stay one
+     entry each and are applied to the customer's unpaid old orders,
+     oldest first.
+  3. Cash, but not money again: "Paid in Kaarbar" and previous-balance
+     shares are inside the opening balances, so the Money ledger skips
+     both by their kind (not by method). The ledger feeds every account
+     balance, the Cash / bKash / bank split, Reports, Home and the Money
+     check; Steadfast payouts never read old orders. Proved: 0 of them in
+     the ledger, money_position() identical.
+  4. Database guards: an old order stays Delivered ("Old Kaarbar orders
+     stay Delivered."); its source can't change and no order can become
+     Kaarbar; it can't be moved to or linked with a customer login, or
+     booked on Steadfast; it can't be deleted ("Use Undo merge on the
+     customer to remove old Kaarbar bills."); "Paid in Kaarbar" and the
+     shares can't be edited or deleted by hand. Editing lines, prices,
+     discount and delivery still works (no stock, no Telegram).
+  5. Undo merge removes that customer's Kaarbar orders too (lines, costs,
+     payments, shares, notes), then the archive bills, and applies their
+     previous-balance payments again. It refuses if real money was
+     recorded on one of those orders since.
+  6. A new Merge old data turns the merged bills into orders at once, in
+     the same save.
+  7. A cost fix on a Kaarbar item later (8 items still have a ৳1 cost)
+     reaches every converted line of it by itself.
+  8. Due reminder: links only to the latest unpaid WEBSITE order (never an
+     old one), else no link. The amount stays the customer's full due.
+
+Screens (old orders look like website orders; one neutral grey "Kaarbar" tag):
+  - Orders list: old orders in their own months with the tag. They are NOT
+    in the main load (about 300 orders); they are read once per visit, only
+    for a month before October 2026, All, a search, or the "Kaarbar"
+    source filter. The month bar reaches back to Aug 2025 with one tiny read.
+  - Order page: "Old Kaarbar bill" under the status; Edit, Add payment,
+    Profit, Print and the note stay. Hidden: Careful actions (return,
+    move, delete), courier history (fraud) card, note to customer,
+    courier lines. "Paid in Kaarbar (Cash)" and "From a previous-balance
+    payment, 1 Dec 2026" are read-only rows. The note box has several
+    lines (Kaarbar notes do).
+  - Edit order: source shows "Kaarbar (old bill). The source can't be
+    changed."; no "Use wallet balance".
+  - Customer page: old orders are in ORDERS with their due (Tamanna's
+    SS1105 shows no due = Paid). OLD PURCHASES shows a receipt only for a
+    bill that is not an order yet, says "All of them are in ORDERS below",
+    and keeps Undo this merge. "Previous balance" shows only the part not
+    on an old order.
+  - Merge old data: a plain warning before Merge when the bills ask more
+    than the previous balance holds (see Design decisions).
+  - Reports -> Sales and its Excel: "Kaarbar" in By source; All time and
+    any dates back to Aug 2025 include the old orders (the report already
+    reads every order). P&L: the "old Kaarbar" lines hide themselves when
+    there are none left (totals unchanged).
+  - Customers list / dashboard: counts and "spent" now include old orders
+    (matches Kaarbar); dashboard tiles are today / this month only, so
+    they don't change.
+
+=====================================================================
+NOTES ON OLD RECEIPTS
+=====================================================================
+  - The PDFs: "C:\Users\USER\Downloads\Karbar All Party\part 1" (66 PDFs,
+    198 bills). Only part 1 is on this PC.
+  - Archive before: 195 of 309 bills have a note.
+  - What was wrong: the statement reader kept only the FIRST line of a
+    Remarks. Kaarbar prints a long note on several lines (e.g. "40% Black
+    Friday Sale Offer plus ... / Combo offer. / Installment 1 : 2000 ; /
+    Trx: CLB123YKMF"). Not the merge screen (it sends what it reads), and
+    not the 200-letter cut (the longest kept note was 92 letters). Fixed in
+    src/lib/kaarbar/oldSales.ts (every line, max 1,000 letters, Bangla
+    pieces cleaned); the merge function now keeps 1,000 letters; tests in
+    batch54.test.ts.
+  - Of the 159 archive bills with a PDF here: Kaarbar has a note on 104,
+    the site had 104 — 48 of them cut to the first line. No note was
+    missing entirely.
+  - After the SQL: 195 archive notes, 48 now whole; all 195 are the old
+    orders' private notes (staff only).
+  - 150 archive bills have no PDF on this PC (91 of them have a note, which
+    may also be cut). If "part 2" exists, put it next to part 1 and ask
+    Claude to run scripts/kaarbar-notes.ts again.
+  - Could not place: SS0934 "Borsha" — "First order delivery charge FREE."
+    (the bill is not merged yet; a merge after this batch keeps it whole).
+
+=====================================================================
+DRY RUN (live database, one transaction, rolled back; then checked live
+is unchanged: no SS orders, no new triggers / table, BoJ still ৳1,180)
+=====================================================================
+"Before" = live after the four cost corrections only.
+  1 No stock moves ............ PASS  products, options, lots, units,
+                                       order_item_lots, shortfalls,
+                                       unstocked, stock movements identical
+  2 Nothing sent .............. PASS  0 Telegram/HTTP requests, activity,
+                                       wallet, promo, customer notes,
+                                       reminders, money entries identical
+  3 Customers never see them .. PASS  as Tamanna: 0 old orders, lines,
+                                       payments, notes, history (she sees
+                                       her 1 website order)
+  4 Profit unchanged .......... PASS  every month Aug 2025-Dec 2026 and all
+                                       time (৳2,78,821.91), money_profit_parts
+                                       and profit_month; 0 line-cost
+                                       differences in 614 lines
+  5 money_position() .......... PASS  identical, byte for byte (difference 0)
+  6 Dues per customer ......... PASS  0 differ; total ৳53,418
+  7 Archive kept, undo exact .. PASS  after undo (twice) every snapshot
+                                       equals live before the file,
+                                       cost corrections included
+  8 Safe to run twice ......... PASS  second run converted 0
+  9 Website orders untouched .. PASS  orders, lines, costs, payments identical
+  Extra, all PASS:
+  - 309 orders, 614 lines; 304 "Paid in Kaarbar" payments, all Cash,
+    ৳10,05,937; 7 old orders unpaid = ৳20,245 (Kaarbar's own unpaid).
+  - Tamanna: 3 previous-balance payments (৳2,000 + ৳2,000 + ৳1,950) on
+    SS1105 -> Paid.
+  - Previous-balance payment ৳1,000 for Alifa: SS0820 ৳5,300 -> ৳4,300,
+    not money twice, Money check 0; deleted -> back.
+  - Old order edited +৳100, then ৳100 Cash received: Money check 0 both
+    times; the Cash payment counts in Money (1 ledger row).
+  - Cost fix Fish Oil ৳7 -> ৳8: profit moved by exactly quantity × ৳1 in
+    the 4 months with Fish Oil (Aug 2025 ৳200, Sep ৳800, May 2026 ৳1,200,
+    Aug ৳400); back to ৳7 -> identical.
+  - Undo merge on Tamanna: money_position, profit, dues and stock are
+    exactly what today's Undo merge gives without the conversion. Merging
+    her bills again: 7 orders at once, shares back on SS1105, everything
+    back to identical.
+  - Guards: all refused (status, reopen, cancel, returned, source in/out,
+    Steadfast, customer login, move, delete, new Kaarbar order, edit /
+    delete "Paid in Kaarbar"). admin_delete_orders also stops at its
+    Safety Lock.
+
+=====================================================================
+REPORTS -> SALES ALL TIME vs KAARBAR (after the SQL)
+=====================================================================
+                Kaarbar        Site after SQL   Difference
+  entries       374            374              0
+  total         ৳12,11,297     ৳12,09,735       ৳1,562
+  received      ৳11,59,698     ৳11,56,317       ৳3,381
+  unpaid        ৳51,599        ৳53,418          -৳1,819
+Every taka:
+  - SS0934 Borsha not merged: -1 entry, -৳4,030 total, -৳4,030 received.
+  - Riya Silvia: site ৳1 less (total and received). You said leave it.
+  - Tisha ৳650: site has the cash advance Kaarbar lacks: +৳650 received,
+    -৳650 unpaid. Site is right.
+  - One new website order placed on 4 Dec after the Kaarbar export
+    (+1 entry, +৳2,469, unpaid). Not in Kaarbar yet.
+  Check: 12,11,297 - 4,030 - 1 + 2,469 = 12,09,735.
+         11,59,698 - 4,030 - 1 + 650 = 11,56,317.
+         51,599 - 650 + 2,469 = 53,418.
+After you merge SS0934 only the ৳1, the ৳650 and new orders remain.
+
+=====================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+=====================================================================
+supabase/migration-070-batch74.sql — run it WHOLE, once, in the SQL Editor,
+AFTER merging the PR. One transaction, safe to run twice. (Undo, if ever
+needed: supabase/migration-070-batch74-undo.sql, whole.)
+
+=====================================================================
+3. WHAT I COULD NOT FINISH
+=====================================================================
+  - SS0934 is not merged (needs the Borsha statement; your step 4).
+  - Notes of 150 bills: their PDFs ("part 2"?) are not on this PC.
+  - Browser tests: the live shop has no Kaarbar orders before the SQL, and
+    this batch writes nothing to Supabase, so e2e/batch-74.spec.ts answers
+    made-up old orders in the browser (list, order page, Tamanna's page).
+    The database side was proven in the rolled-back dry run instead.
+    No full npm run verify (bandwidth rule): verify:quick green — build OK,
+    vitest 1069/1069, e2e batch-74 3/3; the file was run once more after
+    the last screen fix (3/3).
+
+=====================================================================
+4. WHAT I FOUND ALONG THE WAY
+=====================================================================
+  - The reader's note bug (above) — fixed.
+  - Kaarbar Purchase / Payment Out are only inside the opening (Step 1).
+  - The bulk "Undo old sales" / "Undo customers" (Batch 50) don't know old
+    orders; they work only on bulk imports, of which none exist now.
+  - The second guard for reminder links treats any "SS1234"-style number
+    as an old order; if you ever set the website order number format to
+    "SS", tell Claude.
+  - A previous-balance share shows as "Paid ৳500 (Other)" in the pills at
+    the top of the order (its method). The payment row says plainly what
+    it is.
+  - Customer page stats (Orders / Total spent) count old orders after the
+    SQL — that is what Kaarbar shows.
+
+=====================================================================
+5. DESIGN DECISIONS
+=====================================================================
+  - The Money check counts old orders inside the opening previous
+    balances (Step 1 design), so it never moves; edits and real payments
+    on old orders are added so it stays balanced (tested).
+  - A previous-balance payment stays ONE money entry; its shares on old
+    orders are linked rows, re-applied automatically when a payment is
+    added, deleted or moved by a customer merge.
+  - Merge warning when bills' due > previous balance: the merge still
+    works; the customer page then shows the extra as a CREDIT while the
+    total due stays the same (no customer is in that case today). Set the
+    previous balance first if Kaarbar's due is right.
+  - Undo of the cost corrections: only the ones this file made (you had
+    run two already), so the undo never changes what was there before.
+  - Old orders use "hand delivered", no address (Kaarbar had none) — the
+    order page hides the empty address.
+  - Loading old orders on demand keeps the Orders tab's usual download the
+    same size; after a change to an old order they are read again once.
+
+=====================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+=====================================================================
+  1. Paged order lists (medium): the Orders tab still downloads every
+     website order at once; with growth this costs bandwidth and phone time.
+  2. Keep Kaarbar in step until you stop using it (small): a weekly
+     "compare with Kaarbar export" page would have caught Janata's ৳1,000
+     and Tisha's ৳650 the day they happened.
+  3. Merge drafts saved in the database (small): a half-done statement
+     merge survives a phone reload.

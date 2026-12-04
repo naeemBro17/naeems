@@ -36,6 +36,8 @@ export interface OldPurchase {
   /** When the bill was merged / imported, and whether from a customer merge. */
   merged_at: string | null;
   from_merge: boolean;
+  /** Batch 74: the order this bill became (null = not converted yet). */
+  order_number: string | null;
   lines: OldPurchaseLine[];
 }
 
@@ -64,6 +66,7 @@ export async function fetchOldPurchases(customerKey: string, phone: string): Pro
     note: textOrNull(b.note),
     merged_at: textOrNull(b.merged_at),
     from_merge: b.from_merge === true,
+    order_number: textOrNull(b.order_number),
     lines: ((b.lines ?? []) as Record<string, unknown>[]).map((l) => ({
       name: String(l.name ?? ''),
       quantity: num(l.quantity),

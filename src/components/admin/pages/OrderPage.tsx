@@ -27,7 +27,8 @@ import { invoiceFromOrder } from '../../../lib/invoice/invoiceData';
 import { CarefulActionsCard, ConfirmSheet, OrderInvoiceCard, ReopenCard, orderDigits, type CarefulAction } from '../OrderActionCards';
 import { copyToClipboard } from '../../../lib/clipboard';
 import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONE } from '../../../lib/orderStatus';
-import { DISCOUNT_REASON_LABELS, ORDER_SOURCE_LABELS, sendsByCourier } from '../../../lib/manualOrders';
+import { DISCOUNT_REASON_LABELS, ORDER_SOURCE_LABELS, isKaarbarOrder, sendsByCourier } from '../../../lib/manualOrders';
+import { forgetKaarbarOrders } from '../../../lib/kaarbarOrders';
 import { WALLET_NAMES, advanceLineLabel, isWalletMethod, orderDiscountParts } from '../../../lib/advanceDiscount';
 import type { OrderStatus, OrderWithDetails } from '../../../types';
 import { hasOwnTrackingLink, steadfastTrackingUrl } from '../../../lib/steadfastLink';
@@ -221,6 +222,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const reload = useCallback(async () => {
     if (!orderId) return;
     const [data, pays] = await Promise.all([fetchAdminOrderDetail(orderId), fetchOrderPayments(orderId)]);
+    // Batch 74: an old Kaarbar order changed: the Orders list reads them
+    // again next time.
+    if (data?.source === 'kaarbar') forgetKaarbarOrders();
     setOrder(data);
     setPayments(pays);
     onChanged();
@@ -474,6 +478,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // Batch 47: Shop/in person (and hand delivered) orders go by hand — no
   // Steadfast card and no "Book with Steadfast".
   const byCourier = order ? sendsByCourier(order) : true;
+  // Batch 74: an old Kaarbar bill: stays Delivered, never booked, never seen
+  // by the customer — only edit, payments, profit, print and the note.
+  const oldBill = isKaarbarOrder(order);
 
   // The one main action (orange) for this status.
   let primary: PagePrimaryAction | undefined;
@@ -488,8 +495,11 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // Fix 1.38.1: only the actions the database allows for this status.
   // cancel_order() takes Processing and Confirmed orders only.
   const careful: CarefulAction[] = [];
+  const addCareful = (action: CarefulAction) => {
+    if (!oldBill) careful.push(action);
+  };
   if (order && canChangeStatus && order.status === 'confirmed' && !order.steadfast_consignment_id) {
-    careful.push({
+    addCareful({
       key: 'transit',
       title: 'Mark in transit (other courier)',
       explain: 'Only if you sent it without Steadfast.',
@@ -498,7 +508,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
     });
   }
   if (order && canChangeStatus && order.status === 'shipped') {
-    careful.push({
+    addCareful({
       key: 'deliver',
       title: 'Mark delivered',
       explain: order.steadfast_consignment_id ? "Use only if Steadfast didn't update it." : 'When the customer has the parcel.',
@@ -509,7 +519,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // Batch 39: a parcel that went out and came back (Steadfast "cancelled"
   // is a return) — its goods go back to stock.
   if (order && canChangeStatus && (order.status === 'shipped' || order.status === 'delivered')) {
-    careful.push({
+    addCareful({
       key: 'return',
       title: 'Mark returned',
       explain: order.steadfast_status?.startsWith('cancelled')
@@ -520,7 +530,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
     });
   }
   if (order && canChangeStatus && (order.status === 'pending' || order.status === 'confirmed')) {
-    careful.push({
+    addCareful({
       key: 'cancel',
       title: 'Cancel order',
       explain: order.steadfast_consignment_id ? 'Stock goes back. Booked with Steadfast — cancel there too.' : 'Stock goes back to the shop.',
@@ -531,7 +541,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // Batch 47 Task 6b: an order in the wrong account (Super Admin only; the
   // database checks it too).
   if (order && isAdmin) {
-    careful.push({
+    addCareful({
       key: 'move',
       title: 'Move order to another customer',
       explain: 'For an order in the wrong account. Money, stock and Steadfast stay as they are.',
@@ -540,7 +550,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
     });
   }
   if (order && (isAdmin || (canDeleteEarly && canDeleteNow))) {
-    careful.push({
+    addCareful({
       key: 'delete',
       title: 'Delete order',
       explain: canDeleteNow
@@ -593,9 +603,20 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                   {info.admin}
                 </span>
                 <span className="adm-ocard__muted">
-                  Placed {formatDhakaDateTime(order.created_at)} · {ORDER_SOURCE_LABELS[order.source]}
+                  Placed {formatDhakaDateTime(order.created_at)}
+                  {oldBill ? ' ' : ` · ${ORDER_SOURCE_LABELS[order.source]}`}
+                  {oldBill && (
+                    <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">
+                      Kaarbar
+                    </span>
+                  )}
                 </span>
               </div>
+              {oldBill && (
+                <p className="adm-ocard__muted" data-testid="order-kaarbar-line">
+                  Old Kaarbar bill
+                </p>
+              )}
               <p className="adm-ocard__total">{formatTakaBd(order.total)}</p>
               <div className="adm-ocard__pills" data-testid="order-money-pills">
                 {paidByMethod(payments ?? []).map((row) => (
@@ -657,9 +678,12 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
               </div>
               <p className="adm-ocard__name">{order.customer_name}</p>
               <p className="adm-ocard__muted">{order.customer_phone}</p>
-              <p className="adm-ocard__address">
-                {order.address_line}, {order.thana}, {order.district}, {order.division}
-              </p>
+              {/* Batch 74: an old Kaarbar bill often has no address. */}
+              {[order.address_line, order.thana, order.district, order.division].some((part) => part.trim() !== '') && (
+                <p className="adm-ocard__address">
+                  {[order.address_line, order.thana, order.district, order.division].filter((part) => part.trim() !== '').join(', ')}
+                </p>
+              )}
               <div className="adm-ocard__buttons">
                 <a className="adm-btn adm-btn--sm" href={telHref(order.customer_phone) ?? undefined}>
                   <AdminIcon name="phone" className="adm-icon--sm" />
@@ -686,7 +710,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
               )}
             </section>
 
-            <FraudCheckCard phone={order.customer_phone} />
+            {!oldBill && <FraudCheckCard phone={order.customer_phone} />}
 
             {banner && order.steadfast_consignment_id && (
               <div className="steadfast-banner" role="status" data-testid="steadfast-banner">
@@ -982,27 +1006,34 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
             )}
 
             {/* Batch 65: a note the customer sees (My Orders and once as a card). */}
-            <NoteToCustomerCard
-              key={`${order.id}:${order.note_to_customer_at ?? ''}`}
-              orderId={order.id}
-              note={order.note_to_customer}
-              noteAt={order.note_to_customer_at}
-              seenAt={order.note_to_customer_seen_at}
-              canEdit={canChangeStatus}
-              onSaved={reload}
-            />
+            {!oldBill && (
+              <NoteToCustomerCard
+                key={`${order.id}:${order.note_to_customer_at ?? ''}`}
+                orderId={order.id}
+                note={order.note_to_customer}
+                noteAt={order.note_to_customer_at}
+                seenAt={order.note_to_customer_seen_at}
+                canEdit={canChangeStatus}
+                onSaved={reload}
+              />
+            )}
 
             {/* Tracking number and private note */}
-            <section className="adm-ocard" aria-label="Tracking number and note">
-              <h2 className="adm-ocard__title">Tracking number and note</h2>
+            <section className="adm-ocard" aria-label={oldBill ? 'Note' : 'Tracking number and note'}>
+              <h2 className="adm-ocard__title">{oldBill ? 'Note' : 'Tracking number and note'}</h2>
               {!canChangeStatus ? (
-                <p className="adm-ocard__address">
-                  Tracking: {order.tracking_number ?? '—'}
-                  <br />
+                <p className="adm-ocard__address adm-ocard__note-text">
+                  {!oldBill && (
+                    <>
+                      Tracking: {order.tracking_number ?? '—'}
+                      <br />
+                    </>
+                  )}
                   Note: {order.admin_note ?? '—'}
                 </p>
               ) : (
                 <>
+                  {!oldBill && (
                   <div className="order-admin-detail__field-row">
                     <input
                       type="text"
@@ -1021,15 +1052,29 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                       {isSavingField === 'tracking' ? <span className="spinner" aria-hidden="true" /> : 'Save'}
                     </button>
                   </div>
+                  )}
                   <div className="order-admin-detail__field-row">
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={noteInput}
-                      onChange={(e) => setNoteInput(e.target.value)}
-                      placeholder="Private note, customer never sees this"
-                      aria-label="Admin note"
-                    />
+                    {oldBill ? (
+                      // Batch 74: a Kaarbar note can have several lines.
+                      <textarea
+                        className="form-input form-textarea"
+                        rows={3}
+                        value={noteInput}
+                        onChange={(e) => setNoteInput(e.target.value)}
+                        placeholder="Private note, customer never sees this"
+                        aria-label="Admin note"
+                        data-testid="order-private-note"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={noteInput}
+                        onChange={(e) => setNoteInput(e.target.value)}
+                        placeholder="Private note, customer never sees this"
+                        aria-label="Admin note"
+                      />
+                    )}
                     <button
                       type="button"
                       className="adm-btn adm-btn--sm"

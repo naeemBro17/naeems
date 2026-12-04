@@ -39,6 +39,7 @@ export function isHandOverSource(source: OrderSource | null | undefined): boolea
  */
 export function sendsByCourier(order: Pick<Order, 'source' | 'delivery_zone' | 'steadfast_consignment_id'>): boolean {
   if (order.steadfast_consignment_id) return true;
+  if (order.source === 'kaarbar') return false;
   return !isHandOverSource(order.source) && order.delivery_zone !== 'hand_delivered';
 }
 
@@ -52,7 +53,14 @@ export const ORDER_SOURCE_LABELS: Record<OrderSource, string> = {
   shop: 'Shop',
   family: 'Family',
   other: 'Other',
+  kaarbar: 'Kaarbar',
 };
+
+/** Batch 74: an old Kaarbar bill turned into an order. It stays Delivered,
+ *  is never booked on a courier and never shown to the customer. */
+export function isKaarbarOrder(order: Pick<Order, 'source'> | null | undefined): boolean {
+  return order?.source === 'kaarbar';
+}
 
 export interface ReasonOption {
   id: DiscountReason;
@@ -205,7 +213,7 @@ export interface MonthlySummary {
 }
 
 function emptySourceCounts(): Record<OrderSource, number> {
-  return { web: 0, facebook: 0, whatsapp: 0, phone: 0, shop: 0, family: 0, other: 0 };
+  return { web: 0, facebook: 0, whatsapp: 0, phone: 0, shop: 0, family: 0, other: 0, kaarbar: 0 };
 }
 
 /** This calendar month's order activity, for the Orders tab's "This month" card

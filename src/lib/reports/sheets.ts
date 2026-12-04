@@ -159,6 +159,7 @@ const SOURCE_LABELS: Record<string, string> = {
   shop: 'Manual — Shop',
   family: 'Manual — Family',
   other: 'Manual — Other',
+  kaarbar: 'Kaarbar',
 };
 
 export function sourceLabel(source: string): string {
