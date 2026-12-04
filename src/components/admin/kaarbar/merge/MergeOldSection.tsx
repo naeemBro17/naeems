@@ -140,7 +140,7 @@ export function MergeOldSection({ customerKey, name, phone }: { customerKey: str
       </div>
       {asOrders > 0 && (
         <p className="admin-panel__description" data-testid="merge-as-orders">
-          {asOrders === bills.length ? 'All of them are' : `${asOrders} of them are`} in ORDERS below, as Kaarbar orders.
+          {asOrders === bills.length ? 'All of them are' : `${asOrders} of them are`} in ORDERS on the customer page, as Kaarbar orders.
         </p>
       )}
       {shown.map((b) => (

@@ -113,7 +113,7 @@ interface Run {
   text: string;
 }
 
-interface TextOptions {
+export interface TextOptions {
   size: number;
   weight?: InvoiceWeight;
   color?: RGB;
@@ -131,8 +131,9 @@ const graphemes = (text: string): string[] => {
   return Array.from(new Segmenter(undefined, { granularity: 'grapheme' }).segment(text), (s) => s.segment);
 };
 
-/** Text with per-character font fallback, measuring and wrapping. */
-class Writer {
+/** Text with per-character font fallback, measuring and wrapping.
+ *  Fix 74.1: also draws the customer Statement PDF. */
+export class Writer {
   readonly missing = new Set<string>();
 
   constructor(private readonly faces: Record<'latin' | 'bengali', Record<InvoiceWeight, Face>>) {}
@@ -707,13 +708,10 @@ function drawInvoice(doc: PDFDocument, w: Writer, inv: InvoiceData, shop: Invoic
   return layout;
 }
 
-/** One PDF with every invoice in order (each starts on a new page). */
-export async function buildInvoicePdf(
-  invoices: InvoiceData[],
-  shop: InvoiceShop,
-  files: InvoiceFontFiles
-): Promise<InvoicePdfResult> {
-  const doc = await PDFDocument.create();
+/** The invoice fonts embedded in `doc` (subset), with the Writer that
+ *  picks Latin or Bengali per character. Fix 74.1: shared with the
+ *  customer Statement PDF. */
+export async function createWriter(doc: PDFDocument, files: InvoiceFontFiles): Promise<Writer> {
   doc.registerFontkit(fontkit);
   const embedded = new Map<Uint8Array, Promise<Face>>();
   const face = (bytes: Uint8Array, shaped: boolean): Promise<Face> => {
@@ -733,7 +731,17 @@ export async function buildInvoicePdf(
   for (const family of ['latin', 'bengali'] as const) {
     for (const weight of weights) faces[family][weight] = await face(files[family][weight], family === 'bengali');
   }
-  const writer = new Writer(faces);
+  return new Writer(faces);
+}
+
+/** One PDF with every invoice in order (each starts on a new page). */
+export async function buildInvoicePdf(
+  invoices: InvoiceData[],
+  shop: InvoiceShop,
+  files: InvoiceFontFiles
+): Promise<InvoicePdfResult> {
+  const doc = await PDFDocument.create();
+  const writer = await createWriter(doc, files);
   const layout = invoices.map((inv) => drawInvoice(doc, writer, inv, shop));
 
   const title = invoices.length === 1 ? `Invoice ${invoices[0].invoiceNumber}` : `Invoices (${invoices.length})`;

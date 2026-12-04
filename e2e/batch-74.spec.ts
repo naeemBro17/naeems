@@ -230,8 +230,10 @@ test("Tamanna Bhuiyan's page: old orders in ORDERS, Paid; no frozen copies of th
     await page.setViewportSize({ width: w.width, height: w.height });
     await page.goto(`/admin/customers/${encodeURIComponent(TAMANNA)}`);
     await expect(page.getByText('SS1105').first()).toBeVisible();
-    await expect(page.getByTestId('merge-as-orders')).toContainText('All of them are in ORDERS below');
-    await expect(page.getByTestId('merge-receipt')).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/tamanna-customer-${w.name}.png`, fullPage: true });
+    // Fix 74.1: OLD PURCHASES is on the profile page.
+    await page.goto(`/admin/customers/${encodeURIComponent(TAMANNA)}/profile`);
+    await expect(page.getByTestId('merge-as-orders')).toContainText('All of them are in ORDERS on the customer page');
+    await expect(page.getByTestId('merge-receipt')).toHaveCount(0);
   }
 });

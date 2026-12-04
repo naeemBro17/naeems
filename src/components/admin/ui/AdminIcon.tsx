@@ -34,7 +34,11 @@ export type AdminUiIconName =
   | 'video'
   | 'restock'
   | 'tag'
-  | 'upload';
+  | 'upload'
+  | 'chat'
+  | 'bell'
+  | 'document'
+  | 'sort';
 
 /* Line icons, 24×24, drawn with currentColor — the same style as the Batch
    24 admin sidebar icons they replace. */
@@ -330,6 +334,32 @@ const PATHS: Record<AdminUiIconName, ReactNode> = {
       <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
       <path d="M16 17l5-5-5-5" />
       <path d="M21 12H9" />
+    </>
+  ),
+  // Fix 74.1: the customer page's WhatsApp, Reminder, Statement and the
+  // Customers list's sort button.
+  chat: (
+    <>
+      <path d="M20.5 11.6a8.5 8.5 0 01-12.4 7.6L3.5 20.5l1.3-4.4A8.5 8.5 0 1120.5 11.6z" />
+      <path d="M9 9.2c0 3 2.4 5.6 5.6 5.8l1.2-1.3-1.8-.9-.8.8a4 4 0 01-2.6-2.6l.8-.8-.9-1.8L9.2 9.2" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.7 21a2 2 0 01-3.4 0" />
+    </>
+  ),
+  document: (
+    <>
+      <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" />
+      <path d="M14 3v5h5M9 13h6M9 17h6" />
+    </>
+  ),
+  sort: (
+    <>
+      <path d="M7 4v16M3 16l4 4 4-4" />
+      <path d="M17 20V4M13 8l4-4 4 4" />
     </>
   ),
 };

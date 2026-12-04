@@ -45,11 +45,13 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { SafetyLockBar, SafetyLockProvider } from '../contexts/SafetyLockContext';
 import { LeaveGuardProvider, useLeaveGuard } from '../components/admin/LeaveGuard';
+import type { NewOrderPick } from '../components/admin/NewOrderForm';
 import { NewOrderPage } from '../components/admin/pages/NewOrderPage';
 import { EditOrderPage } from '../components/admin/pages/EditOrderPage';
 import { OrderPage } from '../components/admin/pages/OrderPage';
 import { ProductEditPage } from '../components/admin/pages/ProductEditPage';
 import { CustomerPage } from '../components/admin/pages/CustomerPage';
+import { CustomerProfilePage } from '../components/admin/pages/CustomerProfilePage';
 import { NewCustomerPage } from '../components/admin/pages/NewCustomerPage';
 import { PayoutPage } from '../components/admin/pages/PayoutPage';
 import { MergeReviewPage } from '../components/admin/kaarbar/merge/MergeReviewPage';
@@ -77,6 +79,14 @@ import '../styles/batch65-admin.css';
 import '../styles/batch66-admin.css';
 // Fix 72.4: the Orders list's month bar and computer columns.
 import '../styles/fix72-4.css';
+
+/** Fix 74.1: New order opened from a customer page (?customer=…&q=…&phone=…). */
+function newOrderPick(search: string): NewOrderPick | null {
+  const params = new URLSearchParams(search);
+  const key = params.get('customer');
+  if (!key) return null;
+  return { key, query: params.get('q') ?? '', deliveryPhone: params.get('phone'), name: params.get('name') };
+}
 
 export function AdminPage() {
   const navigate = useNavigate();
@@ -248,6 +258,7 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
           <NewOrderPage
             onBack={back}
             onCreated={(orderId) => openOrder(orderId)}
+            pickCustomer={newOrderPick(location.search)}
           />
         )}
         {sub?.kind === 'order' && (
@@ -272,6 +283,16 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
             customerKey={sub.customerKey}
             onBack={back}
             onOpenOrder={(orderNumber) => navigate(adminPath.order(orderNumber), { state: { fromList: true } })}
+            onOpenProfile={() => navigate(adminPath.customerProfile(sub.customerKey), { state: { fromList: true } })}
+            onNewOrder={(path) => navigate(path, { state: { fromList: true } })}
+          />
+        )}
+        {/* Fix 74.1: the profile page (opened from the name on the customer page). */}
+        {sub?.kind === 'customer-profile' && (
+          <CustomerProfilePage
+            key={sub.customerKey}
+            customerKey={sub.customerKey}
+            onBack={back}
             onDeleted={() => leave(() => navigate('/admin?tab=customers', { replace: true }))}
             onOpenJoin={(pickKey) => navigate(adminPath.customerJoin(sub.customerKey, pickKey), { state: { fromList: true } })}
           />

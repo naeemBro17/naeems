@@ -9,7 +9,9 @@ import type { AdminSection, NavAccess } from './adminNav';
  *   /admin/products/new               Add product
  *   /admin/products/:id/edit          Edit product
  *   /admin/customers/new              Add customer
- *   /admin/customers/:key             Customer profile
+ *   /admin/customers/:key             Customer page (Fix 74.1: balance, orders)
+ *   /admin/customers/:key/profile     Customer profile (Fix 74.1: name,
+ *                                     numbers, money, merge, hide / delete)
  *   /admin/payouts/:id                One Steadfast payout (Batch 36)
  *   /admin/customers/:key/merge       Merge old data (Batch 54)
  *   /admin/customers/:key/merge/:bill One receipt before the merge
@@ -29,6 +31,7 @@ export type AdminSubPage =
   | { kind: 'edit-product'; productId: string }
   | { kind: 'new-customer' }
   | { kind: 'customer'; customerKey: string }
+  | { kind: 'customer-profile'; customerKey: string }
   | { kind: 'payout'; payoutId: string }
   | { kind: 'merge-old'; customerKey: string }
   | { kind: 'merge-receipt'; customerKey: string; bill: string }
@@ -76,6 +79,7 @@ export function parseAdminSubPage(pathname: string): AdminSubPage | null | 'unkn
     const fourth = parts.length === 4 ? decode(parts[3]) : null;
     if (customerKey && third === 'merge' && parts.length === 3) return { kind: 'merge-old', customerKey };
     if (customerKey && third === 'join' && parts.length === 3) return { kind: 'join-customer', customerKey };
+    if (customerKey && third === 'profile' && parts.length === 3) return { kind: 'customer-profile', customerKey };
     if (customerKey && third === 'merge' && fourth) return { kind: 'merge-receipt', customerKey, bill: fourth };
     if (customerKey && third === 'old' && fourth) return { kind: 'old-receipt', customerKey, billId: fourth };
   }
@@ -128,6 +132,7 @@ export function canOpenSubPage(page: AdminSubPage, access: NavAccess): boolean {
     case 'new-customer':
       return isAdmin || can('create_orders') || can('manage_customers');
     case 'customer':
+    case 'customer-profile':
       return can('view_customers');
     case 'payout':
       return can('view_profit_costs');
@@ -146,13 +151,15 @@ export function canOpenSubPage(page: AdminSubPage, access: NavAccess): boolean {
 /** Pages that are a form with one Save button (it docks at the bottom on a
  *  phone, so the bottom tab bar steps aside). */
 export function isFormSubPage(page: AdminSubPage): boolean {
-  return page.kind !== 'customer' && page.kind !== 'payout';
+  return page.kind !== 'customer' && page.kind !== 'customer-profile' && page.kind !== 'payout';
 }
 
 /** Where each page's Back goes when there is no list to return to (a link
  *  opened directly, or after a refresh). */
 export function subPageFallback(page: AdminSubPage): string {
-  if (page.kind === 'merge-old' || page.kind === 'old-receipt' || page.kind === 'join-customer') return adminPath.customer(page.customerKey);
+  // Fix 74.1: merge, Kaarbar import and old receipts are on the profile page.
+  if (page.kind === 'merge-old' || page.kind === 'old-receipt' || page.kind === 'join-customer') return adminPath.customerProfile(page.customerKey);
+  if (page.kind === 'customer-profile') return adminPath.customer(page.customerKey);
   if (page.kind === 'merge-receipt') return adminPath.mergeOld(page.customerKey);
   return `/admin?tab=${subPageSection(page)}`;
 }
@@ -165,6 +172,10 @@ export const adminPath = {
   editProduct: (id: string) => `/admin/products/${encodeURIComponent(id)}/edit`,
   newCustomer: () => '/admin/customers/new',
   customer: (key: string) => `/admin/customers/${encodeURIComponent(key)}`,
+  customerProfile: (key: string) => `/admin/customers/${encodeURIComponent(key)}/profile`,
+  /** Fix 74.1: New order with this customer (and their delivery number) picked. */
+  newOrderFor: (key: string, query: string, phone: string | null, name: string | null = null) =>
+    `/admin/orders/new?${new URLSearchParams({ customer: key, q: query, ...(phone ? { phone } : {}), ...(name ? { name } : {}) }).toString()}`,
   payout: (id: string) => `/admin/payouts/${encodeURIComponent(id)}`,
   customerJoin: (key: string, pickKey?: string) =>
     `/admin/customers/${encodeURIComponent(key)}/join${pickKey ? `?pick=${encodeURIComponent(pickKey)}` : ''}`,

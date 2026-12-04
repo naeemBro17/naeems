@@ -349,10 +349,11 @@ test('Part 4: one status pill per row, money pill only when owed, phone search f
   await expect(row.getByTestId('order-status-pill')).toBeVisible({ timeout: 15_000 });
   await expect(row.getByTestId('order-money-pill')).toHaveCount(0);
 
-  // Customers: the phone is not on the row, but searching by it works.
+  // Customers: searching by the phone works. Fix 74.1: the row shows the
+  // phone again, as 01XXX-XXXXXX.
   await page.goto(`/admin?tab=customers&cq=${encodeURIComponent(`0${digits}`)}`);
   await expect(page.getByTestId('customer-row').first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('customer-row').first()).not.toContainText(digits);
+  await expect(page.getByTestId('customer-row').first()).toContainText(`0${digits.slice(0, 4)}-${digits.slice(4)}`);
   await expect(page.getByPlaceholder('Search name or phone')).toBeVisible();
 });
 

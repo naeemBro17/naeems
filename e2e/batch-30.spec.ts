@@ -641,7 +641,8 @@ test('Part 3: an existing bKash advance TrxID shows as the first payment; Due fi
   expect(Number(me?.total_due ?? 0)).toBeGreaterThan(0);
   await page.goto('/admin?tab=customers&csort=due');
   await expect(page.getByTestId('customer-row').first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('customer-due').first()).toHaveText(/^৳[\d,]+ due$/);
+  // Fix 74.1: the amount with "to receive" under it.
+  await expect(page.getByTestId('customer-due').first()).toHaveText(/^৳[\d,]+to receive$/);
 });
 
 /* ---------------------------------------------------------------- Part 4 */

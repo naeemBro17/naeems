@@ -325,7 +325,7 @@ async function adminCustomer(page: Page, open: boolean) {
   await mockRpc(page, 'store_wallet_customer', { open, balance: 0, waiting: [], requests: [], history: [] });
   const adds = await mockRpc(page, 'store_wallet_add', { entry_id: 'e10', balance: 5000 });
   const switches = await mockRpc(page, 'store_wallet_set_open', { open: !open });
-  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
   await expect(page.getByTestId('customer-wallet-card')).toBeVisible({ timeout: 20_000 });
   return { adds, switches };
 }
@@ -372,7 +372,7 @@ test('Admin WALLET card: closing a wallet with money shows the database refusal'
   await page.route(/\/rest\/v1\/rpc\/store_wallet_set_open(\?|$)/, (route) =>
     route.fulfill(json({ code: 'P0001', message: 'This wallet still has ৳2,000. It can be closed when the balance is ৳0.' }, 400))
   );
-  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
   const toggle = page.getByTestId('customer-wallet-open').getByRole('switch', { name: 'Wallet open' });
   await expect(toggle).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 });
   await toggle.click();

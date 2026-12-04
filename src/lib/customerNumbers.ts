@@ -70,9 +70,11 @@ export const REASON_LOGIN = 'Has a login. Open it and merge this customer into i
 export const REASON_NO_PHONE = "No phone number, so it can't be merged.";
 
 /** Why a customer can't be merged into another one (null = it can). The
- *  database refuses the same two cases (admin_merge_customers). */
-export function joinReason(row: Pick<CustomerRow, 'id' | 'phone'>): string | null {
-  if (row.id !== null) return REASON_LOGIN;
+ *  database refuses the same two cases (admin_merge_customers). Fix 74.1:
+ *  with `loginIntoLogin` (migration-071 run, and the kept customer has a
+ *  login too) a login customer can be merged into another login. */
+export function joinReason(row: Pick<CustomerRow, 'id' | 'phone'>, loginIntoLogin = false): string | null {
+  if (row.id !== null) return loginIntoLogin ? null : REASON_LOGIN;
   if (bdPhoneKey(row.phone) === null) return REASON_NO_PHONE;
   return null;
 }
@@ -90,7 +92,8 @@ export function joinCandidates(
   rows: readonly CustomerRow[],
   selfKey: string,
   query: string,
-  previous: ReadonlyMap<string, number> = new Map()
+  previous: ReadonlyMap<string, number> = new Map(),
+  loginIntoLogin = false
 ): JoinCandidate[] {
   const q = query.trim().toLowerCase();
   if (q === '') return [];
@@ -102,20 +105,20 @@ export function joinCandidates(
     const name = customerName(r);
     const hit = byPhone ? (bdPhoneKey(r.phone) ?? '').includes(core) : name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q);
     if (!hit) continue;
-    out.push(toCandidate(r, previous));
+    out.push(toCandidate(r, previous, loginIntoLogin));
     if (out.length >= JOIN_LIMIT) break;
   }
   return out;
 }
 
-export function toCandidate(r: CustomerRow, previous: ReadonlyMap<string, number> = new Map()): JoinCandidate {
+export function toCandidate(r: CustomerRow, previous: ReadonlyMap<string, number> = new Map(), loginIntoLogin = false): JoinCandidate {
   return {
     key: r.key,
     name: customerName(r),
     phone: r.phone,
     orders: r.order_count,
     due: Math.round(((r.total_due ?? 0) + (previous.get(r.key) ?? 0)) * 100) / 100,
-    reason: joinReason(r),
+    reason: joinReason(r, loginIntoLogin),
   };
 }
 

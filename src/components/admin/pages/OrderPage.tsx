@@ -51,6 +51,7 @@ import { CourierTimeline } from '../../orders/OrderSteps';
 import { AdminIcon } from '../ui/AdminIcon';
 import { FraudCheckCard } from '../FraudCheckCard';
 import { bdPhoneKey, telHref, whatsAppChatUrl } from '../../../lib/phone';
+import { fetchOrderWhatsAppPhone } from '../../../lib/customerProfileApi';
 import { codAmountFor } from '../../../../supabase/functions/_shared/cod';
 import { toPaisa } from '../../../../supabase/functions/_shared/steadfastPayouts';
 import '../../../styles/adminPayouts.css';
@@ -201,6 +202,19 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // Batch 58: is that bill still owed (not taken from any account yet), or
   // where was it paid from?
   const [billStatus, setBillStatus] = useState<CourierBillStatus | null>(null);
+  // Fix 74.1: WhatsApp opens the number picked for WhatsApp on the
+  // customer's profile (the order's phone until one is picked).
+  const [whatsAppPhone, setWhatsAppPhone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!orderId) return;
+    let alive = true;
+    void fetchOrderWhatsAppPhone(orderId).then((phone) => {
+      if (alive) setWhatsAppPhone(phone);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orderId]);
   const [billTick, setBillTick] = useState(0);
   const [recordingBill, setRecordingBill] = useState(false);
   useEffect(() => {
@@ -691,7 +705,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                 </a>
                 <a
                   className="adm-btn adm-btn--sm"
-                  href={whatsAppChatUrl(order.customer_phone) ?? undefined}
+                  href={whatsAppChatUrl(whatsAppPhone ?? order.customer_phone) ?? undefined}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

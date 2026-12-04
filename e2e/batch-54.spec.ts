@@ -218,7 +218,7 @@ async function open(page: Page, theme: 'light' | 'dark', width = WIDTH): Promise
   await page.emulateMedia({ colorScheme: theme });
   await page.addInitScript((t) => window.localStorage.setItem('theme', t), theme);
   await useSessionInPage(page, admin);
-  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
+  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
   await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -395,8 +395,8 @@ for (const theme of ['light', 'dark'] as const) {
       expect.objectContaining({ name_key: key('E2E Test Mystery Balm'), choice: 'hidden', cost_per_pack: 320, product_name: 'E2E Mystery Balm (hidden)' }),
     ]);
 
-    // Screen 7: back on the customer page, the old purchases.
-    await expect(page.getByTestId('customer-page')).toBeVisible({ timeout: 30_000 });
+    // Screen 7: back on the customer's profile (Fix 74.1), the old purchases.
+    await expect(page.getByTestId('customer-profile-page')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('merge-summary')).toContainText('3 receipts · ৳9,230');
     await expect(page.getByTestId('merge-summary')).toContainText('Merged 20 Nov 2026');
     await expect(page.getByTestId('customer-old-purchases').getByTestId('merge-receipt')).toHaveCount(3);
