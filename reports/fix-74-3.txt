@@ -1,0 +1,149 @@
+FIX 74.3 - CUSTOMERS ON THE PHONE: MATCH THE APPROVED MOCKUP
+Branch: fix/batch-74-3-customers-phone   Version: 1.74.3
+
+WHAT NAEEM MUST DO
+  1. Merge the pull request. No SQL is needed.
+  2. On your phone, open Admin -> Customers. Check the list, a customer who owes you,
+     and that customer's Profile, in light and dark.
+  3. Most important: open a Profile and check that NOTHING on it is orange. The orange
+     "Save note and tags" button is now dark. I could not take the final screenshot
+     of this (see section 3).
+
+------------------------------------------------------------------
+1. WHAT I DID
+------------------------------------------------------------------
+Owed money is red. On the Customers list, the customer page and the order cards, the
+amount a customer owes is now a soft red: #C73A3A in light mode and a lighter
+#F08A86 in dark mode. Before, only the word "to receive" was red.
+
+Customers list. Every row now has one clear line under it, across the full width. All
+rows are the same height. The picture is a little further from the text. A tag sits
+on the same line as the name, so it can never push a row onto a third line. A
+customer with several tags shows the first tag and "+N".
+
+Customer page. The name shows once. The top bar now only says "Back" (the name is
+still there for screen readers). Under the name are the phone number and the Gmail.
+The "From Kaarbar" note box moved to the Profile. The search box has a soft grey fill
+and no border. Order cards have a fainter border, and "Kaarbar" on an order is a
+small grey chip. The buttons, search, running balance and bottom bar work as before.
+
+Profile. It now uses tidy iPhone-style groups: NOTE AND TAGS, PHONE NUMBERS, MONEY
+and MORE. MONEY has two rows, "Previous balance ৳…" and "Wallet ৳…". Tap a row and
+its old card opens underneath it. Editing the previous balance and adding to the
+wallet work exactly as before, and the row's number refreshes afterwards. MORE holds
+"Merge with another customer", "Kaarbar import" (tap it to open the old purchases)
+and "Hide customer". "Delete customer" appears in red only when a delete is allowed.
+The customer's tags and the "From Kaarbar" note now sit under the name at the top.
+
+Tests. A small helper (openProfileRow) taps a profile row open. Every browser test
+that uses those cards now calls it first. The Fix 74.1 test file now also checks:
+  - the red colour of owed amounts,
+  - that all list rows are the same height,
+  - that the name shows once, with the number and Gmail under it,
+  - how many orange things each screen has,
+  - that the bottom bar does not cover the last order.
+It also takes the Fix 74.3 screenshots.
+
+------------------------------------------------------------------
+2. SQL NAEEM MUST RUN IN SUPABASE
+------------------------------------------------------------------
+None needed.
+
+------------------------------------------------------------------
+3. WHAT I COULD NOT FINISH
+------------------------------------------------------------------
+I took only 2 of the 7 screenshots: reports/fix-74-3/list.png and customer.png.
+  - Run 1 (the one allowed run): the list and the customer page passed every check.
+    On the Profile, my new check found ONE orange thing: the "Save note and tags"
+    button. The note editor also repeated its own heading ("PRIVATE NOTE AND TAGS")
+    under the new "NOTE AND TAGS" title. I fixed both with CSS. The Save button is
+    now dark, like "Receive payment", and the repeated heading is hidden.
+  - Run 2 (the one allowed re-run) did not test the fix. That was my mistake: browser
+    tests use the last BUILT copy of the site, and I had not rebuilt after the CSS
+    change. A third run was blocked because it would go over the bandwidth budget,
+    so I stopped there.
+  - Not captured: profile.png, profile-dark.png, profile-money.png, list-dark.png,
+    customer-dark.png. The site is now rebuilt with the fix, and the build passes. The
+    next run of e2e/fix-74-1.spec.ts (after 14 Dec) takes them all and checks that
+    the profile has no orange.
+
+------------------------------------------------------------------
+CHECKLIST (frame captures)
+------------------------------------------------------------------
+[PASS] List. Every row has one full-width line under it. Rows are the same height
+       (the test measured 8 rows). The gap between picture and text is bigger. The
+       amount AND "to receive" are soft red (the test checked the colour). No
+       customer in the screenshot has a tag, so "tag beside the name" is checked in
+       the code only.
+[PASS] Customer page. The name shows once (the test checked that the top-bar title
+       is hidden). The number and Gmail are under the name, and there is no
+       "From Kaarbar" box. The big "To receive" amount is soft red. The search has a
+       grey fill and no border, and order cards have a faint border. This customer
+       has no Kaarbar orders, so the grey "Kaarbar" chip is checked in the code only.
+[NOT CAPTURED] Profile. The page snapshot from run 1 shows:
+       - the big photo, the name with its pencil and the login line,
+       - NOTE AND TAGS, PHONE NUMBERS, MONEY (Previous balance ৳0, Wallet ৳0),
+       - MORE (Merge, Kaarbar import, Hide customer).
+       The orange Save button and the repeated heading are fixed in CSS, but no
+       screenshot confirms it yet.
+[NOT CAPTURED] Dark mode. The test stopped before the dark pass. The dark red
+       #F08A86 is set in the CSS.
+[PARTIAL] One orange thing per screen.
+       - Customer page: PASS (the test counted exactly 1, New order).
+       - List: besides the bottom tab, the "+ Add" button in the header is orange. It
+         was orange before this fix and is the list's one main action, so I left it.
+         Say if you want it grey too.
+       - Profile: fixed in CSS, not captured again.
+[PASS] The bottom tab bar and the Receive payment / New order bar do not cover the
+       last order (checked in 2 tests).
+
+------------------------------------------------------------------
+RUN IN THE FIRST FULL VERIFY AFTER 14 DEC
+------------------------------------------------------------------
+I edited these e2e files but did not run them:
+  e2e/batch-32.spec.ts   (the "Add customer" note is now checked on the Profile)
+  e2e/batch-41.spec.ts   (opens Previous balance first)
+  e2e/batch-50.spec.ts   (opens Kaarbar import, then Previous balance)
+  e2e/batch-54.spec.ts   (opens Kaarbar import, again after a merge and before Undo)
+  e2e/batch-55.spec.ts   (opens Kaarbar import before uploading)
+  e2e/batch-58.spec.ts   (opens Previous balance first)
+  e2e/batch-60.spec.ts   (opens Wallet; the order check now uses the two rows)
+  e2e/batch-62.spec.ts   (opens Wallet first)
+  e2e/fix-74-1.spec.ts   (it ran, but never against the final CSS; run it again to
+                          get the profile and dark screenshots)
+
+------------------------------------------------------------------
+4. WHAT I FOUND ALONG THE WAY
+------------------------------------------------------------------
+- e2e/batch-62.spec.ts, first wallet test: it opens the Profile, then clicks a button
+  named "Back to customers". Since Fix 74.1 the Profile's back button is named
+  "Back to customer", so this step will probably fail. Not changed (out of scope).
+- Browser tests use the last BUILT copy of the site (npm run preview). If code
+  changes and "npm run build" is not run first, the tests check the old version with
+  no warning. That is how my re-run was wasted.
+- "npm run build" does not type-check the e2e files. There are 6 old type errors in
+  batch-41 and batch-50. They are not new, and the tests still run.
+
+------------------------------------------------------------------
+5. DESIGN DECISIONS
+------------------------------------------------------------------
+- On the Profile, "Save note and tags" is dark, not orange, so the Profile has no
+  orange. Inside the group I hid the editor's own heading, because the group title
+  already says NOTE AND TAGS.
+- One MONEY / MORE row is open at a time, as in the prompt's code. Opening Wallet
+  closes Previous balance.
+
+------------------------------------------------------------------
+6. INDUSTRY-LEVEL SUGGESTIONS (record only)
+------------------------------------------------------------------
+- (Small) Make the test server rebuild the site, or warn when the build is older than
+  the code. Then a test can never quietly check an old version.
+- (Small) The list shows only the first tag plus "+N". Filtering the list by tag
+  (for example all "Family" or "VIP" customers) would make tags more useful.
+
+------------------------------------------------------------------
+Branch: fix/batch-74-3-customers-phone
+Build (npm run build): PASSED, zero errors.
+Unit tests (npx vitest run): PASSED, 1090 of 1090.
+Browser (e2e/fix-74-1.spec.ts): 4 of 5 passed. The 5th (the new Fix 74.3 captures)
+failed on the orange Save button. That is fixed now but has not been run again.

@@ -19,6 +19,7 @@ import { fetchCustomerLogins, fetchCustomerWallets, type CustomerLogin } from '.
 import { CustomerAvatar } from './customers/CustomerAvatar';
 import { CustomerAmount } from './customers/CustomerAmount';
 import '../../styles/fix74-1.css';
+import '../../styles/fix74-3.css';
 
 // Batch 32 Part 4: hidden customers only with "Hidden"; "Due" (also from
 // Admin Home's due row) shows everyone who still owes money, hidden or not,
@@ -361,25 +362,22 @@ export function CustomersTab() {
                   className="adm-lrow__open cx-row"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <CustomerAvatar name={name} photoUrl={logins.get(c.key)?.photoUrl ?? null} size={48} />
+                  <CustomerAvatar name={name} photoUrl={logins.get(c.key)?.photoUrl ?? null} size={46} />
                   <span className="cx-row__body">
                     <span className="cx-row__main">
-                      <span className="cx-row__name" data-testid="customer-row-name">
-                        {name}
+                      <span className="cx-row__name cx-row__line">
+                        <span className="cx-row__nm" data-testid="customer-row-name">
+                          {name}
+                        </span>
+                        {notesFor(c).length > 0 && <CustomerTagChips tags={notesFor(c).slice(0, 1)} />}
+                        {notesFor(c).length > 1 && <span className="adm-ctag">+{notesFor(c).length - 1}</span>}
                         {c.hidden && (
                           <span className="adm-tag adm-crow__hidden" data-testid="customer-hidden-tag">
                             Hidden
                           </span>
                         )}
                       </span>
-                      <span className="cx-row__sub">
-                        {rowSub(c)}
-                      </span>
-                      {notesFor(c).length > 0 && (
-                        <span className="cx-row__tags">
-                          <CustomerTagChips tags={notesFor(c)} />
-                        </span>
-                      )}
+                      <span className="cx-row__sub">{rowSub(c)}</span>
                     </span>
                     {canSeeMoney && showDue && (
                       <span data-testid={view.tone === 'due' ? 'customer-due' : undefined}>

@@ -5,6 +5,7 @@ import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './
 import { passwordSession, rpc, select, useSessionInPage, type TestSession } from './helpers/api';
 import { signInAsTestCustomer } from './helpers/auth';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 62. Every wallet, combo and stock answer the screens need is
 // mocked in the browser, so nothing is saved to Supabase; the Edit product
@@ -326,6 +327,8 @@ async function adminCustomer(page: Page, open: boolean) {
   const adds = await mockRpc(page, 'store_wallet_add', { entry_id: 'e10', balance: 5000 });
   const switches = await mockRpc(page, 'store_wallet_set_open', { open: !open });
   await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
+  // Fix 74.3: the wallet card opens under its MONEY row.
+  await openProfileRow(page, 'wallet');
   await expect(page.getByTestId('customer-wallet-card')).toBeVisible({ timeout: 20_000 });
   return { adds, switches };
 }
@@ -373,6 +376,7 @@ test('Admin WALLET card: closing a wallet with money shows the database refusal'
     route.fulfill(json({ code: 'P0001', message: 'This wallet still has ৳2,000. It can be closed when the balance is ৳0.' }, 400))
   );
   await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
+  await openProfileRow(page, 'wallet');
   const toggle = page.getByTestId('customer-wallet-open').getByRole('switch', { name: 'Wallet open' });
   await expect(toggle).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 });
   await toggle.click();

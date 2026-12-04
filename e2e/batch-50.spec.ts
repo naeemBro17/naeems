@@ -6,6 +6,7 @@ import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 50: old Kaarbar sales (Step 1 · Old products, Step 2 · Old sales),
 // where they appear, and "Correct previous balance".
@@ -478,7 +479,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript((t) => window.localStorage.setItem('theme', t), theme);
     await useSessionInPage(page, admin);
     await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
-    await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 30_000 });
+    // Fix 74.3: the old purchases open under the Kaarbar import row.
+    await openProfileRow(page, 'kaarbar');
 
     // Old purchases (Batch 54: receipt cards; a tap opens the receipt page).
     const old = page.getByTestId('customer-old-purchases');
@@ -491,6 +493,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('old-receipt-page')).toContainText('100 ML × ৳8.50', { timeout: 30_000 });
     await expect(page.getByTestId('merge-totals')).toContainText('Bill discount');
     await page.getByTestId('merge-done').click();
+    await openProfileRow(page, 'previous');
     await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 30_000 });
 
     // Corrections list, then Edit → the sheet.

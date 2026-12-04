@@ -1,0 +1,95 @@
+/* Fix 74.3: phone polish of Customers, the customer page and the profile
+   (mockup "customers-v3"). Every rule starts with .adm so it wins over
+   fix74-1.css whatever order Vite loads them in. Admin tokens only, so
+   light and dark both follow. */
+.adm {
+  --cx-due: #c73a3a;
+  --cx-due-bg: rgba(199, 58, 58, 0.09);
+  --cx-line: #e4e4e9;
+  --cx-card-line: #ececef;
+  --cx-soft: #f2f2f4;
+}
+:root[data-theme='dark'] .adm {
+  --cx-due: #f08a86;
+  --cx-due-bg: rgba(240, 138, 134, 0.13);
+  --cx-line: #2f2f35;
+  --cx-card-line: #26262b;
+  --cx-soft: #202024;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .adm {
+    --cx-due: #f08a86;
+    --cx-due-bg: rgba(240, 138, 134, 0.13);
+    --cx-line: #2f2f35;
+    --cx-card-line: #26262b;
+    --cx-soft: #202024;
+  }
+}
+
+/* Money owed: the amount itself is soft red, not only the word. */
+.adm .cx-amt--due .cx-amt__num,
+.adm .cx-amt--due .cx-amt__word { color: var(--cx-due); }
+.adm .cx-total b { color: var(--cx-due); }
+.adm .cx-pill--due { color: var(--cx-due); background: var(--cx-due-bg); }
+
+/* Customers list: one clear full-width line under every row, equal rows,
+   space between picture and text, tag beside the name (never a 3rd line). */
+.adm .cx-list .adm-crow2 { border-bottom: 1px solid var(--cx-line); }
+.adm .cx-list .adm-crow2:last-child { border-bottom: 0; }
+.adm .cx-list .cx-row { gap: 14px; padding: 14px 0; min-height: 74px; align-items: center; }
+.adm .cx-list .cx-row__body { border-bottom: 0; padding: 0; margin: 0; }
+.adm .cx-list .cx-row__line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.adm .cx-row__nm { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm .cx-row__line .adm-ctags { display: inline-flex; flex: none; gap: 4px; flex-wrap: nowrap; }
+.adm .cx-row__line .adm-ctag { flex: none; font-size: 11px; font-weight: 500; padding: 1px 7px; }
+.adm .cx-row__line .adm-tag { margin-left: 0; flex: none; }
+.adm .cx-list .cx-row__sub { margin-top: 4px; }
+
+/* Customer page */
+.adm .cx-head__name { font-size: 20px; }
+.adm .cx-head__sub { display: block; margin-top: 2px; font-size: var(--adm-fs-label); color: var(--adm-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm .cx-actions { border-color: var(--cx-line); }
+.adm .cx-search .adm-search { background: var(--cx-soft); border-color: transparent; }
+.adm .cx-search .adm-search:focus-within { border-color: var(--adm-line); }
+.adm .cx-order { border-color: var(--cx-card-line); }
+.adm .cx-kb { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 500; padding: 1px 7px;
+  border-radius: var(--adm-r-pill); background: var(--adm-tag-bg); color: var(--adm-tag-text); }
+.adm .cx-bottom { border-top-color: var(--cx-line); }
+
+/* Profile: iPhone-style groups */
+.adm .cx-profile__tags { display: flex; justify-content: center; margin-top: 10px; }
+.adm .cx-profile__added { margin: 8px auto 0; max-width: 320px; font-size: var(--adm-fs-label); color: var(--adm-muted);
+  text-align: center; white-space: pre-line; }
+.adm .cx-group-title { font-size: var(--adm-fs-micro); font-weight: 700; letter-spacing: 0.06em; color: var(--adm-muted); margin: 22px 4px 8px; }
+.adm .cx-group { background: var(--adm-card); border: 1px solid var(--cx-card-line); border-radius: 14px; padding: 0 14px; }
+.adm .cx-group--pad { padding: 12px 14px; }
+.adm .cx-grow { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px;
+  padding: 13px 0; margin: 0; border: 0; background: none; font: inherit; font-size: 14.5px; color: var(--adm-text);
+  text-align: left; text-decoration: none; cursor: pointer; }
+.adm .cx-group > * + * { border-top: 1px solid var(--adm-row-line); }
+.adm .cx-grow:disabled { opacity: 0.5; cursor: default; }
+.adm .cx-grow__label { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.adm .cx-grow__label .adm-icon { width: 18px; height: 18px; flex: none; color: var(--adm-muted); }
+.adm .cx-grow__value { display: flex; align-items: center; gap: 6px; flex: none; font-size: 12.5px; color: var(--adm-muted);
+  font-variant-numeric: tabular-nums; }
+.adm .cx-grow__chev { width: 15px; height: 15px; }
+.adm .cx-grow[aria-expanded='true'] .cx-grow__chev { transform: rotate(90deg); }
+.adm .cx-grow--danger,
+.adm .cx-grow--danger .cx-grow__label .adm-icon { color: var(--cx-due); }
+/* The note editor inside its group: the group title already names it, and
+   its Save is not the screen's one orange action. */
+.adm .cx-group .adm-cnote > .adm-customer__heading { display: none; }
+.adm .cx-group .adm-cnote__save { background: var(--adm-text); color: var(--adm-card); border-color: var(--adm-text); }
+.adm .cx-gpanel { padding: 4px 0 14px; }
+.adm .cx-gpanel .km-section { margin-top: 0; }
+.adm .cx-group-foot { font-size: var(--adm-fs-label); color: var(--adm-muted); margin: 8px 4px 0; }
+.adm .cx-profile .km-title { margin: 22px 4px 8px; }
+.adm .cx-profile .ct-numbers { border-color: var(--cx-card-line); border-radius: 14px; }
+
+@media (min-width: 1024px) {
+  .adm .cx-actions { border-color: var(--cx-card-line); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .adm .cx-grow__chev { transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+}

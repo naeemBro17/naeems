@@ -6,6 +6,7 @@ import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 55: one customer, many numbers — extra numbers (screen 1), "Same
 // person?" in Merge old data (screen 2) and Merge two customers (screen 3).
@@ -201,6 +202,8 @@ async function openCustomer(page: Page, theme: 'light' | 'dark'): Promise<void> 
 }
 
 async function upload(page: Page, pdf: Buffer): Promise<void> {
+  // Fix 74.3: the Kaarbar import card opens under its row.
+  await openProfileRow(page, 'kaarbar');
   await expect(page.getByTestId('merge-old-card')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('merge-old-file').setInputFiles({ name: 'statement.pdf', mimeType: 'application/pdf', buffer: pdf });
   await expect(page.getByTestId('merge-review')).toBeVisible({ timeout: 30_000 });

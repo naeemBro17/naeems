@@ -3,6 +3,7 @@ import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from './helpers/env';
 import { passwordSession, select, useSessionInPage, type TestSession } from './helpers/api';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 58: the three screen changes of the accounts fix, at phone width
 // (390 px), with the database answers mocked in the browser so the screens
@@ -157,6 +158,7 @@ test('Customer page → To receive: no separate "Credit" line any more (Batch 60
   test.setTimeout(60_000);
   await mockCustomer(page, 200);
   await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
+  await openProfileRow(page, 'previous');
   const card = page.getByTestId('customer-due-card');
   await expect(card).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('customer-total-due')).toHaveText('৳0');
@@ -169,6 +171,7 @@ test('Customer page: no credit line when nothing was paid too much', async ({ pa
   test.setTimeout(60_000);
   await mockCustomer(page, 0);
   await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
+  await openProfileRow(page, 'previous');
   await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('customer-credit')).toHaveCount(0);
 });

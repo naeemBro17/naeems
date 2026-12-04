@@ -500,6 +500,8 @@ test('Part 4: add a customer (a known phone opens them), delete one with no orde
   await page.getByRole('button', { name: 'Save customer' }).click();
   await expect(page.getByText('Customer added')).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(new RegExp(`/admin/customers/ph%3A${ADDED_PHONE}$`));
+  // Fix 74.3: the note from "Add customer" is on the profile page.
+  await page.getByTestId('customer-open-profile').click();
   await expect(page.getByTestId('customer-added-note')).toHaveText('E2E: added by the test');
   const log = await select<{ action: string }[]>(admin.accessToken, `activity_log?select=action&entity_id=eq.ph:${ADDED_PHONE}&action=eq.customer.added`);
   expect((log.data ?? []).length).toBeGreaterThan(0);
