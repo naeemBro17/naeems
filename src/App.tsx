@@ -8,6 +8,7 @@ import { CartUndoToast } from './components/viewer/CartUndoToast';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { CustomerOrderNotePopup } from './components/orders/OrderNotePopup';
+import { WinterPopup } from './components/campaign/WinterPopup';
 import { ProductProvider } from './contexts/ProductContext';
 import { CampaignProvider } from './contexts/CampaignContext';
 import { AdminEditProvider } from './contexts/AdminEditContext';
@@ -228,6 +229,8 @@ export default function App() {
                     <WishlistLoginSheet />
                     {/* Batch 65: a note about her order, once per app load. */}
                     <CustomerOrderNotePopup />
+                    {/* Fix 74.5: the Winter campaign pop-up, once per campaign. */}
+                    <WinterPopup />
                   </ShopDownGate>
                 </AdminEditProvider>
               </CheckoutStateProvider>

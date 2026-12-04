@@ -205,7 +205,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
   const view = balanceView({ due: orderDue + previousLeft, credit: canSeeMoney ? (due?.credit ?? 0) : 0, wallet: canSeeMoney ? wallet : 0 });
   const firstOrderAt = orders && orders.length > 0 ? orders.reduce((min, o) => (o.created_at < min ? o.created_at : min), orders[0].created_at) : null;
   const since = customer ? customerSince(firstOrderAt, customer.joined_at) : null;
-  const headLines = split && since ? [...contactLines, `Since ${since}`] : contactLines;
+  const headLines = contactLines;
   const callUrl = telHref(mainPhone);
   const chatUrl = whatsAppChatUrl(whatsappPhone);
   const canRemind = canSeeMoney && view.tone === 'due';
@@ -263,6 +263,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
                 ) : (
                   <span className="cx-head__hint">Tap to view profile</span>
                 )}
+                {split && since && <span className="cx-head__sub cx-head__since">Since {since}</span>}
               </span>
               <AdminIcon name="chevron-right" />
             </ActionLink>

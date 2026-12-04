@@ -92,4 +92,10 @@
   .adm .cx-fpage--split .cx-order .cx-pill { grid-area: pill; justify-self: end; }
   .adm .cx-fpage--split .cx-order__amt { grid-area: amt; justify-self: end; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .adm .cx-fpage--split .cx-bal { grid-area: bal; justify-self: end; }
+  .adm .cx-fpage--split .cx-head__since { flex-basis: 100%; }
+  .adm .cx-fpage--split .cx-head__sub + .cx-head__since::before { content: none; margin: 0; }
+}
+:root[data-theme='dark'] .adm .adm-chip--on { background: var(--cx-chip-bg); color: var(--cx-chip-fg); border-color: #45454e; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .adm .adm-chip--on { background: var(--cx-chip-bg); color: var(--cx-chip-fg); border-color: #45454e; }
 }
