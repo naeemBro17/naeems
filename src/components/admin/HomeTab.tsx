@@ -1,6 +1,6 @@
 import { sectionPath } from '../../lib/adminNav';
 import { ActionLink } from '../shared/ActionLink';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isFresh, readSwr, writeSwr } from '../../lib/swrCache';
 import { useNavigate } from 'react-router-dom';
 import { adminPath } from '../../lib/adminPages';
@@ -15,10 +15,10 @@ import { AdminIcon } from './ui/AdminIcon';
 import { SalesChart } from './SalesChart';
 import { fetchUnpaidOrders, overdueOrders, UNPAID_AFTER_DAYS } from '../../lib/payouts';
 import { fetchDashboard as fetchMoneyDashboard } from '../../lib/reports/api';
-import { dashboardRanges, type DashboardPeriod } from '../../lib/reports/periods';
+import { homeRanges, type HomePeriod } from '../../lib/homeDash';
 import type { DashboardData as MoneyDashboard } from '../../lib/reports/types';
 import { dhakaToday } from '../../lib/inventory/api';
-import { DashboardTop } from './DashboardTop';
+import { OwnerDashboard } from './home/OwnerDashboard';
 import { AdminHomeHero } from './AdminHomeHero';
 import { AdminUniversalSearch } from './AdminUniversalSearch';
 import '../../styles/adminInventory.css';
@@ -77,9 +77,13 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
   const navigate = useNavigate();
 
   // Batch 42 Part 1: for "View profit & costs" Home is the Dashboard — the
-  // Money page's own numbers (money_summary) for Today / This month / This
-  // year, and more "Needs attention" lines. Everyone else keeps this Home.
-  const [period, setPeriod] = useState<DashboardPeriod>('month');
+  // Money page's own numbers (money_summary) and more "Needs attention"
+  // lines. Everyone else keeps this Home. Batch 75 Part 1: Week / Month /
+  // Year, and ‹ › to go back (offset 0 = now, -1 = the one before, …).
+  const [period, setPeriod] = useState<HomePeriod>('month');
+  const [offset, setOffset] = useState(0);
+  const today = dhakaToday();
+  const ranges = useMemo(() => homeRanges(period, offset, today), [period, offset, today]);
   const [money, setMoney] = useState<MoneyDashboard | null>(null);
   const [moneyError, setMoneyError] = useState<string | null>(null);
   // Batch 62: money numbers from the last copy say "Updating…" until fresh.
@@ -89,13 +93,12 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
   useEffect(() => {
     if (!canSeeCosts) return;
     let alive = true;
-    const moneyKey = session ? `admin-home-money:${session.user.id}:${period}` : null;
+    const moneyKey = session ? `admin-home-money:${session.user.id}:${period}:${ranges.current.from}:${ranges.current.to}` : null;
     const copy = moneyKey ? readSwr<MoneyDashboard>(moneyKey) : null;
     setMoney(copy?.data ?? null);
     setMoneyFromCopy(copy !== null);
     setMoneyError(null);
     moneyFetchedAt.current = Date.now();
-    const ranges = dashboardRanges(period, dhakaToday());
     void fetchMoneyDashboard(ranges.current, ranges.previous).then((answer) => {
       if (!alive) return;
       setMoneyFromCopy(false);
@@ -110,7 +113,7 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
     return () => {
       alive = false;
     };
-  }, [canSeeCosts, period, session, moneyTick]);
+  }, [canSeeCosts, ranges, session, moneyTick]);
 
   const load = useCallback(async () => {
     const [result, customers, unpaid, waiting] = await Promise.all([
@@ -323,6 +326,44 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
 
   const hasOrderCards = data?.today_orders !== undefined;
 
+  if (canSeeCosts) {
+    return (
+      <section aria-label="Home" className="adm-home adm-home--dash">
+        <AdminHomeHero eyebrow={title} greeting={`${greeting()}, ${name}`} date={homeDateLabel()} />
+        {!isLoading && error && (
+          <EmptyState
+            icon="alert"
+            title={error}
+            action={
+              <button type="button" className="adm-btn adm-btn--ghost" onClick={() => void load()}>
+                Try again
+              </button>
+            }
+          />
+        )}
+        <OwnerDashboard
+          today={today}
+          period={period}
+          offset={offset}
+          ranges={ranges}
+          onPeriod={(next) => {
+            setPeriod(next);
+            setOffset(0);
+          }}
+          onOffset={setOffset}
+          money={money}
+          moneyError={moneyError}
+          moneyFromCopy={moneyFromCopy}
+          counts={data}
+          due={canSeeCustomers ? due : null}
+          shoppingCount={shoppingCount}
+          attention={attentionList}
+          onOpen={onOpen}
+        />
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Home" className="adm-home">
       <AdminHomeHero eyebrow={title} greeting={`${greeting()}, ${name}`} date={homeDateLabel()} />
@@ -373,16 +414,6 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
         />
       ) : (
         <>
-          {canSeeCosts && moneyFromCopy && money && (
-            <p className="swr-updating swr-updating--line" data-testid="home-money-updating">
-              Updating…
-            </p>
-          )}
-          {canSeeCosts && (
-            <DashboardTop data={money} error={moneyError} period={period} onPeriod={setPeriod} onOpen={onOpen} />
-          )}
-          {canSeeCosts && attentionList}
-          {canSeeCosts && hasOrderCards && <h2 className="adm-home__section-title">Orders</h2>}
           {hasOrderCards && data && (
             <div className="adm-kpis">
               <ActionLink className="adm-kpi" to={sectionPath('orders')} onOpen={() => onOpen('orders')} data-testid="kpi-today">
@@ -441,7 +472,7 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
 
           {sales && <SalesChart />}
 
-          {!canSeeCosts && attentionList}
+          {attentionList}
         </>
       )}
     </section>

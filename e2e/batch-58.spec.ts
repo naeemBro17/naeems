@@ -99,12 +99,13 @@ test('Home → Money now: To give without the investors, "Investors\' money" on 
   await adminAt(page, '/admin');
   const card = page.getByTestId('dash-money');
   await expect(card).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('dash-balance-ok')).toHaveText('All figures match');
+  // Batch 75 Part 1: the badge shows twice on the owner's Home (Money now card and "Where your money is").
+  await expect(page.getByTestId('dash-balance-ok').first()).toHaveText('All figures match');
   // ৳2,51,259 − ৳2,22,260 = ৳28,999 (suppliers + courier not paid yet).
   await expect(page.getByTestId('dash-give')).toHaveText('৳28,999');
   await expect(page.getByTestId('dash-investors')).toHaveText('৳2,22,260');
-  await expect(card).toContainText('Money your investors have put in. Shown apart from what you owe.');
-  await expect(card.locator('.dash-divider')).toHaveCount(1);
+  // Batch 75 Part 1: the new "Where your money is" card has no helper
+  // sentence or divider under Investors' money (the line itself stays).
   // The investors' line comes after Stock value.
   const stock = await page.getByTestId('dash-stock').boundingBox();
   const investors = await page.getByTestId('dash-investors').boundingBox();
@@ -122,7 +123,7 @@ test('Home → Money now: a mismatch reads "Mismatch −৳X"; no investors mean
   Object.assign(fixture.summary.position, { balanced: false, difference: -120, to_give: 28999, to_give_investors: 0 });
   await mockRpc(page, 'money_dashboard', fixture);
   await adminAt(page, '/admin');
-  await expect(page.getByTestId('dash-balance-off')).toHaveText('Mismatch −৳120', { timeout: 20_000 });
+  await expect(page.getByTestId('dash-balance-off').first()).toHaveText('Mismatch −৳120', { timeout: 20_000 });
   await expect(page.getByTestId('dash-give')).toHaveText('৳28,999');
   await expect(page.getByTestId('dash-investors')).toHaveCount(0);
 });

@@ -619,15 +619,18 @@ for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
     await useSessionInPage(page, admin);
     await page.goto('/admin');
-    const cards = ['kpi-today', 'kpi-confirm', 'kpi-way', 'kpi-month'].map((id) => page.getByTestId(id));
+    // Batch 75 Part 1: the owner's Home is the new dashboard — four money
+    // cards; To confirm and With courier are tiles in Today's work.
+    const cards = ['dash-sales', 'dash-expenses', 'dash-profit', 'dash-money-now'].map((id) => page.getByTestId(id));
     for (const card of cards) await expect(card).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('kpi-today')).toContainText('Today');
+    await expect(page.getByTestId('dash-sales')).toContainText('Sales');
+    await expect(page.getByTestId('kpi-confirm')).toContainText('To confirm');
     await expect(page.getByTestId('kpi-way')).toContainText('With courier');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Good (morning|afternoon|evening)|Hello), \S+/);
     // Batch 51: "Wednesday, 7 October" in the hero card (lib/homeStats homeDateLabel).
     await expect(page.locator('.adm-hero__date')).toHaveText(/^[A-Z][a-z]+day, \d{1,2} [A-Z][a-z]+$/);
     await expect(page.locator('.adm-home__section-title').filter({ hasText: 'Needs attention' })).toBeVisible();
-    await expect(page.locator('.adm-home__section-title').filter({ hasText: 'Sales · last 7 days' })).toBeVisible();
+    await expect(page.getByTestId('home-year-chart')).toContainText('Month by month');
 
     const boxes = await Promise.all(cards.map((c) => c.boundingBox()));
     if (width === 390) {
@@ -635,8 +638,8 @@ for (const width of [390, 1280]) {
       expect(Math.abs(boxes[0]!.x - boxes[2]!.x)).toBeLessThan(2);
       expect(boxes[2]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height);
       const gap = boxes[1]!.x - (boxes[0]!.x + boxes[0]!.width);
-      expect(gap).toBeGreaterThanOrEqual(12);
-      expect(gap).toBeLessThanOrEqual(16);
+      expect(gap).toBeGreaterThanOrEqual(8);
+      expect(gap).toBeLessThanOrEqual(12);
     } else {
       for (const b of boxes) expect(Math.abs(b!.y - boxes[0]!.y)).toBeLessThan(2);
       const gap = boxes[1]!.x - (boxes[0]!.x + boxes[0]!.width);
@@ -708,8 +711,8 @@ test('Part 5: rows at 0 are hidden; all at 0 → "Nothing needs attention"; To c
   await page.goto('/admin');
   await expect(page.getByTestId('home-nothing')).toHaveText('Nothing needs attention', { timeout: 15_000 });
   await expect(page.locator('.adm-home .adm-row')).toHaveCount(0);
-  await expect(page.getByTestId('kpi-confirm-clear')).toHaveText('all clear');
-  await expect(page.getByTestId('kpi-confirm')).not.toHaveClass(/adm-kpi--attn/);
+  // Batch 75 Part 1: the owner's To confirm is a Today's work tile now.
+  await expect(page.getByTestId('kpi-confirm-count')).toHaveText('0');
   // The Dashboard may still be asking (Today / This month reload).
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

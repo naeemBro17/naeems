@@ -327,11 +327,12 @@ test('Home numbers match the database; money only with "See sales figures"', asy
   // The page shows the same numbers.
   await useSessionInPage(page, admin);
   await page.goto('/admin');
-  await expect(page.getByTestId('kpi-today-count')).toHaveText(String(expected.today_orders), { timeout: 15_000 });
-  await expect(page.getByTestId('kpi-confirm-count')).toHaveText(String(expected.to_confirm));
+  // Batch 75 Part 1: the owner's Home is the new dashboard — To confirm and
+  // With courier sit in Today's work; money is the Sales card (no Today /
+  // This month order cards for the owner any more).
+  await expect(page.getByTestId('kpi-confirm-count')).toHaveText(String(expected.to_confirm), { timeout: 15_000 });
   await expect(page.getByTestId('kpi-way-count')).toHaveText(String(expected.on_the_way));
-  await expect(page.getByTestId('kpi-today-total')).toContainText('৳');
-  await expect(page.getByTestId('kpi-month-total')).toContainText('৳');
+  await expect(page.getByTestId('dash-sales-value')).toContainText('৳', { timeout: 15_000 });
   await expect(page.locator('.adm-row', { hasText: 'waiting to confirm' }).locator('.adm-row__count')).toHaveText(
     String(expected.to_confirm)
   );

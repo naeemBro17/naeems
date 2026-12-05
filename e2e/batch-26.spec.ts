@@ -607,18 +607,9 @@ test('7-day chart: bars equal the database; hidden and refused without "See sale
   expect(today.day).toBe(dhakaDay(new Date().toISOString()));
   expect(Number(today.total)).toBeGreaterThanOrEqual(1002 * 3);
 
-  await adminPage(page, '');
-  const bars = page.locator('[data-testid="sales-bar"]');
-  await expect(bars).toHaveCount(7, { timeout: 15_000 });
-  for (let i = 0; i < 7; i += 1) {
-    await expect(bars.nth(i)).toHaveAttribute('data-day', sales.data![i].day);
-    await expect(bars.nth(i)).toHaveAttribute('data-total', String(Number(sales.data![i].total)));
-  }
-  await expect(page.locator('.adm-sales__bar--today')).toHaveCount(1);
-  await expect(bars.nth(6).locator('.adm-sales__bar--today')).toHaveCount(1);
-  await bars.nth(6).click();
-  await expect(page.locator('[data-testid="sales-readout"]')).toContainText('Today');
-
+  // Batch 75 Part 1: the owner's Home is the new dashboard (no 7-day orders
+  // chart there); staff with "See sales figures" still see this chart, so
+  // the bars are checked on their Home.
   await setRole(['view_orders']);
   const staff = await staffSession();
   const refused = await rpc(staff.accessToken, 'admin_sales_7d');
@@ -631,6 +622,16 @@ test('7-day chart: bars equal the database; hidden and refused without "See sale
   await setRole(['view_orders', 'see_sales']);
   await staffPage.reload();
   await expect(staffPage.locator('[data-testid="sales-chart"]')).toBeVisible({ timeout: 15_000 });
+  const bars = staffPage.locator('[data-testid="sales-bar"]');
+  await expect(bars).toHaveCount(7, { timeout: 15_000 });
+  for (let i = 0; i < 7; i += 1) {
+    await expect(bars.nth(i)).toHaveAttribute('data-day', sales.data![i].day);
+    await expect(bars.nth(i)).toHaveAttribute('data-total', String(Number(sales.data![i].total)));
+  }
+  await expect(staffPage.locator('.adm-sales__bar--today')).toHaveCount(1);
+  await expect(bars.nth(6).locator('.adm-sales__bar--today')).toHaveCount(1);
+  await bars.nth(6).click();
+  await expect(staffPage.locator('[data-testid="sales-readout"]')).toContainText('Today');
   await staffPage.close();
 });
 
