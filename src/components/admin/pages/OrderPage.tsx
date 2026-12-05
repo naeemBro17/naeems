@@ -13,7 +13,9 @@ import {
   adminReopenOrder,
   adminMarkOrderReturned,
   isEarlyStageOrder,
+  fetchOrderItemLots,
 } from '../../../lib/orders';
+import { lotCodesLabel } from '../../../lib/searchFormat';
 import { OrderProfitBox } from '../inventory/OrderProfitBox';
 import { useCourierCostsRefresh } from '../../../lib/inventory/courierLabel';
 import { lineQuantityText, orderItemCount, soldInUnits } from '../../../lib/orderLines';
@@ -114,6 +116,8 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const [payoutInfo, setPayoutInfo] = useState<LoadState<OrderPayoutInfo | null> | null>(null);
   // Batch 73: items with no buying price (from the Profit card).
   const [noPriceItems, setNoPriceItems] = useState<string[]>([]);
+  // Fix 74.6: which lot(s) each item came from ("View profit & costs" only).
+  const [itemLots, setItemLots] = useState<Map<string, string[]>>(() => new Map());
   // Batch 53: read the payout again when the page comes back into view or
   // the Payouts page refreshes; a changed courier row re-reads the profit.
   const courierTick = useCourierCostsRefresh();
@@ -178,6 +182,17 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       alive = false;
     };
   }, [orderNumber, canSeeCosts]);
+
+  useEffect(() => {
+    if (!canSeeCosts || !order?.id) return;
+    let alive = true;
+    void fetchOrderItemLots(order.id).then((map) => {
+      if (alive) setItemLots(map);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [canSeeCosts, order?.id]);
 
   const steadfastBooked = !!order?.steadfast_consignment_id;
   useEffect(() => {
@@ -789,6 +804,11 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                         <span className="adm-oitem__noprice" data-testid="order-item-no-price">
                           <i aria-hidden="true" />
                           No buying price yet
+                        </span>
+                      )}
+                      {canSeeCosts && lotCodesLabel(itemLots.get(item.id)) && (
+                        <span className="adm-oitem__lot" data-testid="order-item-lot">
+                          From lot: {lotCodesLabel(itemLots.get(item.id))}
                         </span>
                       )}
                     </span>

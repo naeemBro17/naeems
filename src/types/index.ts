@@ -675,6 +675,9 @@ export interface OrderItem {
   /** Batch 39: 'pcs' / 'ml' / 'g' when sold in loose units (quantity = units,
    *  prices per unit); null / missing = whole packs. */
   sold_unit?: 'pcs' | 'ml' | 'g' | 'tab' | null;
+  /** Fix 74.6: which lot(s) this line came from (admin Order page only;
+   *  filled after loading, never read from order_items). */
+  lotCodes?: readonly string[] | null;
 }
 
 /** One row of an order's status timeline. */
