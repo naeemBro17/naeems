@@ -1,0 +1,226 @@
+BATCH 75 PART 2 - DASHBOARD FIXES
+Branch: fix/batch-75-2-dash-fixes (made from feature/batch-75-1-dashboard, because Part 1 is not in main yet)
+Version: 1.75.1
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+Fix 1 - Old months showed "Pick a date range." instead of the four cards.
+I read the live database functions. There was no "too old" date check
+anywhere. The real cause: your Money books start on 13 Nov 2026. To work
+out "money in the business at the end of the period", money_summary asked
+for profit "from 13 Nov 2026 to the end of the chosen month". For October
+that is "13 Nov to 31 Oct": backwards. A helper refuses backwards dates
+with "Pick a date range." So every period that ends before 13 Nov failed
+(October and all earlier months, and any week before 13 Nov).
+The fix (database): when a period ends before the books start, the money
+at its end is simply the opening balance (nothing happened in the books
+yet). One small branch added; nothing else in the function changed.
+I tested it on the live database inside a transaction that was always
+undone: before the fix October gave "Pick a date range."; with the fix
+October gave its real figures (26 orders), and January 2024 and November
+2026 also worked. I then checked the live function is unchanged. YOU MUST
+STILL RUN THE SQL BELOW for October and earlier to work.
+The screen part: if the database ever says "date range" again, the red
+message now reads "Sales figures are not available before <month>. Try a
+more recent month." instead of the raw database text.
+
+Fix 2 - The small "Updating..." line under the period picker is gone.
+Numbers still refresh quietly in the background.
+
+Fix 3 - The glass clock is no longer on the Home hero card. The card keeps
+the eyebrow, greeting and date. On a phone it is now: theme button, then the
+greeting. On a computer the greeting fills the card with the theme / View
+site buttons at the top right, and the card is shorter (it was 260 px tall
+only to fit the clock). The clock code itself is kept, just not shown.
+
+Fix 4 - Best sellers now show each product's first small photo. Products
+with no photo keep the grey box icon. The photo list is one small database
+read (5 products) after the best sellers load.
+
+Fix 5 - New "I must pay" tile in Today's work: what you owe investors plus
+suppliers together, in red, opens Money -> People. It only shows when the
+amount is above 0.
+With seven tiles the computer row became too tight: "৳2,86,460" ran into
+the arrow (seen in the screenshot). So on a computer the "Today's work"
+title now sits above the tiles, the tiles wrap onto a second line when
+the screen is narrow (each line filled edge to edge), and the small arrows
+are hidden there (the whole tile is still the link). Phone layout unchanged.
+
+Tests:
+- npm run build: PASSED, zero errors.
+- npx vitest run: PASSED, 1113 tests in 85 files.
+- e2e/batch-75-1.spec.ts: PASSED, 8 of 8 (all Supabase answers mocked).
+  Added: photo in best sellers, "I must pay" amount / colour / link,
+  "Updating..." gone, the friendly old-month message, and a check at
+  1024 px and 1440 px that no tile's text runs past its edge.
+- Screens checked by eye: reports/batch-75-1/batch-75-2-phone.png,
+  batch-75-2-today-1024.png, batch-75-2-today-1440.png, dashboard-pc.png.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+File: supabase/migration-076-batch75-2-money-old-months.sql
+(Undo, if ever needed: supabase/migration-076-batch75-2-money-old-months-undo.sql)
+Paste everything between the lines into the Supabase SQL Editor and Run.
+It should answer: "Batch 75.2 old months ready".
+----------------------------------------------------------------------
+-- Batch 75 Part 2: the Home dashboard (and Money -> Reports) showed "Pick a
+-- date range." for any period that ends before the Money books start date
+-- (13 Nov 2026). money_summary asked for profit from the start date to the
+-- end of the period, which runs backwards for such a period. Now the money
+-- at the end of that period is simply the opening balance.
+-- One function changed; no table or data changes.
+-- Paste all of this in the Supabase SQL Editor and Run.
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.money_summary(p_from date, p_to date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_start    date := money_start_date();
+  v_today    date := inventory_dhaka_today();
+  v_profit   jsonb;
+  v_pos      jsonb;
+  v_cats     jsonb;
+  v_avg      numeric;
+  v_begin    numeric;
+  v_end      numeric;
+  v_to       date;
+  v_before   jsonb;
+  v_upto     jsonb;
+BEGIN
+  IF NOT money_can_view() THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  IF p_from IS NULL OR p_to IS NULL OR p_to < p_from THEN
+    RAISE EXCEPTION 'Pick a date range.';
+  END IF;
+  v_profit := money_profit_parts(p_from, p_to);
+  v_pos := money_position();
+
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('category_id', c.id, 'name', c.name, 'amount', x.amount) ORDER BY x.amount DESC), '[]'::jsonb)
+  INTO v_cats
+  FROM (
+    SELECT m.category_id, -sum(m.amount) AS amount
+    FROM money_movements m
+    WHERE m.type = 'expense' AND m.entry_date BETWEEN p_from AND p_to
+    GROUP BY m.category_id
+  ) x JOIN money_categories c ON c.id = x.category_id;
+
+  -- Return on money in the business: net profit ÷ the average of the money
+  -- in the business at the start and at the end of the period (worked out
+  -- from the opening and everything since; equal to "has − owes" when the
+  -- books balance).
+  IF v_start IS NOT NULL THEN
+    v_to := LEAST(p_to, v_today);
+    IF p_from <= v_start THEN
+      v_begin := (v_pos -> 'opening' ->> 'total')::numeric;
+    ELSE
+      v_before := money_profit_parts_cash(v_start, p_from - 1);
+      v_begin := (v_pos -> 'opening' ->> 'total')::numeric + (v_before ->> 'net_profit')::numeric
+                 - (v_before ->> 'profit_share')::numeric - (v_before ->> 'withdrawals')::numeric
+                 + (v_before ->> 'owner_money_in')::numeric + (v_before ->> 'not_shop_money')::numeric
+                 + (v_before ->> 'count_differences')::numeric;
+    END IF;
+    IF v_to >= v_today THEN
+      v_end := (v_pos ->> 'net_worth')::numeric;
+    ELSIF v_to < v_start THEN
+      -- Batch 75.2: the period ends before the books start, so nothing has
+      -- happened since the opening: the money at the end is the opening.
+      v_end := (v_pos -> 'opening' ->> 'total')::numeric;
+    ELSE
+      v_upto := money_profit_parts_cash(v_start, v_to);
+      v_end := (v_pos -> 'opening' ->> 'total')::numeric + (v_upto ->> 'net_profit')::numeric
+               - (v_upto ->> 'profit_share')::numeric - (v_upto ->> 'withdrawals')::numeric
+               + (v_upto ->> 'owner_money_in')::numeric + (v_upto ->> 'not_shop_money')::numeric
+               + (v_upto ->> 'count_differences')::numeric;
+    END IF;
+    v_avg := round((v_begin + v_end) / 2, 2);
+  END IF;
+
+  RETURN jsonb_build_object(
+    'profit', v_profit,
+    'expenses_by_category', v_cats,
+    'position', v_pos,
+    'roi', jsonb_build_object('average_money', v_avg, 'begin', v_begin, 'end', v_end,
+                              'percent', CASE WHEN v_avg > 0 THEN round((v_profit ->> 'net_profit')::numeric / v_avg * 100, 1) END),
+    'last_payout_account_id', (SELECT last_payout_account_id FROM money_books WHERE id = 1),
+    'confirmed', v_start IS NOT NULL,
+    'inventory_mode', inventory_mode_on());
+END;
+$function$;
+
+COMMIT;
+SELECT 'Batch 75.2 old months ready' AS result;
+----------------------------------------------------------------------
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+- Nothing in the task is unfinished. The database inspection worked (read
+  access through the linked Supabase CLI); no fallback was needed.
+- I did not run `npm run verify:quick`. It runs every browser test file
+  changed on this branch, and that includes Part 1's list (batch-25, 26,
+  32, 42, 58, 73, fix-74-6...) plus batch-51 and batch-53, which read the
+  live database and one of which runs SQL. With the egress limit until
+  14 Dec, I ran its parts by hand instead: build, all unit tests, and only
+  e2e/batch-75-1 (fully mocked).
+- e2e/batch-51 and e2e/batch-53 tested the clock, so I changed their clock
+  checks to "the clock is gone and the greeting fits the card". They were
+  type-checked but NOT run (they read the live database). Run them once
+  after 14 Dec.
+- The task named the migration "supabase/migrations/<timestamp>_...". This
+  project keeps migrations as supabase/migration-NNN-name.sql (no
+  migrations folder), so I followed the project's own naming.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- The same backwards-dates problem can happen anywhere that calls
+  money_summary for a period ending before 13 Nov 2026 (Money -> Reports
+  with custom old dates too). The fix is inside money_summary, so it
+  covers those as well.
+- Before 13 Nov the "Money now" card shows today's balances, and its
+  return-on-money numbers use the opening balance. That is the honest
+  answer while the books did not exist, but older months will show the
+  same "Money now" figure. Not a bug, just worth knowing.
+- Files changed before this session and not touched by me (left
+  uncommitted): public/sitemap.xml and many old report screenshots / PDFs
+  regenerated by earlier test runs, plus reports/audit-*.txt and
+  scripts/audit-nov-2026/.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- "I must pay" uses the payouts (wallet) icon, red value, same as "Customers
+  owe you", as the task asked. Orange stays only on "New order".
+- Computer Today's work: tiles at least 160 px wide, wrapping, title on its
+  own line, arrows hidden. This was not in the task but was needed: with
+  seven tiles in one fixed row the amounts collided.
+- Best seller photos fill the existing 42 px box with rounded corners; no
+  size change, so rows do not jump when the photos arrive.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+
+1. "I must pay" and "You owe suppliers" overlap (the first includes the
+   second). Showing both can make the owner add them up by mistake. A
+   later step could replace the suppliers tile with "I must pay" plus a
+   small breakdown underneath. Why it matters: one clear number for cash
+   going out. Size: small.
+2. The period arrows let you go back to months before the books existed.
+   Showing "Books start 13 Nov 2026" on those months (or stopping the
+   arrow there for money figures) would avoid confusion. Size: small.
+3. Best-seller photos use the first thumbnail; a product whose first photo
+   is a lifestyle shot looks odd in a 42 px box. A "main photo" choice per
+   product would help everywhere photos are small. Size: medium.

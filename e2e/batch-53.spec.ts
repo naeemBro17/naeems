@@ -62,85 +62,32 @@ test('database: payout split, labels, expected fee, guard, Money unchanged (one 
   expect((results ?? []).length).toBeGreaterThanOrEqual(21);
 });
 
-/* ------------------------------------------------------- Part 1: the clock */
+/* ------------------------------------------------------- Part 1: the hero */
 
-/** Dhaka is UTC+6: 10:00:00 in Dhaka is 04:00:00 UTC. */
-const TIMES: { label: string; utc: string; shot: boolean }[] = [
-  { label: '10:00', utc: '2026-11-19T04:00:00Z', shot: true },
-  { label: '12:59', utc: '2026-11-19T06:59:59Z', shot: true },
-  { label: '12:08', utc: '2026-11-19T06:08:08Z', shot: false },
-  { label: '4:59', utc: '2026-11-19T10:59:59Z', shot: true },
-];
-const CLOCK_WIDTHS = [320, 360, 390, 430, 1280];
+// Batch 75 Part 2: the glass clock was taken off the hero card; the
+// greeting and date fill it instead.
+const HERO_WIDTHS = [320, 360, 390, 430, 1280];
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`admin home clock (${theme}): fits the card at 320–430 px and 1280 px for 10:00, 12:59, 12:08 and 4:59`, async ({ page }) => {
-    test.setTimeout(180_000);
-    await page.clock.setFixedTime(new Date(TIMES[0].utc));
-    await open(page, theme, CLOCK_WIDTHS[0], admin, '/admin');
-    const clock = page.getByTestId('admin-clock');
-    await expect(clock).toBeVisible({ timeout: 30_000 });
-    await page.evaluate(() => document.fonts.ready);
-    for (const width of CLOCK_WIDTHS) {
+  test(`admin home hero (${theme}): no clock, the greeting fits the card at 320–430 px and 1280 px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, theme, HERO_WIDTHS[0], admin, '/admin');
+    await expect(page.locator('.adm-hero__greeting')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('admin-clock')).toHaveCount(0);
+    for (const width of HERO_WIDTHS) {
       await page.setViewportSize({ width, height: width > 1000 ? 900 : 844 });
-      for (const t of TIMES) {
-        await page.clock.setFixedTime(new Date(t.utc));
-        // The clock reads the time again when the page becomes visible.
-        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-        await expect(clock).toHaveAttribute('aria-label', t.label);
-        const fit = await page.evaluate(() => {
-          const hero = document.querySelector('[data-testid="admin-hero"]') as HTMLElement;
-          const box = hero.getBoundingClientRect();
-          const pad = parseFloat(getComputedStyle(hero).paddingRight);
-          const digits = (document.querySelector('.adm-clock__t') as HTMLElement).getBoundingClientRect();
-          const seconds = (document.querySelector('[data-testid="admin-clock-seconds"]') as HTMLElement).getBoundingClientRect();
-          return { right: Math.max(digits.right, seconds.right), limit: box.right - pad, left: digits.left, start: box.left };
-        });
-        expect(fit.right, `${t.label} at ${width} px: the seconds are not cut off`).toBeLessThanOrEqual(fit.limit + 0.5);
-        expect(fit.left).toBeGreaterThanOrEqual(fit.start);
-        if (width < 1000) await noSidewaysScroll(page);
-        if (t.shot) {
-          const hero = page.getByTestId('admin-hero');
-          await hero.screenshot({ path: `${SHOTS}/${theme}-clock-${width}-${t.label.replace(':', '')}.png` });
-        }
-      }
+      const fit = await page.evaluate(() => {
+        const hero = (document.querySelector('[data-testid="admin-hero"]') as HTMLElement).getBoundingClientRect();
+        const text = (document.querySelector('.adm-hero__text') as HTMLElement).getBoundingClientRect();
+        return { heroLeft: hero.left, heroRight: hero.right, textLeft: text.left, textRight: text.right };
+      });
+      expect(fit.textLeft, `at ${width} px the greeting starts inside the card`).toBeGreaterThanOrEqual(fit.heroLeft);
+      expect(fit.textRight, `at ${width} px the greeting ends inside the card`).toBeLessThanOrEqual(fit.heroRight + 0.5);
+      if (width < 1000) await noSidewaysScroll(page);
+      await page.getByTestId('admin-hero').screenshot({ path: `${SHOTS}/${theme}-hero-${width}.png` });
     }
   });
 }
-
-test('admin home clock: only the seconds change every second, without moving sideways', async ({ page }) => {
-  test.setTimeout(90_000);
-  await open(page, 'light', 390, admin, '/admin');
-  const seconds = page.getByTestId('admin-clock-seconds');
-  await expect(seconds).toBeVisible({ timeout: 30_000 });
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(500);
-  const minutesEl = page.locator('.adm-clock__t > .adm-clock__d').nth(1);
-  // Count how often the hours / minutes and the seconds are rewritten.
-  await page.evaluate(() => {
-    const w = window as unknown as { hmChanges: number; sChanges: number };
-    w.hmChanges = 0;
-    w.sChanges = 0;
-    const digits = document.querySelectorAll('.adm-clock__t > .adm-clock__d');
-    const s = document.querySelector('[data-testid="admin-clock-seconds"]') as HTMLElement;
-    const watch = (el: Element, key: 'hmChanges' | 'sChanges') =>
-      new MutationObserver(() => (w[key] += 1)).observe(el, { childList: true, characterData: true, subtree: true });
-    digits.forEach((d) => watch(d, 'hmChanges'));
-    watch(s, 'sChanges');
-  });
-  const x0 = (await seconds.boundingBox())?.x ?? 0;
-  const m0 = (await minutesEl.boundingBox())?.x ?? 0;
-  await page.waitForTimeout(3200);
-  const counts = await page.evaluate(() => {
-    const w = window as unknown as { hmChanges: number; sChanges: number };
-    return { hm: w.hmChanges, s: w.sChanges };
-  });
-  expect(counts.s, 'the seconds ticked').toBeGreaterThanOrEqual(2);
-  expect(counts.hm, 'hours / minutes untouched (at most one minute change)').toBeLessThanOrEqual(2);
-  expect(Math.abs(((await seconds.boundingBox())?.x ?? 0) - x0), 'the seconds do not jump sideways').toBeLessThanOrEqual(0.5);
-  expect(Math.abs(((await minutesEl.boundingBox())?.x ?? 0) - m0)).toBeLessThanOrEqual(0.5);
-  await expect(page.locator('.adm-clock__d').first()).toHaveCSS('transition-duration', '0s');
-});
 
 /* ---------------------------------------------- Part 2: the Profit card */
 

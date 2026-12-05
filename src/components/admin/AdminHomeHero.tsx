@@ -91,10 +91,10 @@ interface AdminHomeHeroProps {
 }
 
 /**
- * The hero card at the top of Admin → Home: greeting and date, and the
- * glass clock over soft light washes (brand orange at low opacity on one
- * side, neutral grey on the other — decoration, approved by Naeem).
- * Computer: greeting on the left, clock on the right. Phone: clock on top.
+ * The hero card at the top of Admin → Home: greeting and date over soft
+ * light washes (brand orange at low opacity on one side, neutral grey on
+ * the other — decoration, approved by Naeem). Batch 75 Part 2: the glass
+ * clock is no longer shown here; the greeting fills the card.
  */
 export function AdminHomeHero({ eyebrow, greeting, date }: AdminHomeHeroProps) {
   return (
@@ -111,9 +111,6 @@ export function AdminHomeHero({ eyebrow, greeting, date }: AdminHomeHeroProps) {
         <Link to="/" target="_blank" rel="noopener" className="adm-btn adm-btn--ghost adm-only-desktop">
           View site <AdminIcon name="external" className="adm-icon--sm" />
         </Link>
-      </div>
-      <div className="adm-hero__clock">
-        <GlassClock />
       </div>
       <div className="adm-hero__text">
         <p className="adm-page-header__eyebrow adm-hero__eyebrow">{eyebrow}</p>

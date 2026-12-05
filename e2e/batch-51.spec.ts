@@ -411,29 +411,21 @@ async function openAdmin(page: Page, theme: 'light' | 'dark', width: number, pat
 
 for (const theme of ['light', 'dark'] as const) {
   for (const width of [WIDTH, 1440]) {
-    test(`admin home at ${width} px (${theme}): greeting, glass clock with seconds, Shopping list tile`, async ({ page }) => {
+    test(`admin home at ${width} px (${theme}): greeting (no clock since Batch 75 Part 2), Shopping list tile`, async ({ page }) => {
       await openAdmin(page, theme, width, '/admin');
       await expect(page.locator('.adm-page-header__title')).toHaveText(/^Good (morning|afternoon|evening), /, { timeout: 30_000 });
-      const clock = page.getByTestId('admin-clock');
-      await expect(clock).toBeVisible();
-      const label = (await clock.getAttribute('aria-label')) ?? '';
-      expect(label).toMatch(/^(1[0-2]|[1-9]):[0-5]\d$/);
-      const s1 = await page.getByTestId('admin-clock-seconds').textContent();
-      await page.waitForTimeout(1300);
-      expect(await page.getByTestId('admin-clock-seconds').textContent(), 'the seconds tick').not.toBe(s1);
+      // Batch 75 Part 2: the glass clock is no longer on the hero card.
+      await expect(page.getByTestId('admin-clock')).toHaveCount(0);
       // Batch 75 Part 1: the owner's Shopping list is the "To buy" tile in Today's work.
       await expect(page.getByTestId('home-shopping')).toContainText('3');
       await expect(page.getByTestId('home-shopping')).toContainText('To buy');
       if (width > 1000) {
         const hero = await page.getByTestId('admin-hero').boundingBox();
         const greet = await page.locator('.adm-hero__greeting').boundingBox();
-        const clockBox = await clock.boundingBox();
-        expect(greet && clockBox && greet.x < clockBox.x, 'greeting left, clock right').toBe(true);
+        expect(greet && hero && greet.x - hero.x < 80, 'greeting at the left of the card').toBe(true);
         expect(hero?.width ?? 0).toBeGreaterThan(900);
       } else {
-        const greet = await page.locator('.adm-hero__greeting').boundingBox();
-        const clockBox = await clock.boundingBox();
-        expect(greet && clockBox && clockBox.y < greet.y, 'clock on top, greeting under it').toBe(true);
+        await expect(page.locator('.adm-hero__greeting')).toBeVisible();
         await noSidewaysScroll(page);
       }
       await page.screenshot({ path: `${SHOTS}/${theme}-13-admin-home-${width}.png` });
