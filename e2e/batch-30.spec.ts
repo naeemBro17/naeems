@@ -197,7 +197,7 @@ test('Part 5: the customer sees the real steps — Booked, In Transit, Out for D
 
   await show('in_review', [{ text: 'Consignment created by Sender(API).', at: '2026-10-01T07:00:00Z' }]);
   // Batch 35: one set of names — booked on Steadfast is "In transit".
-  await expect(page.getByTestId('delivery-status')).toHaveText('In transit', { timeout: 15_000 });
+  await expect(page.getByTestId('delivery-status')).toHaveText('In Transit', { timeout: 15_000 });
   await expect(page.locator('.order-steps__step--current')).toHaveAttribute('data-step', 'in_transit');
   await expect(page.locator('.order-steps__step--done')).toHaveCount(2);
 
@@ -205,14 +205,14 @@ test('Part 5: the customer sees the real steps — Booked, In Transit, Out for D
     { text: 'Consignment created by Sender(API).', at: '2026-10-01T07:00:00Z' },
     { text: 'Parcel received at Dhanmondi hub.', at: '2026-10-01T11:00:00Z' },
   ]);
-  await expect(page.getByTestId('delivery-status')).toHaveText('In transit', { timeout: 15_000 });
+  await expect(page.getByTestId('delivery-status')).toHaveText('In Transit', { timeout: 15_000 });
   await expect(page.getByTestId('order-step-latest')).toContainText('Arrived at Dhanmondi delivery hub');
 
   await show('pending', [
     { text: 'Parcel received at Dhanmondi hub.', at: '2026-10-01T11:00:00Z' },
     { text: 'Assigned to rider Md. Karim (01711111111)', at: '2026-10-02T09:00:00Z' },
   ]);
-  await expect(page.getByTestId('delivery-status')).toHaveText('Out for delivery', { timeout: 15_000 });
+  await expect(page.getByTestId('delivery-status')).toHaveText('Out for Delivery', { timeout: 15_000 });
   await expect(page.getByTestId('order-step-latest')).toContainText('Out for delivery with a rider');
   await expect(page.locator('body')).not.toContainText('01711111111');
   await expect(page.locator('body')).not.toContainText('Karim');
@@ -254,7 +254,7 @@ test('Part 5: without the new function action, the page shows the saved status w
   page.on('pageerror', (e) => errors.push(e.message));
   await useSessionInPage(page, customer);
   await page.goto(`/orders/${order.id}`);
-  await expect(page.getByTestId('delivery-status')).toHaveText('In transit', { timeout: 15_000 });
+  await expect(page.getByTestId('delivery-status')).toHaveText('In Transit', { timeout: 15_000 });
   await expect(page.getByTestId('order-step-latest')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

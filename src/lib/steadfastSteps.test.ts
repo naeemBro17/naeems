@@ -19,9 +19,9 @@ const booked = (courierStatus: string | null, events: StepInput['events'] = []):
 const label = (input: StepInput, audience: 'customer' | 'admin' = 'customer') => stepLabel(deriveOrderStep(input), audience);
 
 describe('order steps from the order itself (not on Steadfast)', () => {
-  it('pending → Order Placed, confirmed → Processing', () => {
-    expect(label({ status: 'pending', booked: false, courierStatus: null })).toBe('Order Placed');
-    expect(label({ status: 'confirmed', booked: false, courierStatus: null })).toBe('Processing');
+  it('pending → Pending, confirmed → Confirmed', () => {
+    expect(label({ status: 'pending', booked: false, courierStatus: null })).toBe('Pending');
+    expect(label({ status: 'confirmed', booked: false, courierStatus: null })).toBe('Confirmed');
   });
   it('delivered by hand → Delivered; cancelled → Cancelled', () => {
     expect(label({ status: 'delivered', booked: false, courierStatus: null })).toBe('Delivered');
@@ -33,9 +33,9 @@ describe('order steps from the order itself (not on Steadfast)', () => {
 });
 
 describe('Steadfast statuses', () => {
-  it('in_review, or booked with no status yet → Booked (never "Shipped")', () => {
-    expect(label(booked('in_review'))).toBe('Booked');
-    expect(label(booked(null))).toBe('Booked');
+  it('in_review, or booked with no status yet → Handed to Courier (never "Shipped")', () => {
+    expect(label(booked('in_review'))).toBe('Handed to Courier');
+    expect(label(booked(null))).toBe('Handed to Courier');
   });
   it('pending → In Transit', () => {
     expect(label(booked('pending'))).toBe('In Transit');
@@ -108,7 +108,7 @@ describe('tracking texts', () => {
     );
     expect(stepLabel(step, 'customer')).toBe('In Transit');
     expect(step.latest?.text).toBe('Customer asked to deliver tomorrow');
-    expect(label(booked('in_review', [{ text: 'Something new happened', at: null }]))).toBe('Booked');
+    expect(label(booked('in_review', [{ text: 'Something new happened', at: null }]))).toBe('Handed to Courier');
   });
   it('the status is a floor: a "consignment created" text does not pull In Transit back', () => {
     expect(label(booked('pending', [{ text: 'Consignment created by Sender(API).', at: '2026-10-01T07:00:00Z' }]))).toBe('In Transit');

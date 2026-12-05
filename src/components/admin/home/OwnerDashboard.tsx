@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../../contexts/AuthContext';
 import { adminPath } from '../../../lib/adminPages';
 import { sectionPath, type AdminSection } from '../../../lib/adminNav';
 import type { DashboardData as HomeCounts } from '../../../lib/adminData';
@@ -54,6 +55,8 @@ const PERIODS: readonly { id: HomePeriod; label: string }[] = [
 export function OwnerDashboard(props: Props) {
   const { today, period, offset, ranges, onPeriod, onOffset, money, moneyError, counts, due, shoppingCount, attention, onOpen } = props;
   const navigate = useNavigate();
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
   const s = money?.summary;
   const p = s?.profit;
   const pos = s?.position;
@@ -149,8 +152,8 @@ export function OwnerDashboard(props: Props) {
       <div className="hd-attention">{attention}</div>
 
       <div className="hd-two">
-        <YearChart year={chartYear(ranges.current)} highlight={period === 'year' ? null : ranges.current.to.slice(0, 7)} today={today} />
-        <BestSellers range={ranges.current} title={bestTitle} onOpen={onOpen} />
+        <YearChart year={chartYear(ranges.current)} highlight={period === 'year' ? null : ranges.current.to.slice(0, 7)} today={today} userId={userId} />
+        <BestSellers range={ranges.current} title={bestTitle} onOpen={onOpen} userId={userId} />
       </div>
 
       <div className="hd-two">

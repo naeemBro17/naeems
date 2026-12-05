@@ -72,7 +72,10 @@
 .track-pill--red { background: var(--track-red-bg); color: var(--track-red-fg); }
 .track-pill--grey { background: var(--track-grey-bg); color: var(--track-grey-fg); }
 
-/* Steps */
+/* Steps (Batch 76): a coloured 42 px circle per step on a rail, joined by a
+   3 px line in the step's colour. Circle, line and badge colours are inline
+   styles in OrderTrackingCard.tsx; their light values are the fallbacks of
+   the --ot-* variables below, which dark mode replaces. */
 .ot-steps {
   list-style: none;
   margin: 18px 0 0;
@@ -80,128 +83,46 @@
 }
 
 .ot-step {
-  position: relative;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 42px minmax(0, 1fr);
   column-gap: 12px;
-  align-items: center;
-  min-height: 36px;
-  padding-bottom: 14px;
-}
-
-.ot-step:last-child {
+  align-items: stretch;
+  /* The old .order-steps__step padding would break the line between circles. */
   padding-bottom: 0;
 }
 
-/* The thin line joining the circles: soft orange between done steps,
-   grey after the current one. */
-.ot-step:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: 23px;
-  top: 36px;
-  bottom: 0;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--color-border);
-}
-
-.ot-step--done:not(:last-child)::after {
-  background: var(--color-border-warm);
-}
-
-.ot-step--current {
-  align-items: start;
-}
-
-.ot-step--current:not(:last-child)::after {
-  top: 48px;
-}
-
-.ot-step__circle {
-  position: relative;
-  justify-self: center;
-  display: inline-flex;
+.ot-step__rail {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--color-bg-secondary);
-  color: var(--color-text-secondary);
-}
-
-.ot-step__circle svg {
-  width: 18px;
-  height: 18px;
-}
-
-.ot-step__circle--upcoming {
-  background: transparent;
-  border: 1.5px dashed var(--color-border-strong);
-  color: var(--color-text-muted);
-}
-
-/* The current step: solid orange, white icon, a soft static halo. */
-.ot-step__circle--current {
-  width: 48px;
-  height: 48px;
-  background: var(--color-accent);
-  color: #FFFFFF;
-  box-shadow: 0 0 0 6px var(--color-accent-soft);
-}
-
-.ot-step__circle--current svg {
-  width: 22px;
-  height: 22px;
-}
-
-.ot-step__circle--delivered {
-  background: var(--color-success);
-  box-shadow: 0 0 0 6px var(--color-success-bg);
-}
-
-.ot-step__tick {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--color-accent);
-  color: #FFFFFF;
-  border: 2px solid var(--color-surface);
-}
-
-.ot-step__tick svg {
-  width: 9px;
-  height: 9px;
-  stroke-width: 3.2;
 }
 
 .ot-step__body {
+  min-width: 0;
+  padding: 10px 0 16px;
+}
+
+.ot-step:last-child .ot-step__body {
+  padding-bottom: 0;
+}
+
+.ot-step__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+
+.ot-step__title {
   min-width: 0;
 }
 
-.ot-step__body--current {
-  display: block;
-  padding-top: 2px;
-}
-
 .ot-step__name {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--color-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ot-step--upcoming .ot-step__name {
@@ -210,27 +131,22 @@
 }
 
 .ot-step__name--current {
-  display: block;
-  font-size: 18px;
   font-weight: 700;
 }
 
 .ot-step__time {
-  display: block;
+  flex-shrink: 0;
+  margin-left: auto;
   font-size: 12.5px;
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-.ot-step__time--right {
-  flex-shrink: 0;
-}
-
 .ot-step__sentence {
-  margin: 6px 0 0;
-  font-size: 14px;
+  margin: 4px 0 0;
+  font-size: 13.5px;
   line-height: 1.45;
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary);
 }
 
 .ot-step__note {
@@ -240,22 +156,18 @@
   color: var(--color-text-secondary);
 }
 
+/* The latest Steadfast update: a small grey box. */
 .ot-step__latest {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--color-bg-secondary);
   font-size: 12.5px;
   color: var(--color-text-secondary);
   min-width: 0;
-}
-
-.ot-step__latest-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-accent);
 }
 
 .ot-step__latest-text {
@@ -269,6 +181,63 @@
   flex-shrink: 0;
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes ot-ping {
+  0% { opacity: 0.6; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+
+@keyframes ot-fill {
+  0% { transform: scaleY(0); }
+  60% { transform: scaleY(1); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes ot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ot-step__ping,
+  .ot-badge--current {
+    animation: none !important;
+  }
+
+  .ot-connector__fill {
+    animation: none !important;
+    transform: scaleY(1);
+  }
+}
+
+/* Dark mode: deeper circle backgrounds, lighter icons, darker grey lines. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ot-track {
+    --ot-amber: #FBBF24; --ot-amber-bg: #3A2A0A;
+    --ot-sky: #38BDF8; --ot-sky-bg: #0C2A3A;
+    --ot-violet: #A78BFA; --ot-violet-bg: #251B45;
+    --ot-fuchsia: #E879F9; --ot-fuchsia-bg: #3A1240;
+    --ot-teal: #2DD4BF; --ot-teal-bg: #0B2F2C;
+    --ot-green: #4ADE80; --ot-green-bg: #0F2E1A;
+    --ot-ended: #8E8E93;
+    --ot-todo: #636366; --ot-todo-bg: #2C2C2E; --ot-todo-line: #3A3A3C;
+    --ot-current: #7DD3A0; --ot-current-bg: #123325;
+    --ot-hold: #F3C46A; --ot-hold-bg: #3A2A0A;
+  }
+}
+
+:root[data-theme='dark'] .ot-track {
+  --ot-amber: #FBBF24; --ot-amber-bg: #3A2A0A;
+  --ot-sky: #38BDF8; --ot-sky-bg: #0C2A3A;
+  --ot-violet: #A78BFA; --ot-violet-bg: #251B45;
+  --ot-fuchsia: #E879F9; --ot-fuchsia-bg: #3A1240;
+  --ot-teal: #2DD4BF; --ot-teal-bg: #0B2F2C;
+  --ot-green: #4ADE80; --ot-green-bg: #0F2E1A;
+  --ot-ended: #8E8E93;
+  --ot-todo: #636366; --ot-todo-bg: #2C2C2E; --ot-todo-line: #3A3A3C;
+  --ot-current: #7DD3A0; --ot-current-bg: #123325;
+  --ot-hold: #F3C46A; --ot-hold-bg: #3A2A0A;
 }
 
 /* Rider (only when Naeem allows it and Steadfast names the rider) */

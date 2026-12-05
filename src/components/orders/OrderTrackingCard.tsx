@@ -19,19 +19,62 @@ import { telHref } from '../../lib/phone';
 import { steadfastTrackingUrl } from '../../lib/steadfastLink';
 import { LineIcon } from './TrackIcons';
 
+/** "booked" is not a customer step (TRACK_STEPS skips it) but the card
+ *  keeps its look and words ready for when it is shown. */
+type StepKey = TrackStatus | 'booked';
+
+/** Visual config for each tracking step. The light colours are the approved
+ *  ones; the CSS variables let dark mode soften them (orderTracking.css). */
+const STEP_CONFIG: Record<
+  StepKey,
+  {
+    /** Icon stroke and circle border. */
+    color: string;
+    /** Icon circle background. */
+    bg: string;
+    /** A done connector line. */
+    connectorColor: string;
+  }
+> = {
+  processing: { color: 'var(--ot-amber, #B45309)', bg: 'var(--ot-amber-bg, #FEF3C7)', connectorColor: 'var(--ot-amber, #B45309)' },
+  confirmed: { color: 'var(--ot-sky, #0369A1)', bg: 'var(--ot-sky-bg, #E0F2FE)', connectorColor: 'var(--ot-sky, #0369A1)' },
+  booked: { color: 'var(--ot-violet, #6D28D9)', bg: 'var(--ot-violet-bg, #EDE9FE)', connectorColor: 'var(--ot-violet, #6D28D9)' },
+  in_transit: { color: 'var(--ot-fuchsia, #A21CAF)', bg: 'var(--ot-fuchsia-bg, #FAE8FF)', connectorColor: 'var(--ot-fuchsia, #A21CAF)' },
+  out_for_delivery: { color: 'var(--ot-teal, #0F766E)', bg: 'var(--ot-teal-bg, #CCFBF1)', connectorColor: 'var(--ot-teal, #0F766E)' },
+  delivered: { color: 'var(--ot-green, #15803D)', bg: 'var(--ot-green-bg, #DCFCE7)', connectorColor: 'var(--ot-green, #15803D)' },
+  cancelled: { color: 'var(--ot-ended, #9CA3AF)', bg: 'var(--ot-todo-bg, #F4F4F6)', connectorColor: 'var(--ot-todo-line, #E1E1E5)' },
+  returned: { color: 'var(--ot-ended, #9CA3AF)', bg: 'var(--ot-todo-bg, #F4F4F6)', connectorColor: 'var(--ot-todo-line, #E1E1E5)' },
+};
+
+/** Colours for a step that has not been reached yet. */
+const TODO_CONFIG = { color: 'var(--ot-todo, #B8BAC0)', bg: 'var(--ot-todo-bg, #F4F4F6)', border: 'var(--ot-todo-line, #E1E1E5)' };
+
+/** The customer's name for each step (the same words as ORDER_STEPS). */
+const STEP_LABELS: Record<TrackStatus, string> = {
+  processing: 'Pending',
+  confirmed: 'Confirmed',
+  in_transit: 'In Transit',
+  out_for_delivery: 'Out for Delivery',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+  returned: 'Returned',
+};
+
 /** One friendly sentence for the step the order is on now. */
-function stepSentence(status: TrackStatus, reachedArea: boolean): string {
+function stepSentence(status: StepKey, reachedArea: boolean): string {
   switch (status) {
     case 'processing':
-      return 'We received your order.';
+      return "We've received your order and will confirm it soon.";
     case 'confirmed':
-      return 'We checked your order and packed it.';
+      return 'Your order is confirmed and we are packing it.';
+    case 'booked':
+      return 'Your parcel is packed and booked with Steadfast.';
     case 'in_transit':
       return reachedArea ? 'Your parcel has reached your area. Almost there!' : 'Your parcel is on its way to your area.';
     case 'out_for_delivery':
-      return 'Your rider is on the way. Please keep your phone nearby.';
+      return 'A rider is bringing your parcel to you today.';
     case 'delivered':
-      return "Enjoy your new skincare. Thank you for shopping with NAEEM'S.";
+      return 'Your parcel has arrived. Enjoy!';
     default:
       return '';
   }
@@ -75,15 +118,215 @@ function headline(view: CustomerTrackingView): { label: string; value: string } 
   return { label: 'Expected delivery', value: formatDayRange(expectedDelivery({ zone: view.zone, startAt })) };
 }
 
-function StepCircle({ status, state, delivered }: { status: TrackStatus; state: StepState; delivered: boolean }) {
+/** Inline SVG icons for each tracking step (23×23, stroke 1.9). */
+function StepIcon({ status, done }: { status: StepKey; done: boolean }) {
+  const size = 23;
+  const s = { width: size, height: size, fill: 'none', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  switch (status) {
+    case 'processing': // clock
+      return (
+        <svg viewBox="0 0 24 24" {...s}>
+          <circle cx="12" cy="12" r="9" stroke="currentColor" />
+          <polyline points="12,7 12,12 15,14" stroke="currentColor" />
+        </svg>
+      );
+    case 'confirmed': // clipboard check
+      return (
+        <svg viewBox="0 0 24 24" {...s}>
+          <rect x="8" y="2" width="8" height="4" rx="1" stroke="currentColor" />
+          <path d="M8 2H6a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2h-2" stroke="currentColor" />
+          <polyline points="9,12 11,14 15,10" stroke="currentColor" />
+        </svg>
+      );
+    case 'booked': // package
+      return (
+        <svg viewBox="0 0 24 24" {...s}>
+          <polyline points="21,8 21,21 3,21 3,8" stroke="currentColor" />
+          <rect x="1" y="3" width="22" height="5" rx="1" stroke="currentColor" />
+          <line x1="10" y1="12" x2="14" y2="12" stroke="currentColor" />
+        </svg>
+      );
+    case 'in_transit': // truck with motion lines
+      return (
+        <svg viewBox="0 0 24 24" {...s}>
+          <path d="M1 3h15v13H1z" stroke="currentColor" />
+          <path d="M16 8h4l3 3v5h-7V8z" stroke="currentColor" />
+          <circle cx="5.5" cy="18.5" r="2.5" stroke="currentColor" />
+          <circle cx="18.5" cy="18.5" r="2.5" stroke="currentColor" />
+          {done && <line x1="1" y1="7" x2="4" y2="7" stroke="currentColor" strokeDasharray="1 1.5" />}
+        </svg>
+      );
+    case 'out_for_delivery': // scooter
+      return (
+        <svg viewBox="0 0 24 24" {...s}>
+          <circle cx="5" cy="17" r="3" stroke="currentColor" />
+          <circle cx="19" cy="17" r="3" stroke="currentColor" />
+          <path d="M5 17H2V11l3-5h8l1 4h3l2 4" stroke="currentColor" />
+          <path d="M13 6l1 4" stroke="currentColor" />
+        </svg>
+      );
+    case 'delivered': // hand holding box
+      return (
+        <svg viewBox="0 0 24 24" {...s}>
+          <path d="M18 8h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H4" stroke="currentColor" />
+          <path d="M4 14l-2-2 2-2" stroke="currentColor" />
+          <rect x="6" y="4" width="8" height="8" rx="1" stroke="currentColor" />
+          <line x1="10" y1="4" x2="10" y2="12" stroke="currentColor" />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 24 24" {...s}>
+          <circle cx="12" cy="12" r="8" stroke="currentColor" />
+        </svg>
+      );
+  }
+}
+
+function StepCircle({ status, state }: { status: TrackStatus; state: StepState }) {
+  const isTodo = state === 'upcoming';
+  const cfg = isTodo ? null : STEP_CONFIG[status];
+  const color = cfg?.color ?? TODO_CONFIG.color;
+  const bg = cfg?.bg ?? TODO_CONFIG.bg;
+  const border = cfg?.color ?? TODO_CONFIG.border;
+  // A finished order does not keep pinging.
+  const ping = state === 'current' && status !== 'delivered';
+
   return (
-    <span className={`ot-step__circle ot-step__circle--${state}${delivered ? ' ot-step__circle--delivered' : ''}`} aria-hidden="true">
-      <LineIcon name={TRACK_STATUS[status].icon} />
-      {state === 'done' && (
-        <span className="ot-step__tick">
-          <LineIcon name="tick" />
-        </span>
+    <span
+      className={`ot-step__circle ot-step__circle--${state}${status === 'delivered' && !isTodo ? ' ot-step__circle--delivered' : ''}`}
+      style={{
+        backgroundColor: bg,
+        border: `1.5px solid ${border}`,
+        color,
+        position: 'relative',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: 42,
+        height: 42,
+        borderRadius: '50%',
+        flexShrink: 0,
+      }}
+      aria-hidden="true"
+    >
+      <StepIcon status={status} done={state === 'done'} />
+      {ping && (
+        <span
+          className="ot-step__ping"
+          style={{
+            position: 'absolute',
+            inset: -4,
+            borderRadius: '50%',
+            border: `2px solid ${color}`,
+            opacity: 0,
+            animation: 'ot-ping 1.4s ease-out infinite',
+          }}
+        />
       )}
+    </span>
+  );
+}
+
+/** The line down to the next step: the step's colour once done, filling
+ *  top to bottom while the step is current, grey before that. */
+function StepConnector({ fromState, fromStatus }: { fromState: StepState; fromStatus: TrackStatus }) {
+  const isDone = fromState === 'done';
+  const isCurrent = fromState === 'current';
+  const color = isDone || isCurrent ? STEP_CONFIG[fromStatus].connectorColor : TODO_CONFIG.border;
+
+  return (
+    <span
+      className="ot-connector"
+      aria-hidden="true"
+      style={{
+        display: 'block',
+        width: 3,
+        minHeight: 32,
+        flex: '1 1 auto',
+        margin: '2px auto',
+        background: isDone ? color : TODO_CONFIG.border,
+        borderRadius: 2,
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    >
+      {isCurrent && (
+        <span
+          className="ot-connector__fill"
+          style={{
+            display: 'block',
+            position: 'absolute',
+            inset: 0,
+            background: color,
+            transformOrigin: 'top',
+            animation: 'ot-fill 1.8s ease-in-out infinite',
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
+const BADGE_BASE = {
+  display: 'inline-block',
+  fontWeight: 800,
+  letterSpacing: '0.08em',
+  padding: '2px 7px',
+  borderRadius: 4,
+  verticalAlign: 'middle',
+  marginLeft: 6,
+} as const;
+
+/** DELIVERED once the parcel has arrived; CURRENT on the step the order is on. */
+function StepBadge({ state, status }: { state: StepState; status: TrackStatus }) {
+  if (state === 'upcoming') return null;
+  if (status === 'delivered') {
+    return (
+      <span
+        className="ot-badge ot-badge--delivered"
+        style={{ ...BADGE_BASE, fontSize: 10, background: 'var(--ot-green-bg, #DCFCE7)', color: 'var(--ot-green, #15803D)' }}
+      >
+        DELIVERED
+      </span>
+    );
+  }
+  if (state !== 'current') return null;
+  return (
+    <span
+      className="ot-badge ot-badge--current"
+      style={{
+        ...BADGE_BASE,
+        fontSize: 10.5,
+        background: 'var(--ot-current-bg, #E3F1E7)',
+        color: 'var(--ot-current, #1E6B3D)',
+        animation: 'ot-pulse 1.4s ease-in-out infinite',
+      }}
+    >
+      CURRENT
+    </span>
+  );
+}
+
+function OnHoldBadge() {
+  return (
+    <span
+      className="ot-badge ot-badge--hold"
+      data-testid="on-hold-badge"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        fontSize: 11,
+        fontWeight: 700,
+        padding: '3px 8px',
+        borderRadius: 4,
+        background: 'var(--ot-hold-bg, #FBF0D9)',
+        color: 'var(--ot-hold, #8A5A0B)',
+        marginTop: 4,
+      }}
+    >
+      ON HOLD
     </span>
   );
 }
@@ -229,7 +472,8 @@ export function OrderTrackingCard({ view }: { view: CustomerTrackingView }) {
           {TRACK_STEPS.map((status, index) => {
             const state = states[index];
             const time = view.times[status];
-            const isDelivered = status === 'delivered' && state === 'current';
+            const isCurrent = state === 'current';
+            const isLast = index === TRACK_STEPS.length - 1;
             return (
               <li
                 key={status}
@@ -237,50 +481,58 @@ export function OrderTrackingCard({ view }: { view: CustomerTrackingView }) {
                   state === 'upcoming' ? '' : ' order-timeline__step--reached'
                 }`}
                 data-step={status}
-                aria-current={state === 'current' ? 'step' : undefined}
+                aria-current={isCurrent ? 'step' : undefined}
               >
-                <StepCircle status={status} state={state} delivered={isDelivered} />
-                {state === 'current' ? (
-                  <div className="ot-step__body ot-step__body--current">
-                    <span className="ot-step__name ot-step__name--current" data-testid="delivery-status">
-                      {TRACK_STATUS[status].customer}
+                <span className="ot-step__rail">
+                  <StepCircle status={status} state={state} />
+                  {!isLast && <StepConnector fromState={state} fromStatus={status} />}
+                </span>
+                <div className={`ot-step__body${isCurrent ? ' ot-step__body--current' : ''}`}>
+                  <div className="ot-step__head">
+                    <span className="ot-step__title">
+                      <span
+                        className={`ot-step__name${isCurrent ? ' ot-step__name--current' : ''}`}
+                        data-testid={isCurrent ? 'delivery-status' : undefined}
+                      >
+                        {STEP_LABELS[status]}
+                      </span>
+                      <StepBadge state={state} status={status} />
                     </span>
-                    {time && <span className="ot-step__time">{formatDhakaDateTime(time)}</span>}
-                    <p className="ot-step__sentence">{stepSentence(status, track.reachedArea)}</p>
-                    {note && (
-                      <p className="ot-step__note" data-testid="order-step-side">
-                        {note}
-                      </p>
-                    )}
-                    {latest && (status === 'in_transit' || status === 'out_for_delivery' || status === 'delivered') && (
-                      <p className="ot-step__latest" data-testid="order-step-latest">
-                        <span className="ot-step__latest-dot" aria-hidden="true" />
-                        <span className="ot-step__latest-text">{latest.text}</span>
-                        {latest.at && <span className="ot-step__latest-time">{formatDhakaTime(latest.at)}</span>}
-                      </p>
-                    )}
-                    {status === 'out_for_delivery' && view.rider && (
-                      <div className="ot-rider" data-testid="rider-row">
-                        <span className="ot-rider__icon" aria-hidden="true">
-                          <LineIcon name="bike" />
-                        </span>
-                        <span className="ot-rider__text">
-                          <span className="ot-rider__name">Your rider: {view.rider.name}</span>
-                          <span className="ot-rider__sub">Steadfast Courier</span>
-                        </span>
-                        <a className="ot-rider__call" href={telHref(view.rider.phone) ?? undefined}>
-                          <LineIcon name="phone" />
-                          Call
-                        </a>
-                      </div>
-                    )}
+                    {state !== 'upcoming' && time && <span className="ot-step__time">{formatDhakaDateTime(time)}</span>}
                   </div>
-                ) : (
-                  <div className="ot-step__body">
-                    <span className="ot-step__name">{TRACK_STATUS[status].customer}</span>
-                    {state === 'done' && time && <span className="ot-step__time ot-step__time--right">{formatDhakaDateTime(time)}</span>}
-                  </div>
-                )}
+                  {isCurrent && (
+                    <>
+                      <p className="ot-step__sentence">{stepSentence(status, track.reachedArea)}</p>
+                      {track.note === 'on_hold' && <OnHoldBadge />}
+                      {note && (
+                        <p className="ot-step__note" data-testid="order-step-side">
+                          {note}
+                        </p>
+                      )}
+                      {latest && (status === 'in_transit' || status === 'out_for_delivery' || status === 'delivered') && (
+                        <p className="ot-step__latest" data-testid="order-step-latest">
+                          <span className="ot-step__latest-text">{latest.text}</span>
+                          {latest.at && <span className="ot-step__latest-time">{formatDhakaTime(latest.at)}</span>}
+                        </p>
+                      )}
+                      {status === 'out_for_delivery' && view.rider && (
+                        <div className="ot-rider" data-testid="rider-row">
+                          <span className="ot-rider__icon" aria-hidden="true">
+                            <LineIcon name="bike" />
+                          </span>
+                          <span className="ot-rider__text">
+                            <span className="ot-rider__name">Your rider: {view.rider.name}</span>
+                            <span className="ot-rider__sub">Steadfast Courier</span>
+                          </span>
+                          <a className="ot-rider__call" href={telHref(view.rider.phone) ?? undefined}>
+                            <LineIcon name="phone" />
+                            Call
+                          </a>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               </li>
             );
           })}

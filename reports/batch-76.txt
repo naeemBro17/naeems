@@ -1,0 +1,147 @@
+BATCH 76 — Tracking timeline redesign + faster dashboard cards
+Branch: feature/batch-76-tracking-swr (made from fix/batch-75-2-dash-fixes,
+because the dashboard cards in Task B only exist on the Batch 75 branches,
+which are not in main yet — merge Batch 75 first, then this one)
+Version: 1.76.0
+Date: 5 Dec 2026
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+A. New order tracking card (what the customer sees on their order page)
+- Each step now has its own coloured round icon: Pending (amber clock),
+  Confirmed (blue clipboard), In Transit (purple truck), Out for Delivery
+  (teal scooter), Delivered (green hand-and-box). Steps not reached yet are
+  light grey.
+- A coloured line joins the steps. While a step is current, its line
+  slowly "fills" downwards, a soft ring pulses around its icon and a small
+  CURRENT tag blinks gently. When the parcel arrives, the last step shows a
+  green DELIVERED tag (no pulsing — the order is finished).
+- New step names for customers: Pending, Confirmed, In Transit, Out for
+  Delivery, Delivered. New friendly sentences under the current step (the
+  approved texts).
+- If the courier has paused the parcel, an "ON HOLD" tag appears with the
+  usual line "The courier has paused this delivery for now…".
+- The latest Steadfast update now sits in a small grey box under the
+  current step. Rider name + Call button, "See all updates" and "Track on
+  Steadfast" work exactly as before.
+- Dark mode has its own deeper colours so the circles do not glare.
+- Phones that ask for "reduced motion" get no pulsing or filling — just a
+  still, full line.
+
+B. Admin step names (OrderSteps)
+- The admin step list now says Pending / Confirmed / Handed to Courier
+  instead of Order Placed / Processing / Booked. Only the words changed;
+  the step ids saved in the database are untouched.
+
+C. Faster dashboard cards (Best sellers and Month by month)
+- Both cards now remember their last numbers in this browser, per signed-in
+  user (the same system the rest of Admin Home already uses). Opening Home
+  shows yesterday's numbers instantly and swaps in the fresh ones quietly.
+- When you switch Week / Month / Year or go back in time, the card shows
+  the saved copy for THOSE dates (or the loading bars), never the previous
+  period's numbers under the new title.
+- Best sellers also remembers the product thumbnails, so the pictures
+  appear at once too.
+- Saved copies are cleared on sign-out and on every new app version.
+
+D. Tests
+- Unit tests (src/lib/steadfastSteps.test.ts) updated to the new admin
+  step names.
+- Browser tests updated for the new customer names and look:
+  e2e/batch-24, batch-30, batch-35 ("Order placed" → "Pending",
+  "In transit" → "In Transit", "Out for delivery" → "Out for Delivery",
+  the new sentences, all circles 42 px, no more small tick).
+  As instructed, these e2e files were NOT run this batch (egress budget
+  until 14 Dec). Please run them once after 14 Dec:
+    npx playwright test e2e/batch-35.spec.ts e2e/batch-30.spec.ts e2e/batch-24.spec.ts
+
+Checks run:
+- npm run build: PASSED, zero errors.
+- Unit tests (vitest): 85 files, 1113 tests, ALL PASSED.
+- I did not use "npm run verify:quick", because it automatically runs the
+  e2e files the branch changed (batch-24/30/35), which read the live
+  database. I ran the build and the unit tests on their own instead.
+- Visual check: I rendered the tracking card alone on my computer with
+  made-up orders (no Supabase at all) at 360 px phone width, light and
+  dark. Every state: correct name, all circles 42 px, the line meets the
+  next circle, no sideways scroll, and reduced motion stops all three
+  animations. Frames saved in reports/batch-76-screens/.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+None needed.
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+- The e2e browser tests were updated but not run (by instruction). Run the
+  three files above once after 14 Dec.
+- The frames were taken on a stand-alone copy of the card, not the real
+  order page with a real order. Please open one of your own orders on your
+  phone (one In Transit, one Delivered) and have a look.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- The spec's DELIVERED tag only showed when Delivered was a "done" step,
+  but the code marks Delivered as the "current" step when an order arrives
+  — so the tag would never have appeared and a blinking CURRENT tag would
+  have shown on finished orders instead. Fixed: a delivered order shows a
+  still DELIVERED tag and no pulsing ring.
+- The spec asked for step times as a bare clock time ("1:32 PM"). On a
+  step done three days ago that reads as if it happened today, so I kept
+  the date with it ("3 Dec, 1:32 PM"), as the card showed before.
+- "Handed to Courier" (the old "Booked" step) exists only in the admin
+  list. The customer card still has five steps with no Booked step; its
+  icon and sentence are written and ready if you want it shown later.
+- The admin order page's coloured status pill (data-testid
+  order-step-label) uses a different list of names (TRACK_STATUS: a new
+  order still says "Processing" there). The spec's item to change that
+  test to "Confirmed" was wrong, so I left it. Two naming lists now exist:
+  the admin pill says "Processing", the admin step list says "Pending".
+  Worth making them one list in a later batch.
+- The customer "My orders" list pill and the "See all updates" list still
+  use the older customer words ("Order placed", "In transit"). Only the
+  main step list was in scope. Small follow-up if you want every customer
+  screen to match.
+- At 360 px the current step's date drops to its own line under the name
+  (name + CURRENT tag + date do not fit on one line). It wraps cleanly.
+- A long rider name is cut with "…" in the rider row at 360 px (same as
+  before this batch).
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- Colours: the spec's exact colours are used in light mode. I passed them
+  through small CSS variables so dark mode can use deeper backgrounds and
+  lighter icons — otherwise pale circles would glare on the black card.
+- The rider "Call" button stays neutral (outlined), not orange. The spec
+  said "keep it exactly as it was", and the one-orange-per-screen rule
+  argues against adding orange to the tracking card.
+- The pulsing ring / filling line / blinking tag loop slowly (1.4–1.8 s).
+  They only use transform and opacity (smooth on cheap phones) and turn
+  off completely for "reduced motion".
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+
+1. One list of status names (medium). Customers and you see slightly
+   different words for the same state on different screens ("Pending" vs
+   "Order placed" vs "Processing"). Confusing for a customer who calls to
+   ask "where is my order?" and for any staff you hire. One shared list
+   fixes it everywhere.
+2. Send the customer a message when the step changes (medium/large).
+   Big shops send an SMS/WhatsApp at "Handed to Courier" and "Out for
+   Delivery". It cuts "where is my parcel?" messages and failed deliveries
+   (customer is home and has the money ready).
+3. Show "Handed to Courier" to customers too (small). Right now a booked
+   parcel still looks "Confirmed" to the customer until Steadfast moves
+   it. Seeing it was handed over builds trust that the order is real.

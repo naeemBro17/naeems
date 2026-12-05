@@ -3,12 +3,15 @@ import { moneyText, signedMoney } from '../../../lib/money/format';
 import { fetchProfitLoss } from '../../../lib/reports/api';
 import type { ProfitLossReport } from '../../../lib/reports/types';
 import { axisMoney, bestMonth, expenseRatio, monthBars, niceCeil, yearRange } from '../../../lib/homeDash';
+import { readSwr, writeSwr } from '../../../lib/swrCache';
 
 interface Props {
   year: number;
   /** "2026-12": the month the dashboard is on (null for a whole year). */
   highlight: string | null;
   today: string;
+  /** The signed-in user: the saved copy is kept per user (null: no copy). */
+  userId: string | null;
 }
 
 /** The chart's drawing size: wide on a computer, narrower (so the text
@@ -33,9 +36,12 @@ function usePhone(): boolean {
  * each month of one year. The numbers are report_profit_loss's, which uses
  * the same money_profit_parts as the Money page. Tap or hover a month to
  * see its three numbers. Nothing animates.
+ * Batch 76: the last copy of the year shows at once (saved in this browser
+ * per user) and is refreshed quietly in the background.
  */
-export function YearChart({ year, highlight, today }: Props) {
-  const [report, setReport] = useState<ProfitLossReport | null>(null);
+export function YearChart({ year, highlight, today, userId }: Props) {
+  const swrKey = userId ? `home-year-chart:${userId}:${year}` : null;
+  const [report, setReport] = useState<ProfitLossReport | null>(() => (swrKey ? readSwr<ProfitLossReport>(swrKey)?.data ?? null : null));
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<number | null>(null);
   const range = useMemo(() => yearRange(year, today), [year, today]);
@@ -45,17 +51,21 @@ export function YearChart({ year, highlight, today }: Props) {
 
   useEffect(() => {
     let alive = true;
-    setReport(null);
+    // This year's saved copy (or the loading state) while the fresh numbers
+    // load — never another year's bars.
+    setReport(swrKey ? readSwr<ProfitLossReport>(swrKey)?.data ?? null : null);
     setError(null);
     void fetchProfitLoss(range).then((answer) => {
       if (!alive) return;
-      if (answer.kind === 'ready') setReport(answer.data);
-      else setError(answer.kind === 'error' ? answer.message : 'The Batch 42 database step has not been run.');
+      if (answer.kind === 'ready') {
+        setReport(answer.data);
+        if (swrKey) writeSwr<ProfitLossReport>(swrKey, answer.data);
+      } else setError(answer.kind === 'error' ? answer.message : 'The Batch 42 database step has not been run.');
     });
     return () => {
       alive = false;
     };
-  }, [range]);
+  }, [range, swrKey]);
 
   const bars = useMemo(() => monthBars(report, year, today), [report, year, today]);
   const highlightIndex = highlight ? bars.findIndex((b) => b.month === highlight) : -1;

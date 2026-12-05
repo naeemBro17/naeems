@@ -135,16 +135,17 @@ test('Part 2: Processing — Order placed is current, expected date, pay on deli
   await expect(page.getByRole('heading', { name: `Order ${order.orderNumber}` })).toBeVisible();
   await expect(page.locator('.ot-track__label')).toHaveText('Expected delivery');
   await expect(page.getByTestId('tracking-headline')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}( [A-Z][a-z]{2})? to [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/);
-  await expect(page.getByTestId('delivery-status')).toHaveText('Order placed');
+  await expect(page.getByTestId('delivery-status')).toHaveText('Pending');
   expect(await stepStates(page)).toEqual(['current', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
   await expect(page.getByTestId('payment-pill')).toHaveText(/^Pay on delivery: ৳[\d,]+$/);
   await expect(page.getByTestId('payment-pill')).toHaveClass(/ot-pill--amber/);
-  await expect(page.locator('.ot-step__sentence')).toHaveText('We received your order.');
-  // The current step: a 48 px orange circle; done/upcoming 36 px.
+  await expect(page.locator('.ot-step__sentence')).toHaveText("We've received your order and will confirm it soon.");
+  // Batch 76: every step circle is 42 px; the current one is the step's own colour, never orange.
   const current = await page.locator('.ot-step__circle--current').boundingBox();
-  expect(Math.round(current?.width ?? 0)).toBe(48);
+  expect(Math.round(current?.width ?? 0)).toBe(42);
   const upcoming = await page.locator('.ot-step__circle--upcoming').first().boundingBox();
-  expect(Math.round(upcoming?.width ?? 0)).toBe(36);
+  expect(Math.round(upcoming?.width ?? 0)).toBe(42);
+  await expect(page.locator('.ot-step--current .ot-badge--current')).toHaveText('CURRENT');
   // WhatsApp help carries the order number.
   await expect(page.getByTestId('chat-whatsapp')).toHaveAttribute('data-href', new RegExp(encodeURIComponent(order.orderNumber)));
   await noSideScroll(page);
@@ -156,14 +157,14 @@ test('Part 2: Confirmed — one done step, Confirmed current', async ({ page }) 
   await openCustomerOrder(page, order.id);
   await expect(page.getByTestId('delivery-status')).toHaveText('Confirmed');
   expect(await stepStates(page)).toEqual(['done', 'current', 'upcoming', 'upcoming', 'upcoming']);
-  await expect(page.locator('.ot-step--done .ot-step__tick')).toHaveCount(1);
-  await expect(page.locator('.ot-step__sentence')).toHaveText('We checked your order and packed it.');
+  await expect(page.locator('.ot-step--done .ot-step__circle--done')).toHaveCount(1);
+  await expect(page.locator('.ot-step__sentence')).toHaveText('Your order is confirmed and we are packing it.');
 });
 
 test('Part 2: In transit — friendly courier words, internal edits never shown, reached your area', async ({ page }) => {
   const order = await bookedOrder('pending');
   await openCustomerOrder(page, order.id, { courierStatus: 'pending', events: [CREATED, PICKED, INTERNAL, TO_SORTING, AT_HUB] });
-  await expect(page.getByTestId('delivery-status')).toHaveText('In transit');
+  await expect(page.getByTestId('delivery-status')).toHaveText('In Transit');
   expect(await stepStates(page)).toEqual(['done', 'done', 'current', 'upcoming', 'upcoming']);
   await expect(page.locator('.ot-step__sentence')).toHaveText('Your parcel has reached your area. Almost there!');
   await expect(page.getByTestId('order-step-latest')).toContainText('Arrived at Pallabi delivery hub');
@@ -192,9 +193,9 @@ test('Part 2: Out for delivery — "Today", no rider row unless the setting is O
   const order = await bookedOrder('pending');
   const events = [CREATED, TO_SORTING, AT_HUB, RIDER];
   await openCustomerOrder(page, order.id, { courierStatus: 'pending', events, rider: { name: 'Md. Karim', phone: '01711111111' } });
-  await expect(page.getByTestId('delivery-status')).toHaveText('Out for delivery');
+  await expect(page.getByTestId('delivery-status')).toHaveText('Out for Delivery');
   await expect(page.getByTestId('tracking-headline')).toHaveText('Today');
-  await expect(page.locator('.ot-step__sentence')).toHaveText('Your rider is on the way. Please keep your phone nearby.');
+  await expect(page.locator('.ot-step__sentence')).toHaveText('A rider is bringing your parcel to you today.');
   // Setting Off (the default): nothing about the rider.
   await expect(page.getByTestId('rider-row')).toHaveCount(0);
 
