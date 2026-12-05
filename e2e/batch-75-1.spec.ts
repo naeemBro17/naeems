@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from './helpers/env';
+import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, SUPABASE_URL } from './helpers/env';
 import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
 import { isShopRead } from './helpers/shopReadRules';
 import { homeRanges } from '../src/lib/homeDash';
@@ -314,10 +314,17 @@ async function mockHome(page: Page): Promise<Record<string, unknown>[]> {
   return moneyCalls;
 }
 
-async function openHome(page: Page, width: number, theme: 'light' | 'dark' = 'light'): Promise<Record<string, unknown>[]> {
+async function openHome(
+  page: Page,
+  width: number,
+  theme: 'light' | 'dark' = 'light',
+  moreMocks?: (page: Page) => Promise<void>,
+): Promise<Record<string, unknown>[]> {
   await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
   await page.emulateMedia({ colorScheme: theme });
   const calls = await mockHome(page);
+  // Registered after mockHome, so these win over its catch-all answer.
+  if (moreMocks) await moreMocks(page);
   await useSessionInPage(page, admin);
   await page.goto('/admin');
   await page.evaluate((t) => {
@@ -418,6 +425,59 @@ test('Week / Month / Year and the arrows ask for the right dates', async ({ page
   await expect.poll(() => calls.at(-1)?.p_from).toBe(year.current.from);
   expect(calls.at(-1)).toMatchObject({ p_to: year.current.to });
 });
+
+test('Batch 75.2: best seller photos, "I must pay" tile, no "Updating…", a plain message for months before the books', async ({ page }) => {
+  // The photo read is answered here and never reaches Supabase. The picture
+  // itself is a Storage file: e2e/fixtures.ts answers it with a placeholder.
+  const thumb = `${SUPABASE_URL}/storage/v1/object/public/product-images/e2e-thumb-75-2.webp`;
+  await openHome(page, 390, 'light', (p) =>
+    p.route(/\/rest\/v1\/products\?/, async (route: Route) => {
+      if (route.request().url().includes('image_urls_thumb')) {
+        await route.fulfill(json([{ id: '00000000-0000-4000-8000-0000000b0001', image_urls_thumb: [thumb] }, { id: '00000000-0000-4000-8000-0000000b0002', image_urls_thumb: null }]));
+        return;
+      }
+      await route.fallback();
+    }),
+  );
+  await expect(page.getByTestId('home-best-row').first().locator('img.hd-best__img')).toHaveAttribute('src', thumb);
+  await expect(page.getByTestId('home-best-row').nth(1).locator('img')).toHaveCount(0);
+
+  // to_give_investors 2,22,260 + to_give_suppliers 64,200.
+  const mustPay = page.getByTestId('home-must-pay-tile');
+  await expect(mustPay).toContainText('৳2,86,460');
+  await expect(mustPay).toContainText('I must pay');
+  await expect(mustPay.locator('.hd-today__value')).toHaveClass(/money-out/);
+  await expect(mustPay).toHaveAttribute('href', /tab=money&m=people$/);
+  await expect(page.getByTestId('home-money-updating')).toHaveCount(0);
+
+  await page.route(/\/rest\/v1\/rpc\/money_dashboard(\?|$)/, (route: Route) =>
+    route.fulfill(json({ code: 'P0001', message: 'Pick a date range.', details: null, hint: null }, 400)),
+  );
+  await page.getByTestId('home-period-back').click();
+  const last = homeRanges('month', -1, TODAY);
+  await expect(page.getByTestId('dash-error')).toHaveText(`Sales figures are not available before ${last.label}. Try a more recent month.`);
+  await expect(page.getByTestId('dash-error')).toHaveAttribute('role', 'alert');
+  await expect(page.getByTestId('home-must-pay-tile')).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/batch-75-2-phone.png`, fullPage: true });
+});
+
+for (const width of [1024, 1440]) {
+  test(`Batch 75.2: at ${width} px every Today's work amount stays inside its own tile`, async ({ page }) => {
+    await openHome(page, width);
+    await expect(page.getByTestId('home-must-pay-tile')).toBeVisible();
+    const spill = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('.hd-today__tile'))
+        .filter((tile) => {
+          const box = tile.getBoundingClientRect();
+          const text = (tile.querySelector('.hd-today__text') as HTMLElement).getBoundingClientRect();
+          return text.right > box.right - 8 || tile.scrollWidth > tile.clientWidth;
+        })
+        .map((tile) => tile.textContent ?? ''),
+    );
+    expect(spill, 'tiles whose text runs past their edge').toEqual([]);
+    await page.locator('.hd-today').screenshot({ path: `${SHOTS}/batch-75-2-today-${width}.png` });
+  });
+}
 
 test('Add entry menu: Expense, Profit share, Move money; Escape closes it', async ({ page }) => {
   await openHome(page, 1440);

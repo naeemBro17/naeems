@@ -52,7 +52,7 @@ const PERIODS: readonly { id: HomePeriod; label: string }[] = [
  * sellers; recent orders; where the money is.
  */
 export function OwnerDashboard(props: Props) {
-  const { today, period, offset, ranges, onPeriod, onOffset, money, moneyError, moneyFromCopy, counts, due, shoppingCount, attention, onOpen } = props;
+  const { today, period, offset, ranges, onPeriod, onOffset, money, moneyError, counts, due, shoppingCount, attention, onOpen } = props;
   const navigate = useNavigate();
   const s = money?.summary;
   const p = s?.profit;
@@ -128,15 +128,9 @@ export function OwnerDashboard(props: Props) {
         <span className="hd-period__compare">{ranges.compareText}</span>
       </div>
 
-      {moneyFromCopy && money && (
-        <p className="swr-updating swr-updating--line" data-testid="home-money-updating">
-          Updating…
-        </p>
-      )}
-
       {moneyError ? (
         <p className="inv-error" role="alert" data-testid="dash-error">
-          {moneyError}
+          {/date range/i.test(moneyError) ? `Sales figures are not available before ${ranges.label}. Try a more recent month.` : moneyError}
         </p>
       ) : !s || !p || !pos ? (
         <div className="hd-kpis" role="status" aria-label="Loading">
@@ -148,7 +142,9 @@ export function OwnerDashboard(props: Props) {
         <Kpis money={money} p={p} pos={pos} ranges={ranges} period={period} custom={custom} onOpen={onOpen} />
       )}
 
-      <TodaysWork counts={counts} due={due} shoppingCount={shoppingCount} suppliersOwed={pos ? pos.to_give_suppliers : null} onOpen={onOpen} />
+      <TodaysWork counts={counts} due={due} shoppingCount={shoppingCount} suppliersOwed={pos ? pos.to_give_suppliers : null}
+        iMustPay={pos ? pos.to_give_investors + pos.to_give_suppliers : null}
+        onOpen={onOpen} />
 
       <div className="hd-attention">{attention}</div>
 
@@ -285,12 +281,15 @@ function TodaysWork({
   due,
   shoppingCount,
   suppliersOwed,
+  iMustPay,
   onOpen,
 }: {
   counts: HomeCounts | null;
   due: DueSummary | null;
   shoppingCount: number;
   suppliersOwed: number | null;
+  /** Batch 75 Part 2: owed to investors and suppliers together. */
+  iMustPay: number | null;
   onOpen: OpenFn;
 }) {
   const tiles: { key: string; icon: AdminUiIconName; value: string; label: string; red?: boolean; section: AdminSection; params?: Record<string, string>; testId: string; valueTestId?: string }[] = [];
@@ -306,6 +305,9 @@ function TodaysWork({
   }
   if (suppliersOwed !== null) {
     tiles.push({ key: 'suppliers', icon: 'inventory', value: moneyText(suppliersOwed), label: 'You owe suppliers', section: 'money', params: { m: 'people' }, testId: 'home-suppliers-tile' });
+  }
+  if (iMustPay !== null && iMustPay > 0) {
+    tiles.push({ key: 'must-pay', icon: 'payouts', value: moneyText(iMustPay), label: 'I must pay', red: true, section: 'money', params: { m: 'people' }, testId: 'home-must-pay-tile' });
   }
 
   return (
