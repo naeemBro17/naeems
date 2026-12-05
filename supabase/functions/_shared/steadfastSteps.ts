@@ -10,9 +10,9 @@
 // and a text no rule recognises never moves the order forward.
 
 export const ORDER_STEPS = [
-  { id: 'placed', label: 'Order Placed' },
-  { id: 'processing', label: 'Processing' },
-  { id: 'booked', label: 'Booked' },
+  { id: 'placed', label: 'Pending' },
+  { id: 'processing', label: 'Confirmed' },
+  { id: 'booked', label: 'Handed to Courier' },
   { id: 'in_transit', label: 'In Transit' },
   { id: 'out_for_delivery', label: 'Out for Delivery' },
   { id: 'delivered', label: 'Delivered' },
