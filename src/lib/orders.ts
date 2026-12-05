@@ -319,6 +319,20 @@ export async function fetchOrderDetail(orderId: string): Promise<OrderWithDetail
   };
 }
 
+/** Fix 74.6: which lot(s) each item of this order came from. Admin with
+ *  "View profit & costs" only; anyone else (or before migration-075) gets
+ *  an empty map and the Order page simply shows no lot line. */
+export async function fetchOrderItemLots(orderId: string): Promise<Map<string, string[]>> {
+  const { data, error } = await supabase.rpc('admin_order_item_lots', { p_order_id: orderId });
+  if (error || !Array.isArray(data)) return new Map();
+  const map = new Map<string, string[]>();
+  for (const row of data as Record<string, unknown>[]) {
+    const codes = (row.lot_codes as string[] | null) ?? [];
+    if (codes.length > 0) map.set(row.order_item_id as string, codes);
+  }
+  return map;
+}
+
 async function selectOrderHistory(orderId: string): Promise<OrdersQueryResult> {
   const res = await supabase
     .from('order_status_history')

@@ -1,0 +1,320 @@
+/* =====================================================================
+   Fix 74.6: Universal Search (admin Home), product Sales history tab,
+   "From lot" line on the admin Order page. Neutral colours only: the
+   search box is the existing .adm-search; nothing here adds orange.
+   ===================================================================== */
+
+/* ---------- Universal Search ---------- */
+.adm-usearch {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  margin: var(--adm-s4) 0;
+}
+
+.adm-usearch .adm-search {
+  height: 48px;
+  border-radius: var(--adm-r-lg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.adm-usearch .adm-search__input {
+  font-size: 15px;
+}
+
+.adm-usearch__spin {
+  margin-right: 8px;
+  flex: none;
+}
+
+.adm-usearch__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--adm-card);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-r-lg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.14);
+  padding: 6px 0;
+  animation: adm-usearch-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes adm-usearch-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.adm-usearch__group + .adm-usearch__group {
+  border-top: 1px solid var(--adm-divider);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+
+.adm-usearch__label {
+  margin: 0;
+  padding: 10px 16px 4px;
+  font-size: var(--adm-fs-micro);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--adm-muted);
+}
+
+.adm-usearch__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  color: var(--adm-text);
+  text-decoration: none;
+}
+
+.adm-usearch__row:hover,
+.adm-usearch__row:focus-visible {
+  background: var(--adm-card-2);
+}
+
+.adm-usearch__thumb {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--adm-r-sm);
+  background: var(--adm-card-2);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adm-usearch__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.adm-usearch__thumb--text {
+  border-radius: 50%;
+  background: var(--adm-text);
+  color: var(--adm-card);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.adm-usearch__thumb--icon {
+  color: var(--adm-text-2);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.adm-usearch__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.adm-usearch__title {
+  font-size: var(--adm-fs-body);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adm-usearch__sub {
+  font-size: var(--adm-fs-small);
+  color: var(--adm-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adm-usearch__pill {
+  flex: none;
+  font-size: var(--adm-fs-micro);
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--adm-r-pill);
+  background: var(--adm-card-2);
+  color: var(--adm-text-2);
+}
+
+.adm-usearch__pill--out,
+.adm-usearch__pill--due {
+  background: rgba(200, 70, 60, 0.1);
+  color: #b4463c;
+}
+
+/* Dark: the light red is too dim on a dark card (same selectors as the
+   Fix 74.4 dark rules). */
+:root[data-theme='dark'] .adm .adm-usearch__pill--out,
+:root[data-theme='dark'] .adm .adm-usearch__pill--due {
+  background: rgba(232, 134, 124, 0.16);
+  color: #e8867c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .adm .adm-usearch__pill--out,
+  :root:not([data-theme='light']) .adm .adm-usearch__pill--due {
+    background: rgba(232, 134, 124, 0.16);
+    color: #e8867c;
+  }
+}
+
+.adm-usearch__amount {
+  flex: none;
+  font-size: var(--adm-fs-body);
+  font-weight: 800;
+  color: var(--adm-text);
+}
+
+.adm-usearch__empty,
+.adm-usearch__foot {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: var(--adm-fs-label);
+  color: var(--adm-muted);
+}
+
+.adm-usearch__foot {
+  border-top: 1px solid var(--adm-divider);
+  margin-top: 4px;
+}
+
+/* ---------- Edit product: Details / Sales history tabs ---------- */
+.adm-ptabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: var(--adm-s4);
+  border-radius: var(--adm-r-pill);
+  background: var(--adm-card-2);
+}
+
+.adm-ptabs__tab {
+  position: relative;
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--adm-r-pill);
+  background: transparent;
+  color: var(--adm-muted);
+  font-size: var(--adm-fs-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.adm-ptabs__tab--on {
+  background: var(--adm-card);
+  color: var(--adm-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* ---------- Sales history ---------- */
+.adm-sales {
+  max-width: 820px;
+}
+
+.adm-sales__summary {
+  margin: 0 0 var(--adm-s3);
+  font-size: var(--adm-fs-label);
+  font-weight: 700;
+  color: var(--adm-text-2);
+}
+
+.adm-sales__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--adm-card);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-r-lg);
+  overflow: hidden;
+}
+
+.adm-sales__list li + li {
+  border-top: 1px solid var(--adm-row-line);
+}
+
+.adm-sales__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  color: var(--adm-text);
+  text-decoration: none;
+}
+
+.adm-sales__row:hover {
+  background: var(--adm-card-2);
+}
+
+.adm-sales__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.adm-sales__name {
+  font-size: var(--adm-fs-body);
+  font-weight: 700;
+}
+
+.adm-sales__meta {
+  font-size: var(--adm-fs-small);
+  color: var(--adm-muted);
+}
+
+.adm-sales__lot,
+.adm-oitem__lot {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: var(--adm-r-xs);
+  background: var(--adm-card-2);
+  color: var(--adm-text-2);
+  font-size: var(--adm-fs-micro);
+  font-weight: 700;
+}
+
+.adm-oitem__lot {
+  display: inline-block;
+}
+
+.adm-sales__money {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.adm-sales__qty {
+  font-size: var(--adm-fs-small);
+  color: var(--adm-muted);
+}
+
+.adm-sales__total {
+  font-size: var(--adm-fs-body);
+  font-weight: 800;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-usearch__panel {
+    animation: none;
+  }
+}

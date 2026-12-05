@@ -18,6 +18,7 @@ import './styles/batch64.css';
 import './styles/batch65.css';
 import './styles/batch66.css';
 import './styles/fix74-5.css';
+import './styles/fix74-6.css';
 // Fix 72.1: last, after app.css (App.tsx's own stylesheets load before it).
 import './styles/fix72-1.css';
 

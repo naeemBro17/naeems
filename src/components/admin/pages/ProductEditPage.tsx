@@ -5,8 +5,12 @@ import { useLeaveGuard } from '../LeaveGuard';
 import { productPath } from '../../../lib/slugify';
 import { fetchProductEditInfo, formatDhakaTime, type ProductEditInfo } from '../../../lib/staff';
 import { useFullProduct } from '../../../hooks/useFullProduct';
+import { useAuth } from '../../../contexts/AuthContext';
+import { ProductSalesHistory } from '../ProductSalesHistory';
 
 const FORM_ID = 'product-form';
+
+type ProductTab = 'details' | 'sales';
 
 interface ProductEditPageProps {
   /** null = Add product. */
@@ -17,9 +21,11 @@ interface ProductEditPageProps {
 }
 
 /** Batch 32 Part 3: /admin/products/new and /admin/products/:id/edit — the
- *  same product editor the Products tab always used, as a page. */
+ *  same product editor the Products tab always used, as a page.
+ *  Fix 74.6: an existing product also has a Sales history tab. */
 export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPageProps) {
   const { markClean } = useLeaveGuard();
+  const { can } = useAuth();
   // The product as it was when the page opened. The editor starts a fresh
   // form whenever its product changes, so a later refresh of the product
   // list must never swap it under the person typing. Fix 73.1: its FULL
@@ -29,6 +35,7 @@ export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPag
   const product = full.product;
   const [editInfo, setEditInfo] = useState<ProductEditInfo | null>(null);
   const [state, setState] = useState<ProductFormState>({ canSave: false, isSaving: false, loadingText: true });
+  const [tab, setTab] = useState<ProductTab>('details');
   const onState = useCallback((next: ProductFormState) => setState(next), []);
 
   useEffect(() => {
@@ -46,6 +53,8 @@ export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPag
   const missing = !isNew && full.status === 'missing';
   const failed = !isNew && full.status === 'failed';
   const ready = isNew || product !== null;
+  const showTabs = !isNew && ready;
+  const onSales = showTabs && tab === 'sales';
 
   return (
     <AdminFormPage
@@ -59,7 +68,7 @@ export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPag
       className="adm-ppage"
       secondary={product ? { label: 'View on site', href: productPath(product), testId: 'product-view-on-site' } : undefined}
       primary={
-        ready
+        ready && !onSales
           ? { label: state.loadingText ? LOADING_TEXT_LABEL : isNew ? 'Add product' : 'Save changes', formId: FORM_ID, disabled: !state.canSave, busy: state.isSaving }
           : undefined
       }
@@ -78,20 +87,47 @@ export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPag
           </button>
         </div>
       )}
-      {ready && (
-        <ProductEditorForm
-          product={product}
-          onSaved={(savedId) => {
-            // Fix Part 3: Save keeps the page open; leaving is only via Back.
-            if (isNew) onCreated(savedId);
-            else markClean();
-          }}
-          onCancel={onBack}
-          footerVariant="page"
-          formId={FORM_ID}
-          onState={onState}
-        />
+      {showTabs && (
+        <div className="adm-ptabs" role="tablist" aria-label="Product">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'details'}
+            className={`adm-ptabs__tab${tab === 'details' ? ' adm-ptabs__tab--on' : ''}`}
+            onClick={() => setTab('details')}
+            data-testid="product-tab-details"
+          >
+            Details
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'sales'}
+            className={`adm-ptabs__tab${tab === 'sales' ? ' adm-ptabs__tab--on' : ''}`}
+            onClick={() => setTab('sales')}
+            data-testid="product-tab-sales"
+          >
+            Sales history
+          </button>
+        </div>
       )}
+      {ready && (
+        <div hidden={onSales}>
+          <ProductEditorForm
+            product={product}
+            onSaved={(savedId) => {
+              // Fix Part 3: Save keeps the page open; leaving is only via Back.
+              if (isNew) onCreated(savedId);
+              else markClean();
+            }}
+            onCancel={onBack}
+            footerVariant="page"
+            formId={FORM_ID}
+            onState={onState}
+          />
+        </div>
+      )}
+      {onSales && productId && <ProductSalesHistory productId={productId} canSeeCosts={can('view_profit_costs')} />}
     </AdminFormPage>
   );
 }

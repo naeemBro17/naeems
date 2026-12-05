@@ -20,6 +20,7 @@ import type { DashboardData as MoneyDashboard } from '../../lib/reports/types';
 import { dhakaToday } from '../../lib/inventory/api';
 import { DashboardTop } from './DashboardTop';
 import { AdminHomeHero } from './AdminHomeHero';
+import { AdminUniversalSearch } from './AdminUniversalSearch';
 import '../../styles/adminInventory.css';
 import '../../styles/adminMoney.css';
 import '../../styles/adminReports.css';
@@ -325,6 +326,8 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
   return (
     <section aria-label="Home" className="adm-home">
       <AdminHomeHero eyebrow={title} greeting={`${greeting()}, ${name}`} date={homeDateLabel()} />
+
+      <AdminUniversalSearch />
 
       {shoppingCount > 0 && (
         <ActionLink className="adm-ocard adm-home__shop" to={sectionPath('shopping')} onOpen={() => onOpen('shopping')} data-testid="home-shopping">
