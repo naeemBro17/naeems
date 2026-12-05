@@ -155,7 +155,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.screenshot({ path: `${DIR}/customers-list-${size.label}-${theme}.png` });
 
       await page.goto('/admin');
-      await expect(page.getByTestId('kpi-today')).toBeVisible({ timeout: 20_000 });
+      // Batch 75 Part 1: the owner's Home is the new dashboard.
+      await expect(page.getByTestId('kpi-confirm')).toBeVisible({ timeout: 20_000 });
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${DIR}/admin-home-${size.label}-${theme}.png`, fullPage: true });
 

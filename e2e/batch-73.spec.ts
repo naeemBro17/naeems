@@ -238,10 +238,12 @@ test('Home: This month opens Monthly profit for the current month', async ({ pag
   const blocked = await noWrites(page);
   await phone(page);
   await page.goto('/admin');
-  await page.getByRole('button', { name: 'This month' }).click();
+  // Batch 75 Part 1: Week / Month / Year (Month first); a year opens Profit
+  // & loss on that year's own dates.
+  await page.getByTestId('home-period-month').click();
   await expect(page.getByTestId('dash-profit')).toHaveAttribute('href', `/admin?tab=reports&r=profit&pm=${dhakaMonth()}`);
-  await page.getByRole('button', { name: 'This year' }).click();
-  await expect(page.getByTestId('dash-profit')).toHaveAttribute('href', /r=pnl&rp=year/);
+  await page.getByTestId('home-period-year').click();
+  await expect(page.getByTestId('dash-profit')).toHaveAttribute('href', new RegExp(`r=pnl&rp=custom&rf=${dhakaMonth().slice(0, 4)}-01-01`));
   expect(blocked).toEqual([]);
 });
 

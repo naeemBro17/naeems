@@ -63,7 +63,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.screenshot({ path: `${DIR}/admin-brand-editor-logos-${size.label}-${theme}.png` });
 
       await page.goto('/admin');
-      await expect(page.locator('[data-testid="sales-chart"]')).toBeVisible({ timeout: 20_000 });
+      // Batch 75 Part 1: the owner's Home is the new dashboard (its own chart).
+      await expect(page.locator('[data-testid="home-year-chart"]')).toBeVisible({ timeout: 20_000 });
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${DIR}/admin-home-chart-${size.label}-${theme}.png` });
 

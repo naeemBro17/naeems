@@ -1,0 +1,145 @@
+BATCH 75 PART 1 - THE NEW OWNER DASHBOARD (Admin -> Home)
+Branch: feature/batch-75-1-dashboard     Version: 1.75.0     Date: 5 Dec 2026
+
+====================================================================
+1. WHAT I DID
+====================================================================
+
+New Home for "View profit & costs" (you). Admin -> Home now shows, top to
+bottom: the greeting card with the glass clock (unchanged); the search box,
+an "Add entry" button (Expense / Profit share / Move money, each opens
+Money's Add money form on that kind) and the orange "New order" button (the
+only orange thing on the screen); Week / Month / Year with < > arrows to go
+back in time and "Back to now"; four number cards (Sales, Expenses with
+"% of sales" and "Tk X of every Tk 100", Your profit with up/down % and
+"after Tk X profit share", Money now with the All figures match badge);
+Today's work tiles (To confirm, With courier, To buy, Customers owe you,
+You owe suppliers); the same Needs attention list as before; the year
+month by month (black = sales, grey = expenses, green line = your profit);
+Best sellers for the chosen dates; the 5 newest website orders; and
+"Where your money is". Staff without "View profit & costs" see exactly the
+old Home - that code path did not change.
+
+The code is the code from the prompt, copied as given. No money formula
+was added or changed, and nothing writes to the database.
+
+CHECK AGAINST THE LIVE NUMBERS (read only, done once, 5 Dec 2026):
+All the functions exist and answered: money_dashboard, report_profit_loss,
+report_products. The Recent orders read (with order_items(quantity))
+works: 5 orders came back (NM-8879, NM-8484, NM-8483, NM-8482, NM-8481).
+
+This month (1-5 Dec 2026, compared with 1-5 Nov):
+                     money_dashboard    report_profit_loss (Dec row)
+  Sales              Tk 8,307           Tk 8,307
+  Expenses           Tk 0               Tk 0
+  Your profit        Tk 3,837.19        Tk 3,837.19
+  RESULT: MATCH (to the paisa)
+
+Money now = Tk 75,582:
+  Cash Tk 35,513 + bKash Tk 34,780 + Bank Tk 3,502 + Nagad Tk 0
+  + With Steadfast Tk 1,787 = Tk 75,582. MATCH (the accounts total the
+  database gives, Tk 73,795, plus Steadfast, Tk 1,787). The books balance
+  (difference Tk 0).
+You owe suppliers: Tk 33,736
+To receive: Tk 50,759 (to receive Tk 30,514 + previous balances Tk 20,245)
+Also for reference: Stock value Tk 1,22,350.90, Investors' money
+Tk 2,22,260, year so far: Sales Tk 9,13,062, Expenses Tk 2,08,028,
+Your profit Tk 1,84,734.81.
+
+====================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+====================================================================
+
+None needed.
+
+====================================================================
+3. WHAT I COULD NOT FINISH
+====================================================================
+
+Nothing from the task is left. As instructed, the older browser test
+files I changed (section 4) were NOT run (Supabase egress limit). They
+type-check. The next full `npm run verify` after 14 Dec must confirm them.
+
+====================================================================
+4. WHAT I FOUND ALONG THE WAY
+====================================================================
+
+Older browser tests updated for your new Home (not run yet):
+- batch-25: the owner part now checks To confirm / With courier tiles and
+  the Sales card instead of the Today / This month order cards. The staff
+  part is unchanged.
+- batch-26: the 7-day bar checks moved from your Home to the Home of staff
+  with "See sales figures" (they still have that chart), so the check is
+  kept, not deleted.
+- batch-26-screens: the Home screenshot now waits for the new year chart.
+- batch-32: the "four cards" test now uses the four money cards (the gap
+  on a phone is 10px now, so the expected gap is 8-12px). The "Sales -
+  last 7 days" title check became "Month by month". "all clear" became
+  "To confirm shows 0".
+- batch-32-screens: the Home screenshot waits for the To confirm tile.
+- batch-42: Return on money checks removed (the card is gone). You took /
+  Left in the business now show just the amount. The "Today" chip is now
+  the Year button. The computer test checks the four cards sit in one row.
+  The "All figures match" badge now shows twice (card and money section),
+  so the test takes the first one.
+- batch-51: the Shopping list check reads the "To buy" tile (3, To buy).
+NOT in the prompt's list, but they would have failed:
+- batch-58: the badge shows twice now (took the first one). The new money
+  section has no helper sentence / divider under Investors' money, so those
+  two checks were removed. The investors line itself is still checked.
+- batch-73: "This month" / "This year" chips became the Month / Year
+  buttons. A year's Your profit now opens Profit & loss with that year's
+  own dates (rp=custom&rf=YYYY-01-01...) instead of rp=year.
+- fix-74-6: the search box is no longer directly after the greeting card
+  on your Home. It is the first thing inside the dashboard, which is. The
+  test now checks that.
+
+Dead code: src/components/admin/DashboardTop.tsx is no longer used. It was
+left in place as asked. dashboardRanges / DashboardPeriod in
+src/lib/reports/periods.ts are now used only by DashboardTop and a unit test.
+
+Small things seen on the screenshots:
+- When a month has a loss, the chart's left scale shows uneven numbers
+  (Tk 80k, 59k, 38k, 17k, -4k), because the scale is split into 4 equal
+  steps from a negative bottom. The numbers are correct, just not round.
+  Not changed (the code was to be copied exactly).
+- "Customers owe you" is red even though it is money coming to you.
+  That follows the prompt ("red only for money owed to you").
+
+Note: `npx vitest run` rewrites the sample PDFs/PNGs in reports/batch-37-
+samples etc. They were already changed before this batch and are not
+committed.
+
+====================================================================
+5. DESIGN DECISIONS
+====================================================================
+
+None beyond the prompt. The e2e file's sample numbers mirror the prompt
+(sales 8579, expenses 1450, ...). The sample year months are made up.
+
+====================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (record only)
+====================================================================
+
+1. Product photos in Best sellers (small). It shows a generic box icon
+   now. A thumbnail makes it faster to recognise products at a glance.
+2. Round chart scale with losses (small). Pick round steps (e.g. -10k, 0,
+   20k, 40k...) so the scale reads naturally.
+3. A "since last visit" signal on Home (medium). E.g. "3 new orders since
+   you last looked" is the most useful number for a daily owner check.
+4. Cash-flow forecast (large). With To receive, To give and supplier dues
+   all known, a simple "next 30 days" line would warn before money runs
+   short.
+
+====================================================================
+RESULTS
+====================================================================
+Branch: feature/batch-75-1-dashboard
+npm run build: PASSED (zero errors)
+npx vitest run: PASSED - 85 files, 1113 tests (includes the new
+  src/lib/batch75-1.test.ts)
+e2e run 1 (e2e/batch-75-1.spec.ts, all Supabase calls mocked; 5 shop-wide
+  reads fetched once): 5 passed, 0 failed. No second run needed.
+Screenshots: reports/batch-75-1/dashboard-pc.png, dashboard-phone.png,
+  dashboard-pc-dark.png (checked by eye: one orange button, numbers as
+  expected, no sideways scroll on the phone, dark mode readable).

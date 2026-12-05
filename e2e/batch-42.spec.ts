@@ -268,24 +268,26 @@ test('permissions: the public and a customer get nothing from the Dashboard, rep
 
 /* ------------------------------------------------------------ Dashboard */
 
-test('Dashboard (phone): Your profit with ▲ %, You took, Left in the business, return on money, Money now with "All figures match"', async ({ page }) => {
+test('Dashboard (phone): Your profit with ▲ %, You took, Left in the business, Money now with "All figures match"', async ({ page }) => {
   test.setTimeout(60_000);
   const calls = await mockRpc(page, 'money_dashboard', dashboardFixture(true));
   await adminAt(page, '/admin');
   await expect(page.getByTestId('dashboard')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('dash-your-profit')).toHaveText('৳12,800');
   await expect(page.getByTestId('dash-change')).toContainText('▲ 28%');
-  await expect(page.getByTestId('dash-took')).toHaveText('You took ৳5,000');
-  await expect(page.getByTestId('dash-left')).toHaveText('Left in the business ৳7,800');
-  await expect(page.getByTestId('dash-roi-value')).toHaveText('6.4%');
+  // Batch 75 Part 1: You took / Left in the business are lines in "Where
+  // your money is" (label beside the number); the Return on money card is gone.
+  await expect(page.getByTestId('dash-took')).toHaveText('৳5,000');
+  await expect(page.getByTestId('dash-left')).toHaveText('৳7,800');
   await expect(page.getByTestId('dash-receive')).toHaveText('৳17,270');
   // Batch 58: To give without the investors' ৳50,000, which have their own line.
   await expect(page.getByTestId('dash-give')).toHaveText('৳10,000');
   await expect(page.getByTestId('dash-investors')).toHaveText('৳50,000');
   await expect(page.getByTestId('dash-stock')).toHaveText('৳2,10,000');
-  await expect(page.getByTestId('dash-steadfast')).toHaveText('৳9,120');
+  await expect(page.getByTestId('dash-steadfast')).toContainText('৳9,120');
   await expect(page.getByTestId('dash-money')).toContainText('bKash');
-  await expect(page.getByTestId('dash-balance-ok')).toHaveText('All figures match');
+  // Batch 75 Part 1: on the Money now card and in "Where your money is".
+  await expect(page.getByTestId('dash-balance-ok').first()).toHaveText('All figures match');
   // Needs attention: the new lines (each taps to its screen).
   await expect(page.getByText('products expiring before they sell')).toBeVisible();
   await expect(page.getByText('sold without stock (still open)')).toBeVisible();
@@ -297,29 +299,32 @@ test('Dashboard (phone): Your profit with ▲ %, You took, Left in the business,
   expect(JSON.parse(calls[0])).toMatchObject({ p_prev_from: expect.stringMatching(/-01$/) });
   await shot(page, '01-dashboard-phone.png');
 
-  await page.getByRole('button', { name: 'Today', exact: true }).first().click();
+  // Batch 75 Part 1: Week / Month / Year (Today / This month / This year before).
+  await page.getByTestId('home-period-year').click();
   await expect.poll(() => calls.length).toBeGreaterThan(1);
-  const today = JSON.parse(calls[calls.length - 1]) as { p_from: string; p_to: string; p_prev_from: string };
-  expect(today.p_from).toBe(today.p_to);
+  const year = JSON.parse(calls[calls.length - 1]) as { p_from: string; p_to: string; p_prev_from: string };
+  expect(year.p_from).toMatch(/-01-01$/);
+  expect(year.p_prev_from).toMatch(/-01-01$/);
 
   await page.getByText('products expiring before they sell').click();
   await expect(page).toHaveURL(/tab=reports&r=stock/);
 });
 
-test('Dashboard (computer, 1440 px): left menu, cards side by side; red badge when the books are off', async ({ page }) => {
+test('Dashboard (computer, 1440 px): left menu, four cards side by side; red badge when the books are off', async ({ page }) => {
   test.setTimeout(60_000);
   await mockRpc(page, 'money_dashboard', dashboardFixture(false));
   await adminAt(page, '/admin', 1440);
   await expect(page.getByTestId('dashboard')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.adm-sidebar')).toBeVisible();
-  await expect(page.getByTestId('dash-balance-off')).toHaveText('Mismatch −৳120');
-  const profit = await page.getByTestId('dash-profit').boundingBox();
-  const roi = await page.getByTestId('dash-roi').boundingBox();
-  const money = await page.getByTestId('dash-money').boundingBox();
-  expect(profit && roi && money).toBeTruthy();
-  // Three columns: the cards sit next to each other.
-  expect(Math.abs((profit?.y ?? 0) - (roi?.y ?? 1))).toBeLessThan(4);
-  expect((roi?.x ?? 0) > (profit?.x ?? 0) && (money?.x ?? 0) > (roi?.x ?? 0)).toBe(true);
+  // Batch 75 Part 1: the badge shows on the Money now card and in "Where
+  // your money is"; the four number cards sit in one row.
+  await expect(page.getByTestId('dash-balance-off').first()).toHaveText('Mismatch −৳120');
+  const boxes = await Promise.all(['dash-sales', 'dash-expenses', 'dash-profit', 'dash-money-now'].map((id) => page.getByTestId(id).boundingBox()));
+  expect(boxes.every(Boolean)).toBe(true);
+  for (let i = 1; i < boxes.length; i += 1) {
+    expect(Math.abs((boxes[i]?.y ?? 0) - (boxes[0]?.y ?? 1))).toBeLessThan(4);
+    expect((boxes[i]?.x ?? 0) > (boxes[i - 1]?.x ?? 0)).toBe(true);
+  }
   const width = await page.evaluate(() => document.querySelector('.adm-home')?.getBoundingClientRect().width ?? 0);
   expect(width).toBeLessThanOrEqual(1240);
   await shot(page, '02-dashboard-computer.png');

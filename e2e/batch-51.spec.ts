@@ -421,7 +421,9 @@ for (const theme of ['light', 'dark'] as const) {
       const s1 = await page.getByTestId('admin-clock-seconds').textContent();
       await page.waitForTimeout(1300);
       expect(await page.getByTestId('admin-clock-seconds').textContent(), 'the seconds tick').not.toBe(s1);
-      await expect(page.getByTestId('home-shopping')).toContainText('3 items to buy');
+      // Batch 75 Part 1: the owner's Shopping list is the "To buy" tile in Today's work.
+      await expect(page.getByTestId('home-shopping')).toContainText('3');
+      await expect(page.getByTestId('home-shopping')).toContainText('To buy');
       if (width > 1000) {
         const hero = await page.getByTestId('admin-hero').boundingBox();
         const greet = await page.locator('.adm-hero__greeting').boundingBox();
