@@ -4,6 +4,7 @@ import { adminPath } from '../../../lib/adminPages';
 import { sectionPath, type AdminSection } from '../../../lib/adminNav';
 import { moneyText } from '../../../lib/money/format';
 import { ORDER_STATUS_LABELS } from '../../../lib/orderStatus';
+import { StatusDot } from '../../orders/orderStatusStyle';
 import { fetchRecentOrders, type RecentOrder } from '../../../lib/homeRecentOrders';
 import { initials, orderWhen } from '../../../lib/homeDash';
 import { ActionLink } from '../../shared/ActionLink';
@@ -82,7 +83,7 @@ export function RecentOrders({ onOpen }: Props) {
                 </span>
                 <span role="cell">
                   <span className={`hd-status hd-status--${o.status}`}>
-                    <i aria-hidden="true" />
+                    <StatusDot status={o.status} />
                     {ORDER_STATUS_LABELS[o.status] ?? o.status}
                   </span>
                 </span>

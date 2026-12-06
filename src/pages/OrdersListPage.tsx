@@ -15,6 +15,7 @@ import { TRACK_STATUS, fetchLatestSteps, savedTrack, type TrackStatus } from '..
 import type { Order } from '../types';
 import { fetchMyPreviousBalance } from '../lib/money/api';
 import { fetchOrdersPaidFromWallet } from '../lib/storeWallet';
+import { trackPillProps } from '../components/orders/orderStatusStyle';
 
 function OrdersSkeleton() {
   return (
@@ -132,9 +133,10 @@ export function OrdersListPage() {
                   <div className="orders-list__row-end">
                     <span className="orders-list__total">{formatTaka(order.total)}</span>
                     {(() => {
-                      const info = TRACK_STATUS[savedTrack(order, { storedStep: steps.get(order.id) ?? null }).status];
+                      const status = savedTrack(order, { storedStep: steps.get(order.id) ?? null }).status;
+                      const info = TRACK_STATUS[status];
                       return (
-                        <span className={`track-pill track-pill--${info.tone}`} data-testid="order-status-pill">
+                        <span {...trackPillProps(status)} data-testid="order-status-pill" data-status={status}>
                           {info.customer}
                         </span>
                       );

@@ -1,0 +1,50 @@
+/* ===========================================================================
+   Fix 76.2 — one look per order status on every screen. The colours come
+   from ORDER_STATUS_STYLE (components/orders/orderStatusStyle.tsx) as inline
+   variables; this file only picks the light or the dark pair.
+   =========================================================================== */
+
+.st-tint {
+  --st-bg: var(--st-bg-light);
+  --st-fg: var(--st-fg-light);
+}
+
+:root[data-theme='dark'] .st-tint {
+  --st-bg: var(--st-bg-dark);
+  --st-fg: var(--st-fg-dark);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .st-tint {
+    --st-bg: var(--st-bg-dark);
+    --st-fg: var(--st-fg-dark);
+  }
+}
+
+/* A status pill tinted in its step's colours (the text pills and the admin
+   list's icon pill). */
+.track-pill.st-tint,
+.ol-st.st-tint {
+  background: var(--st-bg);
+  color: var(--st-fg);
+}
+
+/* The round icon badge: the tracking card's circle, smaller. */
+.st-badge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--st-bg);
+  color: var(--st-fg);
+  box-shadow: inset 0 0 0 1.5px var(--st-fg);
+}
+
+.st-badge svg {
+  display: block;
+}
+
+/* A small status dot in its step's colour. */
+.st-dot.st-tint {
+  background: var(--st-fg);
+}

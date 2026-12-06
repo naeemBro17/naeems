@@ -34,6 +34,7 @@ import type { Order, OrderStatus } from '../../types';
 import { PAYMENT_METHOD_LABELS } from '../../lib/orderStatus';
 import { dhakaMonthKey, isValidMonthKey, orderMonthStats, shiftMonth } from '../../lib/orderMonth';
 import { MonthBar, PrinterIcon, StatusPill, paymentText, useWideList } from './OrdersListParts';
+import { trackPillProps } from '../orders/orderStatusStyle';
 
 // 'due' (Batch 30): orders with money still due, whatever their status.
 type StatusFilter = OrderStatus | 'all' | 'due';
@@ -679,7 +680,8 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
             const summary = allPayments ? summarizePayments(order.total, allPayments.get(order.id) ?? []) : null;
             const due = summary ? summary.due : order.payment_status === 'paid' ? 0 : order.total;
             const owed = owedText(order, due);
-            const info = TRACK_STATUS[savedTrack(order, { storedStep: latestSteps.get(order.id) ?? null }).status];
+            const trackStatus = savedTrack(order, { storedStep: latestSteps.get(order.id) ?? null }).status;
+            const info = TRACK_STATUS[trackStatus];
             return (
               <div
                 key={order.id}
@@ -746,7 +748,7 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
                         `, ${orderDay(order.created_at)}, ${ORDER_SOURCE_LABELS[order.source]}`
                       )}
                     </span>
-                    <span className={`track-pill track-pill--${info.tone}`} data-testid="order-status-pill">
+                    <span {...trackPillProps(trackStatus)} data-testid="order-status-pill" data-status={trackStatus}>
                       {info.admin}
                     </span>
                   </span>

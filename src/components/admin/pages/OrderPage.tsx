@@ -50,6 +50,7 @@ import {
   translateCourierText,
 } from '../../../lib/orderTracking';
 import { CourierTimeline } from '../../orders/OrderSteps';
+import { trackPillProps } from '../../orders/orderStatusStyle';
 import { AdminIcon } from '../ui/AdminIcon';
 import { FraudCheckCard } from '../FraudCheckCard';
 import { bdPhoneKey, telHref, whatsAppChatUrl } from '../../../lib/phone';
@@ -628,7 +629,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
             {/* 1. Status */}
             <section className="adm-ocard adm-ocard--status" aria-label="Status">
               <div className="adm-ocard__row">
-                <span className={`track-pill track-pill--${info.tone}`} data-testid="order-step-label">
+                <span {...trackPillProps(track.status)} data-testid="order-step-label" data-status={track.status}>
                   {info.admin}
                 </span>
                 <span className="adm-ocard__muted">

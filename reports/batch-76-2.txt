@@ -1,0 +1,94 @@
+FIX 76.2 — SAME STATUS ICONS AND COLOURS EVERYWHERE
+Branch: feature/batch-76-tracking-swr (not merged, not pushed to main)
+
+1. WHAT I DID
+
+Searched every screen for the six statuses (Pending/Processing, Confirmed,
+Handed to Courier, In transit, Out for delivery, Delivered). Places found:
+- Admin Orders list, computer view (OrdersListParts.tsx, StatusPill): round
+  icon badge + label. It had the old house / box / truck icons and purple
+  for In transit. This is what Naeem saw.
+- Admin Orders list, phone view (OrdersTab.tsx): text pill, old tone colours.
+- Admin order page status card (pages/OrderPage.tsx): text pill.
+- Customer My Orders (pages/OrdersListPage.tsx): text pill.
+- Admin Home, Recent orders (admin/home/RecentOrders.tsx): small dot;
+  Confirmed and Shipped were both blue.
+- Customer Account home, Latest order (account/AccountHome.tsx): small dot,
+  always black or white.
+Checked and left alone because nothing there is drawn per status:
+- Status filter dropdown and quick chips: words only, no icon or dot.
+- OrderSteps.tsx: the admin page only uses its CourierTimeline (text and
+  time). The step dots in OrderSteps are not tied to a status colour.
+- Customers page, Shopping list, Steadfast payouts, Reports, Sales/profit,
+  universal search, product sales history: show the status as words or as
+  a grey/paid/due pill, not per-status colour.
+- TrackIcons.tsx (LineIcon): its old house/box/truck shapes are no longer
+  drawn for a status anywhere. The tracking card and order page still use
+  its pin, chat, phone, bike and chevron icons, so it stays.
+- supabase/functions: status names only (Telegram text), no icons. No change.
+
+New shared file src/components/orders/orderStatusStyle.tsx:
+- ORDER_STATUS_STYLE: the six statuses -> light and dark colour pairs (the
+  approved table; keys are the existing TrackStatus ids).
+- OrderStatusIcon: the trackingIcons.tsx icon in a round badge, shaped like
+  the tracking card's circle (status background, thin ring, icon in the
+  status colour). Badge stays 26px; icons are 16-21px.
+- trackPillProps (text pills) and StatusDot (dots) use the same colours.
+New src/styles/orderStatus.css chooses the light or dark pair.
+Cancelled and Returned look exactly as before everywhere. No status is
+orange.
+
+Tracking card: not touched (OrderTrackingCard.tsx, orderTracking.css,
+trackingIcons.tsx have no changes). Its colours were not moved into the shared
+map. Instead, a unit test checks that both files have the same light and dark
+colours, so they cannot drift apart.
+
+Checks:
+- npm run build: PASSED (zero errors).
+- vitest: PASSED, 1122 tests in 86 files (7 of them new, in
+  orderStatusStyle.test.tsx: every status has an icon and both colour
+  pairs, the approved colours, same colours as the tracking card, no
+  orange, Delivered tick kept, Handed to Courier hand filled, pills/dots).
+- Screenshots: a temporary local page with made-up orders, light and dark,
+  360px and 1280px, made zero network calls. The page has been deleted.
+  Saved in reports/batch-76-2-screens/ (full pages, 4x zoom of the
+  Delivered and Handed to Courier pills, the tracking card). At 26px the
+  Delivered tick is clear and the hands and box of Handed to Courier are
+  readable in both themes.
+- No e2e run (egress limit). e2e/batch-35.spec.ts line 258 checked the old
+  class "track-pill--amber". It now checks data-status="processing". Run
+  that file after 14 Dec 2026.
+
+Files changed: src/components/orders/orderStatusStyle.tsx (new),
+src/components/orders/orderStatusStyle.test.tsx (new),
+src/styles/orderStatus.css (new), src/main.tsx,
+src/components/admin/OrdersListParts.tsx, src/components/admin/OrdersTab.tsx,
+src/components/admin/pages/OrderPage.tsx, src/pages/OrdersListPage.tsx,
+src/components/admin/home/RecentOrders.tsx,
+src/components/account/AccountHome.tsx, e2e/batch-35.spec.ts,
+reports/batch-76-2.txt, reports/batch-76-2-screens/.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed.
+
+3. WHAT I COULD NOT FINISH
+Nothing left out. e2e was not run on purpose (see above).
+
+4. WHAT I FOUND ALONG THE WAY
+- The admin Home and customer Account home lists only know the saved
+  status, so "Shipped" shows the In transit colour even when the parcel
+  is still "Handed to Courier" or "Out for delivery". This was the same
+  before (it said Shipped / On the way); only the colour is new.
+- TRACK_STATUS.tone in supabase/functions/_shared/orderTracking.ts still
+  says purple for both Handed to Courier and In transit. The six steps no
+  longer use it (only Cancelled/Returned do). I left it so the shared
+  Edge Function file does not change.
+
+5. DESIGN DECISIONS
+- The text pills (phone list, order page, My Orders) got the new colours
+  but no icon. The task said to keep each pill's shape, and adding an
+  icon would make them taller and wider. Adding a 16px icon to them is
+  easy if Naeem wants it.
+- The badge inside the pill has the tracking card's 1.5px ring. Without
+  it the badge would vanish into the pill, which has the same background.
+- No badge size change was needed.
