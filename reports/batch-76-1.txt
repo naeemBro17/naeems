@@ -1,0 +1,78 @@
+FIX 76.1 — Tracking card icons and colours (customer order page)
+Branch: feature/batch-76-tracking-swr (not merged, not pushed to main)
+
+1. WHAT I DID
+
+New icons. The six steps on the customer's tracking card now use the six
+icons you approved (clock, tick, hands giving a box, truck, cyclist, box with
+a tick). They live in one new file, src/components/orders/trackingIcons.tsx,
+copied exactly from your brief. The Delivered icon keeps its "evenodd"
+setting, so the tick shows. The old scooter and hand-holding-box drawings
+are deleted. The circles stay 42px, the same size as before.
+
+New colours. Each reached step uses its own colour pair from your table
+(amber, blue, purple, pink, teal, green), and the line leaving each step uses
+its line colour. Steps not reached yet are still grey. Dark mode keeps the
+same six hues with darker circle backgrounds and lighter icons, like before.
+The "giving hand" in the Handed to Courier icon is filled with the circle's
+own background, so it correctly covers the box line in light, dark and grey.
+
+New sixth step: "Handed to Courier", between Confirmed and In Transit, with
+the line "Your parcel has been collected by our courier partner."
+When an order is on it: booked on Steadfast but Steadfast has not picked it
+up yet (Steadfast status "in review", or no status yet). That is the same
+rule the old ORDER_STEPS code already used. As soon as Steadfast says
+"pending" (picked up), the order moves to In Transit, and Handed to Courier
+shows as done. Orders that are In Transit, Out for Delivery or Delivered show
+it as done too. The courier update "Handed to Steadfast" now sits under this
+step in "See all updates".
+
+Checks (no live database, no e2e):
+- npm run build: PASSED (zero errors).
+- vitest: PASSED, 85 files, 1115 tests (2 new tests for the sixth step).
+- Screenshots at 360px, light and dark, from a temporary local page with
+  made-up orders (zero outside network requests, page deleted afterwards):
+  reports/batch-76-1-screens/ — Pending, Handed to Courier (current), Out for
+  Delivery (CURRENT badge), Delivered (static DELIVERED badge), plus zoomed
+  Delivered and Handed to Courier icons. Tick visible, hands and box
+  readable. The six circle colours are clearly different in both modes (the
+  measured colours match your table exactly).
+- No touch or swipe code was added, so vertical scrolling is untouched.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+None needed.
+
+3. WHAT I COULD NOT FINISH
+
+Nothing in scope. E2E files I updated but did NOT run (run them after the
+egress cycle resets on 14 Dec 2026):
+- e2e/batch-35.spec.ts — step counts 5 to 6; "Handed to Steadfast" now on
+  the Handed to Courier card.
+- e2e/batch-30.spec.ts — an in-review order now shows "Handed to Courier".
+- e2e/batch-24.spec.ts — an In Transit order now has 4 reached steps, not 3.
+
+4. WHAT I FOUND ALONG THE WAY
+
+- IMPORTANT, visible outside the card: the admin Orders list, the admin
+  order page, My Orders and the Telegram text all read the same status rule.
+  So an order booked on Steadfast but not yet picked up now says "Handed to
+  Courier" there too (purple pill with a box icon), not "In transit". That is
+  what keeps the two screens in agreement, as the brief asked. Telegram only
+  changes after the steadfast functions are next deployed.
+- The brief said the admin list already used the "booked" step. It didn't:
+  until now it called these orders "In transit". The "booked" rule only
+  existed in the older ORDER_STEPS code.
+- Handed to Courier shows no time next to it. The site does not save when
+  an order was booked (the stored "created" update is saved as an In transit
+  update), so I left the time blank instead of guessing.
+
+5. DESIGN DECISIONS
+
+- Dark mode tints (same hues as the table): blue #60A5FA on #0E2240, purple
+  #C084FC on #2A1645, pink #F472B6 on #3A1229; amber, teal and green kept
+  their existing dark tints. The lines use the table's line colours in both
+  modes (they are mid-tones and read well on dark).
+- Delivered has no line leaving it, so its line colour is unused.
+- The database's stored step for old courier updates is left unchanged. The
+  card simply files "Handed to Steadfast" under the new step when showing it.

@@ -29,6 +29,7 @@ const STATUS_ICONS: Record<PillIcon, ReactNode> = {
 const PILL_OF: Record<TrackStatus, { tone: PillTone; icon: PillIcon }> = {
   processing: { tone: 'grey', icon: 'clock' },
   confirmed: { tone: 'blue', icon: 'check' },
+  booked: { tone: 'purple', icon: 'box' },
   in_transit: { tone: 'purple', icon: 'truck' },
   out_for_delivery: { tone: 'purple', icon: 'truck' },
   delivered: { tone: 'green', icon: 'home' },

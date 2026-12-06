@@ -215,9 +215,9 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .ot-track {
     --ot-amber: #FBBF24; --ot-amber-bg: #3A2A0A;
-    --ot-sky: #38BDF8; --ot-sky-bg: #0C2A3A;
-    --ot-violet: #A78BFA; --ot-violet-bg: #251B45;
-    --ot-fuchsia: #E879F9; --ot-fuchsia-bg: #3A1240;
+    --ot-blue: #60A5FA; --ot-blue-bg: #0E2240;
+    --ot-purple: #C084FC; --ot-purple-bg: #2A1645;
+    --ot-pink: #F472B6; --ot-pink-bg: #3A1229;
     --ot-teal: #2DD4BF; --ot-teal-bg: #0B2F2C;
     --ot-green: #4ADE80; --ot-green-bg: #0F2E1A;
     --ot-ended: #8E8E93;
@@ -229,9 +229,9 @@
 
 :root[data-theme='dark'] .ot-track {
   --ot-amber: #FBBF24; --ot-amber-bg: #3A2A0A;
-  --ot-sky: #38BDF8; --ot-sky-bg: #0C2A3A;
-  --ot-violet: #A78BFA; --ot-violet-bg: #251B45;
-  --ot-fuchsia: #E879F9; --ot-fuchsia-bg: #3A1240;
+  --ot-blue: #60A5FA; --ot-blue-bg: #0E2240;
+  --ot-purple: #C084FC; --ot-purple-bg: #2A1645;
+  --ot-pink: #F472B6; --ot-pink-bg: #3A1229;
   --ot-teal: #2DD4BF; --ot-teal-bg: #0B2F2C;
   --ot-green: #4ADE80; --ot-green-bg: #0F2E1A;
   --ot-ended: #8E8E93;

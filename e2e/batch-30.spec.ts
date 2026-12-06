@@ -196,9 +196,9 @@ test('Part 5: the customer sees the real steps — Booked, In Transit, Out for D
   };
 
   await show('in_review', [{ text: 'Consignment created by Sender(API).', at: '2026-10-01T07:00:00Z' }]);
-  // Batch 35: one set of names — booked on Steadfast is "In transit".
-  await expect(page.getByTestId('delivery-status')).toHaveText('In Transit', { timeout: 15_000 });
-  await expect(page.locator('.order-steps__step--current')).toHaveAttribute('data-step', 'in_transit');
+  // Fix 76.1: booked on Steadfast, not picked up yet → "Handed to Courier".
+  await expect(page.getByTestId('delivery-status')).toHaveText('Handed to Courier', { timeout: 15_000 });
+  await expect(page.locator('.order-steps__step--current')).toHaveAttribute('data-step', 'booked');
   await expect(page.locator('.order-steps__step--done')).toHaveCount(2);
 
   await show('pending', [

@@ -9,6 +9,7 @@ import {
   latestRider,
   placeName,
   stepStates,
+  TRACK_STEPS,
   trackOrder,
   trackingEventKey,
   trackingEventRows,
@@ -27,7 +28,7 @@ const booked = (courierStatus: string | null, texts: string[] = []): TrackInput 
   events: texts.map((text, i) => ({ text, at: `2026-10-0${i + 1}T08:00:00Z` })),
 });
 
-describe('every saved status + courier state → one of the seven statuses', () => {
+describe('every saved status + courier state → one of the eight statuses', () => {
   it('the order itself (not on Steadfast)', () => {
     expect(trackOrder({ status: 'pending', booked: false, courierStatus: null }).status).toBe('processing');
     expect(trackOrder({ status: 'confirmed', booked: false, courierStatus: null }).status).toBe('confirmed');
@@ -38,7 +39,7 @@ describe('every saved status + courier state → one of the seven statuses', () 
 
   it('every Steadfast delivery_status', () => {
     const cases: [string, string, string | null][] = [
-      ['in_review', 'in_transit', null],
+      ['in_review', 'booked', null],
       ['pending', 'in_transit', null],
       ['hold', 'in_transit', 'on_hold'],
       ['exceptional', 'in_transit', 'needs_attention'],
@@ -67,8 +68,16 @@ describe('every saved status + courier state → one of the seven statuses', () 
     expect(TRACK_STATUS.processing.admin).toBe('Processing');
   });
 
-  it('pill colours: amber, blue, purple, teal, green, red, grey', () => {
-    expect(Object.values(TRACK_STATUS).map((s) => s.tone)).toEqual(['amber', 'blue', 'purple', 'teal', 'green', 'red', 'grey']);
+  it('pill colours: amber, blue, purple, purple, teal, green, red, grey', () => {
+    expect(Object.values(TRACK_STATUS).map((s) => s.tone)).toEqual(['amber', 'blue', 'purple', 'purple', 'teal', 'green', 'red', 'grey']);
+  });
+
+  it('Fix 76.1: booked but not picked up → Handed to Courier, the same step as ORDER_STEPS', () => {
+    expect(trackOrder(booked(null)).status).toBe('booked');
+    expect(trackOrder(booked('in_review', ['Consignment created by Sender(API).'])).status).toBe('booked');
+    expect(trackOrder(booked('in_review')).stepIndex).toBe(2);
+    expect(TRACK_STATUS.booked.admin).toBe('Handed to Courier');
+    expect(trackOrder(booked('pending')).status).toBe('in_transit');
   });
 
   it('"Assigned to rider." → Out for delivery; back at a hub → In transit again', () => {
@@ -89,7 +98,7 @@ describe('every saved status + courier state → one of the seven statuses', () 
 describe('earlier steps fill automatically', () => {
   it('Delivered without an Out for delivery event → every earlier step done', () => {
     const states = stepStates(trackOrder(booked('delivered', ['Consignment created by Sender(API).'])));
-    expect(states).toEqual(['done', 'done', 'done', 'done', 'current']);
+    expect(states).toEqual(['done', 'done', 'done', 'done', 'done', 'current']);
   });
   it('Confirmed → placed done, confirmed current, the rest upcoming', () => {
     expect(stepStates(trackOrder({ status: 'confirmed', booked: false, courierStatus: null }))).toEqual([
@@ -98,7 +107,13 @@ describe('earlier steps fill automatically', () => {
       'upcoming',
       'upcoming',
       'upcoming',
+      'upcoming',
     ]);
+  });
+  it('Fix 76.1: six customer steps, Handed to Courier between Confirmed and In transit', () => {
+    expect(TRACK_STEPS).toEqual(['processing', 'confirmed', 'booked', 'in_transit', 'out_for_delivery', 'delivered']);
+    expect(stepStates(trackOrder(booked('pending')))).toEqual(['done', 'done', 'done', 'current', 'upcoming', 'upcoming']);
+    expect(stepStates(trackOrder(booked('in_review')))).toEqual(['done', 'done', 'current', 'upcoming', 'upcoming', 'upcoming']);
   });
   it('Cancelled / Returned have no steps', () => {
     expect(trackOrder({ status: 'cancelled', booked: false, courierStatus: null }).stepIndex).toBe(-1);

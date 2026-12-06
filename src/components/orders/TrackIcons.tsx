@@ -15,6 +15,12 @@ const PATHS: Record<LineIconName, JSX.Element> = {
       <path d="M8 12.5l2.6 2.5L16 9.5" />
     </>
   ),
+  box: (
+    <>
+      <path d="M4 8l8-4 8 4v8l-8 4-8-4z" />
+      <path d="M4 8l8 4 8-4M12 12v8" />
+    </>
+  ),
   truck: (
     <>
       <path d="M2 6h11v10H2z" />
