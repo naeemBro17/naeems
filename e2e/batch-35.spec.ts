@@ -255,7 +255,7 @@ test('Part 2: My orders uses the same names and colours', async ({ page }) => {
   await page.goto('/orders');
   const row = page.locator('.orders-list__row').filter({ hasText: order.orderNumber });
   await expect(row.getByTestId('order-status-pill')).toHaveText('Order placed', { timeout: 15_000 });
-  await expect(row.getByTestId('order-status-pill')).toHaveClass(/track-pill--amber/);
+  await expect(row.getByTestId('order-status-pill')).toHaveAttribute('data-status', 'processing');
 });
 
 /* ---------------------------------------------------------------- Part 3 */

@@ -4,43 +4,39 @@ import { monthLabel } from '../../lib/orderMonth';
 import { normalizeCollectMode } from '../../lib/paymentPlan';
 import type { TrackStatus } from '../../lib/orderTracking';
 import type { Order } from '../../types';
+import { OrderStatusIcon, isStepStatus, statusStyleVars } from '../orders/orderStatusStyle';
 
 /* Fix 72.4 — the admin Orders list: the month bar, the status pill with its
    own icon, and the Payment column's words (computer screens). */
 
-type PillTone = 'grey' | 'blue' | 'amber' | 'purple' | 'green' | 'red' | 'muted';
-type PillIcon = 'clock' | 'check' | 'box' | 'truck' | 'home' | 'x' | 'back' | 'dot';
+type PillTone = 'grey' | 'red' | 'muted';
+type PillIcon = 'x' | 'back' | 'dot';
 
+/* Fix 76.2: the six steps draw the tracking card's icon and colours
+   (orderStatusStyle.tsx); Cancelled and Returned keep their own look. */
 const STATUS_ICONS: Record<PillIcon, ReactNode> = {
-  clock: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
-  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  box: <><path d="M4 8l8-4 8 4v8l-8 4-8-4z" /><path d="M4 8l8 4 8-4M12 12v8" /></>,
-  truck: <><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.6" /><circle cx="17" cy="17.5" r="1.6" /></>,
-  home: <><path d="M4 11l8-7 8 7v9H4z" /><path d="M10 20v-5h4v5" /></>,
   x: <path d="M7 7l10 10M17 7L7 17" />,
   back: <><path d="M9 14l-4-4 4-4" /><path d="M5 10h9a5 5 0 010 10h-3" /></>,
   dot: <circle cx="12" cy="12" r="3" />,
 };
 
-/** Every status the list can show (orderTracking's TRACK_STATUS). "Processing"
- *  is the saved status 'pending' — the orders the "To confirm" chip counts —
- *  so it gets the To confirm clock. Out for delivery is still with the
- *  courier (saved status 'shipped'), so it shares In transit's truck. */
-const PILL_OF: Record<TrackStatus, { tone: PillTone; icon: PillIcon }> = {
-  processing: { tone: 'grey', icon: 'clock' },
-  confirmed: { tone: 'blue', icon: 'check' },
-  booked: { tone: 'purple', icon: 'box' },
-  in_transit: { tone: 'purple', icon: 'truck' },
-  out_for_delivery: { tone: 'purple', icon: 'truck' },
-  delivered: { tone: 'green', icon: 'home' },
+const ENDED_PILL: Record<'cancelled' | 'returned', { tone: PillTone; icon: PillIcon }> = {
   cancelled: { tone: 'muted', icon: 'x' },
   returned: { tone: 'red', icon: 'back' },
 };
 
 export function StatusPill({ status, label }: { status: TrackStatus; label: string }) {
-  const { tone, icon } = PILL_OF[status] ?? { tone: 'grey', icon: 'dot' };
+  if (isStepStatus(status)) {
+    return (
+      <span className="ol-st st-tint" style={statusStyleVars(status)} data-testid="order-status-pill" data-status={status}>
+        <OrderStatusIcon status={status} />
+        {label}
+      </span>
+    );
+  }
+  const { tone, icon } = ENDED_PILL[status] ?? { tone: 'grey', icon: 'dot' };
   return (
-    <span className={`ol-st ol-st--${tone}`} data-testid="order-status-pill">
+    <span className={`ol-st ol-st--${tone}`} data-testid="order-status-pill" data-status={status}>
       <span className="ol-st__dot" aria-hidden="true">
         <svg viewBox="0 0 24 24">{STATUS_ICONS[icon]}</svg>
       </span>

@@ -7,6 +7,7 @@ import { useToast } from '../../hooks/useToast';
 import { Modal } from '../shared/Modal';
 import { EditDeliveryDetailsSheet } from './EditDeliveryDetailsSheet';
 import { AccountMoreList } from './AccountMoreList';
+import { StatusDot } from '../orders/orderStatusStyle';
 import { fetchMyOrders, fetchOrderDetail } from '../../lib/orders';
 import { formatTaka, initialsOf } from '../../lib/format';
 import { openExternal, whatsAppUrl } from '../../lib/expertLinks';
@@ -168,7 +169,7 @@ export function AccountHome({
                 </em>
               </div>
               <span className={`b68-pill${latest.status === 'shipped' ? ' b68-pill--live' : ''}`}>
-                <i />
+                <StatusDot status={latest.status} />
                 {PILL[latest.status]}
               </span>
             </div>
