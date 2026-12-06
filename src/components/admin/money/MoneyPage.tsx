@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useSwrLoad } from '../../../hooks/useSwrLoad';
 import { dhakaToday } from '../../../lib/inventory/api';
@@ -33,7 +34,8 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
   const [custom, setCustom] = useState({ from: `${today.slice(0, 7)}-01`, to: today });
   const [showCheck, setShowCheck] = useState(false);
   const range = periodRange(period, today, custom);
-  const { session } = useAuth();
+  const { session, isAdmin } = useAuth();
+  const navigate = useNavigate();
   // Batch 62: the last copy shows at once with "Updating…" until the fresh
   // numbers arrive (shown only; nothing is saved from it).
   const valid = Boolean(range.from && range.to && range.to >= range.from);
@@ -243,6 +245,19 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
         <ListRow icon="receipt" label="Expenses" to="/admin?tab=money&m=expenses" onClick={() => onOpen('expenses')} />
         <ListRow icon="payouts" label="Accounts" detail={pos ? moneyText(pos.accounts_total) : undefined} to="/admin?tab=money&m=accounts" onClick={() => onOpen('accounts')} />
         <ListRow icon="customers" label="Investors and what I owe" detail={pos ? moneyText(pos.to_give) : undefined} to="/admin?tab=money&m=people" onClick={() => onOpen('people')} />
+        {/* Batch 77: the one line that opens the Suppliers tab (Super Admin). */}
+        {isAdmin && (
+          <ListRow
+            icon="suppliers"
+            label="Owed to suppliers"
+            detail={pos ? moneyText(pos.to_give_suppliers) : undefined}
+            to="/admin?tab=suppliers"
+            onClick={() => {
+              navigate({ search: '?tab=suppliers' });
+              window.scrollTo(0, 0);
+            }}
+          />
+        )}
         <ListRow icon="chart" label="End-of-day count" to="/admin?tab=money&m=count" onClick={() => onOpen('count')} />
         <ListRow icon="restock" label="Stock removed (write-offs)" to="/admin?tab=money&m=writeoffs" onClick={() => onOpen('writeoffs')} />
         <ListRow icon="restock" label="Monthly stock count" to="/admin?tab=money&m=stock-count" onClick={() => onOpen('stock-count')} />

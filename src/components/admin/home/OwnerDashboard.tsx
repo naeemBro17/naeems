@@ -55,7 +55,7 @@ const PERIODS: readonly { id: HomePeriod; label: string }[] = [
 export function OwnerDashboard(props: Props) {
   const { today, period, offset, ranges, onPeriod, onOffset, money, moneyError, counts, due, shoppingCount, attention, onOpen } = props;
   const navigate = useNavigate();
-  const { session } = useAuth();
+  const { session, isAdmin } = useAuth();
   const userId = session?.user.id ?? null;
   const s = money?.summary;
   const p = s?.profit;
@@ -70,7 +70,7 @@ export function OwnerDashboard(props: Props) {
           <AdminUniversalSearch />
         </div>
         <div className="hd-actions__buttons">
-          <AddEntryMenu onOpen={onOpen} />
+          <AddEntryMenu onOpen={onOpen} isAdmin={isAdmin} />
           <ActionLink
             className="adm-btn adm-btn--primary hd-btn"
             to={adminPath.newOrder()}
@@ -295,6 +295,7 @@ function TodaysWork({
   iMustPay: number | null;
   onOpen: OpenFn;
 }) {
+  const { isAdmin } = useAuth();
   const tiles: { key: string; icon: AdminUiIconName; value: string; label: string; red?: boolean; section: AdminSection; params?: Record<string, string>; testId: string; valueTestId?: string }[] = [];
   if (counts?.to_confirm !== undefined) {
     tiles.push({ key: 'confirm', icon: 'orders', value: String(counts.to_confirm), label: 'To confirm', section: 'orders', params: { ostatus: 'pending' }, testId: 'kpi-confirm', valueTestId: 'kpi-confirm-count' });
@@ -307,7 +308,10 @@ function TodaysWork({
     tiles.push({ key: 'due', icon: 'customers', value: moneyText(due.total), label: 'Customers owe you', red: due.total > 0, section: 'customers', params: { cshow: 'due', csort: 'due' }, testId: 'home-due-tile' });
   }
   if (suppliersOwed !== null) {
-    tiles.push({ key: 'suppliers', icon: 'inventory', value: moneyText(suppliersOwed), label: 'You owe suppliers', section: 'money', params: { m: 'people' }, testId: 'home-suppliers-tile' });
+    // Batch 77: opens the Suppliers tab (Super Admin only; else Money's list).
+    tiles.push(isAdmin
+      ? { key: 'suppliers', icon: 'inventory', value: moneyText(suppliersOwed), label: 'You owe suppliers', section: 'suppliers', testId: 'home-suppliers-tile' }
+      : { key: 'suppliers', icon: 'inventory', value: moneyText(suppliersOwed), label: 'You owe suppliers', section: 'money', params: { m: 'people' }, testId: 'home-suppliers-tile' });
   }
   if (iMustPay !== null && iMustPay > 0) {
     tiles.push({ key: 'must-pay', icon: 'payouts', value: moneyText(iMustPay), label: 'I must pay', red: true, section: 'money', params: { m: 'people' }, testId: 'home-must-pay-tile' });

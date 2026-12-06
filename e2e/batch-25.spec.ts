@@ -196,7 +196,7 @@ test('computer, 1280px: sidebar groups in the mockup order', async ({ page }) =>
   expect(await page.locator('.adm-sidebar__heading').allInnerTexts()).toEqual(['CATALOG', 'SALES', 'STORE DESIGN', 'ADMIN']);
   expect((await page.locator('.adm-sidebar__label').allInnerTexts()).map((t) => t.trim())).toEqual([
     'Home', 'Orders', 'Shopping list', 'Combos', 'Steadfast payouts', 'Money', 'Reports', 'Customers',
-    'Products', 'Inventory', 'Categories', 'Brands', 'Import / Export',
+    'Products', 'Inventory', 'Suppliers', 'Categories', 'Brands', 'Import / Export',
     'Promo Codes', 'Campaigns', 'Wholesalers', 'Reviews',
     'Banner & Texts',
     'Team', 'Activity Log', 'Import from Kaarbar', 'Settings',

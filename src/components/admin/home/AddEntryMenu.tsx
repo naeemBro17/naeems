@@ -3,9 +3,16 @@ import { sectionPath, type AdminSection } from '../../../lib/adminNav';
 import { ActionLink } from '../../shared/ActionLink';
 import { AdminIcon } from '../ui/AdminIcon';
 import type { AdminUiIconName } from '../ui/AdminIcon';
+import '../../../styles/batch77-admin.css';
 
 interface Item {
   id: string;
+  /** Where the row goes (Money's Add money form unless said). */
+  section?: AdminSection;
+  /** Batch 77: only for the Super Admin (the real admin role). */
+  adminOnly?: boolean;
+  /** Small NEW tag after the title. */
+  isNew?: boolean;
   icon: AdminUiIconName;
   title: string;
   hint: string;
@@ -13,7 +20,8 @@ interface Item {
   testId: string;
 }
 
-/** Each one opens Money's Add money form already on that kind. */
+/** Each one opens Money's Add money form already on that kind; Supplier
+ *  payment (Batch 77) opens the Suppliers tab's payment form. */
 const ITEMS: readonly Item[] = [
   { id: 'expense', icon: 'receipt', title: 'Expense', hint: 'Rent, packaging, ads, bills', params: { m: 'add', id: 'expense' }, testId: 'home-add-expense' },
   {
@@ -25,17 +33,31 @@ const ITEMS: readonly Item[] = [
     testId: 'home-add-share',
   },
   { id: 'move', icon: 'payouts', title: 'Move money', hint: 'Between cash, bKash and bank', params: { m: 'add', id: 'transfer' }, testId: 'home-add-move' },
+  {
+    id: 'supplier',
+    icon: 'suppliers',
+    title: 'Supplier payment',
+    hint: 'Pay a supplier what you owe',
+    section: 'suppliers',
+    adminOnly: true,
+    isNew: true,
+    params: { s: 'pay' },
+    testId: 'home-add-supplier',
+  },
 ];
 
 interface Props {
   onOpen: (section: AdminSection, params?: Record<string, string>) => void;
+  /** The real Super Admin role (useAuth().isAdmin): shows Supplier payment. */
+  isAdmin: boolean;
 }
 
 /**
  * Batch 75 Part 1: Home's "Add entry" button and its small menu. Closes on
  * a tap outside, on Escape and after a pick. The rows are real links.
  */
-export function AddEntryMenu({ onOpen }: Props) {
+export function AddEntryMenu({ onOpen, isAdmin }: Props) {
+  const items = ITEMS.filter((item) => !item.adminOnly || isAdmin);
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -79,15 +101,15 @@ export function AddEntryMenu({ onOpen }: Props) {
       </button>
       {open && (
         <div className="hd-menu" id={menuId} role="menu" aria-label="Add entry" data-testid="home-add-menu">
-          {ITEMS.map((item) => (
+          {items.map((item) => (
             <ActionLink
               key={item.id}
               role="menuitem"
               className="hd-menu__item"
-              to={sectionPath('money', item.params)}
+              to={sectionPath(item.section ?? 'money', item.params)}
               onOpen={() => {
                 setOpen(false);
-                onOpen('money', item.params);
+                onOpen(item.section ?? 'money', item.params);
               }}
               data-testid={item.testId}
             >
@@ -95,7 +117,10 @@ export function AddEntryMenu({ onOpen }: Props) {
                 <AdminIcon name={item.icon} />
               </span>
               <span className="hd-menu__text">
-                <span className="hd-menu__title">{item.title}</span>
+                <span className="hd-menu__title">
+                  {item.title}
+                  {item.isNew && <span className="hd-menu__new">NEW</span>}
+                </span>
                 <span className="hd-menu__hint">{item.hint}</span>
               </span>
             </ActionLink>

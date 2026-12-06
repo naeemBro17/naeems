@@ -374,7 +374,8 @@ test('owner dashboard on a computer: the Money page numbers, one orange button',
   await expect(page.getByTestId('home-shopping')).toContainText('3');
   await expect(page.getByTestId('home-due-tile')).toContainText('৳50,759');
   await expect(page.getByTestId('home-suppliers-tile')).toContainText('৳64,200');
-  await expect(page.getByTestId('home-suppliers-tile')).toHaveAttribute('href', /tab=money&m=people$/);
+  // Batch 77: the tile opens the Suppliers tab.
+  await expect(page.getByTestId('home-suppliers-tile')).toHaveAttribute('href', /tab=suppliers$/);
 
   await expect(page.getByTestId('home-year-chart')).toBeVisible();
   await expect(page.getByTestId('home-year-pick')).toContainText('Sales ৳8,579');
@@ -479,16 +480,17 @@ for (const width of [1024, 1440]) {
   });
 }
 
-test('Add entry menu: Expense, Profit share, Move money; Escape closes it', async ({ page }) => {
+test('Add entry menu: Expense, Profit share, Move money, Supplier payment; Escape closes it', async ({ page }) => {
   await openHome(page, 1440);
   await expect(page.getByTestId('home-new-order')).toHaveAttribute('href', '/admin/orders/new');
   await page.getByTestId('home-add-entry').click();
   const menu = page.getByTestId('home-add-menu');
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole('menuitem')).toHaveText([/Expense/, /Profit share/, /Move money/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/Expense/, /Profit share/, /Move money/, /Supplier payment/]);
   await expect(page.getByTestId('home-add-expense')).toHaveAttribute('href', /tab=money&m=add&id=expense$/);
   await expect(page.getByTestId('home-add-share')).toHaveAttribute('href', /tab=money&m=add&id=investor_profit_share$/);
   await expect(page.getByTestId('home-add-move')).toHaveAttribute('href', /tab=money&m=add&id=transfer$/);
+  await expect(page.getByTestId('home-add-supplier')).toHaveAttribute('href', /tab=suppliers&s=pay$/);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(page.getByTestId('home-add-entry')).toBeFocused();
