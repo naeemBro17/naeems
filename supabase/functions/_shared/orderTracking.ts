@@ -27,10 +27,11 @@ import { stepFromTrackingText, sortEvents, type TrackingEvent } from './steadfas
 
 export type { TrackingEvent };
 
-/** The seven main statuses, in order. */
+/** The eight main statuses, in order. */
 export type TrackStatus =
   | 'processing'
   | 'confirmed'
+  | 'booked'
   | 'in_transit'
   | 'out_for_delivery'
   | 'delivered'
@@ -40,6 +41,7 @@ export type TrackStatus =
 export const TRACK_STATUS_ORDER: readonly TrackStatus[] = [
   'processing',
   'confirmed',
+  'booked',
   'in_transit',
   'out_for_delivery',
   'delivered',
@@ -47,7 +49,7 @@ export const TRACK_STATUS_ORDER: readonly TrackStatus[] = [
   'returned',
 ];
 
-export type TrackIcon = 'receipt' | 'check' | 'truck' | 'bike' | 'house' | 'cross' | 'return';
+export type TrackIcon = 'receipt' | 'check' | 'box' | 'truck' | 'bike' | 'house' | 'cross' | 'return';
 
 export interface TrackStatusInfo {
   /** Naeem's name for it (admin list, admin order page, Telegram). */
@@ -62,6 +64,8 @@ export interface TrackStatusInfo {
 export const TRACK_STATUS: Record<TrackStatus, TrackStatusInfo> = {
   processing: { admin: 'Processing', customer: 'Order placed', tone: 'amber', icon: 'receipt' },
   confirmed: { admin: 'Confirmed', customer: 'Confirmed', tone: 'blue', icon: 'check' },
+  // Fix 76.1: booked on Steadfast, not picked up yet (ORDER_STEPS' "booked").
+  booked: { admin: 'Handed to Courier', customer: 'Handed to Courier', tone: 'purple', icon: 'box' },
   in_transit: { admin: 'In transit', customer: 'In transit', tone: 'purple', icon: 'truck' },
   out_for_delivery: { admin: 'Out for delivery', customer: 'Out for delivery', tone: 'teal', icon: 'bike' },
   delivered: { admin: 'Delivered', customer: 'Delivered', tone: 'green', icon: 'house' },
@@ -69,8 +73,9 @@ export const TRACK_STATUS: Record<TrackStatus, TrackStatusInfo> = {
   returned: { admin: 'Returned', customer: 'Returned', tone: 'grey', icon: 'return' },
 };
 
-/** The five steps the customer's tracking card walks through. */
-export const TRACK_STEPS: readonly TrackStatus[] = ['processing', 'confirmed', 'in_transit', 'out_for_delivery', 'delivered'];
+/** The six steps the customer's tracking card walks through (the same six
+ *  as ORDER_STEPS in steadfastSteps.ts). */
+export const TRACK_STEPS: readonly TrackStatus[] = ['processing', 'confirmed', 'booked', 'in_transit', 'out_for_delivery', 'delivered'];
 
 /** Index into TRACK_STEPS, or -1 for Cancelled / Returned (no steps). */
 export function stepIndexOf(status: TrackStatus): number {
@@ -123,6 +128,8 @@ export interface TrackResult {
  *   order marked delivered                             → Delivered
  *   pending  (not accepted yet)                        → Processing
  *   confirmed, not booked                              → Confirmed
+ *   booked, Steadfast in_review or no status yet       → Handed to Courier
+ *     (deriveOrderStep's rule), or Out for delivery when an update says so
  *   booked (any other courier state) or marked shipped → In transit,
  *     or Out for delivery when the newest recognised update is
  *     "Assigned to rider" (a later "back at the hub" puts it back).
@@ -159,6 +166,7 @@ export function trackOrder(input: TrackInput): TrackResult {
   const fromText = latestStepFromEvents(events);
   const latest = fromText ?? input.storedStep ?? null;
   if (latest === 'out_for_delivery' && note === null) return result('out_for_delivery');
+  if (input.booked && (courier === '' || courier === 'in_review')) return result('booked');
   return result('in_transit', note);
 }
 

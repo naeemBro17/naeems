@@ -136,7 +136,7 @@ test('Part 2: Processing — Order placed is current, expected date, pay on deli
   await expect(page.locator('.ot-track__label')).toHaveText('Expected delivery');
   await expect(page.getByTestId('tracking-headline')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}( [A-Z][a-z]{2})? to [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/);
   await expect(page.getByTestId('delivery-status')).toHaveText('Pending');
-  expect(await stepStates(page)).toEqual(['current', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
+  expect(await stepStates(page)).toEqual(['current', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
   await expect(page.getByTestId('payment-pill')).toHaveText(/^Pay on delivery: ৳[\d,]+$/);
   await expect(page.getByTestId('payment-pill')).toHaveClass(/ot-pill--amber/);
   await expect(page.locator('.ot-step__sentence')).toHaveText("We've received your order and will confirm it soon.");
@@ -156,7 +156,7 @@ test('Part 2: Confirmed — one done step, Confirmed current', async ({ page }) 
   await setStatus(order.id, 'confirmed');
   await openCustomerOrder(page, order.id);
   await expect(page.getByTestId('delivery-status')).toHaveText('Confirmed');
-  expect(await stepStates(page)).toEqual(['done', 'current', 'upcoming', 'upcoming', 'upcoming']);
+  expect(await stepStates(page)).toEqual(['done', 'current', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
   await expect(page.locator('.ot-step--done .ot-step__circle--done')).toHaveCount(1);
   await expect(page.locator('.ot-step__sentence')).toHaveText('Your order is confirmed and we are packing it.');
 });
@@ -165,7 +165,7 @@ test('Part 2: In transit — friendly courier words, internal edits never shown,
   const order = await bookedOrder('pending');
   await openCustomerOrder(page, order.id, { courierStatus: 'pending', events: [CREATED, PICKED, INTERNAL, TO_SORTING, AT_HUB] });
   await expect(page.getByTestId('delivery-status')).toHaveText('In Transit');
-  expect(await stepStates(page)).toEqual(['done', 'done', 'current', 'upcoming', 'upcoming']);
+  expect(await stepStates(page)).toEqual(['done', 'done', 'done', 'current', 'upcoming', 'upcoming']);
   await expect(page.locator('.ot-step__sentence')).toHaveText('Your parcel has reached your area. Almost there!');
   await expect(page.getByTestId('order-step-latest')).toContainText('Arrived at Pallabi delivery hub');
   await expect(page.locator('body')).not.toContainText('By User');
@@ -180,8 +180,9 @@ test('Part 2: In transit — friendly courier words, internal edits never shown,
     'Arrived at Pallabi delivery hub',
     'On the way to the Mirpur sorting centre',
     'Picked up by Steadfast',
-    'Handed to Steadfast',
   ]);
+  // Fix 76.1: "Handed to Steadfast" sits on the Handed to Courier card.
+  await expect(all.locator('[data-step="booked"]')).toContainText('Handed to Steadfast');
   await expect(all.locator('.ot-all__card--upcoming')).toHaveCount(2);
   await expect(all).not.toContainText('COD');
   await page.getByTestId('toggle-updates').click();
@@ -218,7 +219,7 @@ test('Part 2: Delivered — green, every earlier step filled, delivered date', a
   // No "Assigned to rider" update at all: Out for delivery still fills.
   await openCustomerOrder(page, order.id, { courierStatus: 'delivered', events: [CREATED, TO_SORTING, DELIVERED] });
   await expect(page.getByTestId('delivery-status')).toHaveText('Delivered');
-  expect(await stepStates(page)).toEqual(['done', 'done', 'done', 'done', 'current']);
+  expect(await stepStates(page)).toEqual(['done', 'done', 'done', 'done', 'done', 'current']);
   await expect(page.locator('.ot-step__circle--delivered')).toHaveCount(1);
   const bg = await page.locator('.ot-step__circle--delivered').evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(bg).not.toMatch(/255, 122, 69/);

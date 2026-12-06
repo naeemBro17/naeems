@@ -18,15 +18,20 @@ import {
 import { telHref } from '../../lib/phone';
 import { steadfastTrackingUrl } from '../../lib/steadfastLink';
 import { LineIcon } from './TrackIcons';
-
-/** "booked" is not a customer step (TRACK_STEPS skips it) but the card
- *  keeps its look and words ready for when it is shown. */
-type StepKey = TrackStatus | 'booked';
+import {
+  ConfirmedIcon,
+  DeliveredIcon,
+  HandedToCourierIcon,
+  InTransitIcon,
+  OutForDeliveryIcon,
+  PendingIcon,
+} from './trackingIcons';
 
 /** Visual config for each tracking step. The light colours are the approved
- *  ones; the CSS variables let dark mode soften them (orderTracking.css). */
+ *  ones (Fix 76.1); the CSS variables let dark mode soften them
+ *  (orderTracking.css). */
 const STEP_CONFIG: Record<
-  StepKey,
+  TrackStatus,
   {
     /** Icon stroke and circle border. */
     color: string;
@@ -36,11 +41,11 @@ const STEP_CONFIG: Record<
     connectorColor: string;
   }
 > = {
-  processing: { color: 'var(--ot-amber, #B45309)', bg: 'var(--ot-amber-bg, #FEF3C7)', connectorColor: 'var(--ot-amber, #B45309)' },
-  confirmed: { color: 'var(--ot-sky, #0369A1)', bg: 'var(--ot-sky-bg, #E0F2FE)', connectorColor: 'var(--ot-sky, #0369A1)' },
-  booked: { color: 'var(--ot-violet, #6D28D9)', bg: 'var(--ot-violet-bg, #EDE9FE)', connectorColor: 'var(--ot-violet, #6D28D9)' },
-  in_transit: { color: 'var(--ot-fuchsia, #A21CAF)', bg: 'var(--ot-fuchsia-bg, #FAE8FF)', connectorColor: 'var(--ot-fuchsia, #A21CAF)' },
-  out_for_delivery: { color: 'var(--ot-teal, #0F766E)', bg: 'var(--ot-teal-bg, #CCFBF1)', connectorColor: 'var(--ot-teal, #0F766E)' },
+  processing: { color: 'var(--ot-amber, #B45309)', bg: 'var(--ot-amber-bg, #FEF3C7)', connectorColor: 'var(--ot-amber-line, #F59E0B)' },
+  confirmed: { color: 'var(--ot-blue, #1D4ED8)', bg: 'var(--ot-blue-bg, #DBEAFE)', connectorColor: 'var(--ot-blue-line, #3B82F6)' },
+  booked: { color: 'var(--ot-purple, #9333EA)', bg: 'var(--ot-purple-bg, #F3E8FF)', connectorColor: 'var(--ot-purple-line, #A855F7)' },
+  in_transit: { color: 'var(--ot-pink, #DB2777)', bg: 'var(--ot-pink-bg, #FCE7F3)', connectorColor: 'var(--ot-pink-line, #EC4899)' },
+  out_for_delivery: { color: 'var(--ot-teal, #0F766E)', bg: 'var(--ot-teal-bg, #CCFBF1)', connectorColor: 'var(--ot-teal-line, #14B8A6)' },
   delivered: { color: 'var(--ot-green, #15803D)', bg: 'var(--ot-green-bg, #DCFCE7)', connectorColor: 'var(--ot-green, #15803D)' },
   cancelled: { color: 'var(--ot-ended, #9CA3AF)', bg: 'var(--ot-todo-bg, #F4F4F6)', connectorColor: 'var(--ot-todo-line, #E1E1E5)' },
   returned: { color: 'var(--ot-ended, #9CA3AF)', bg: 'var(--ot-todo-bg, #F4F4F6)', connectorColor: 'var(--ot-todo-line, #E1E1E5)' },
@@ -53,6 +58,7 @@ const TODO_CONFIG = { color: 'var(--ot-todo, #B8BAC0)', bg: 'var(--ot-todo-bg, #
 const STEP_LABELS: Record<TrackStatus, string> = {
   processing: 'Pending',
   confirmed: 'Confirmed',
+  booked: 'Handed to Courier',
   in_transit: 'In Transit',
   out_for_delivery: 'Out for Delivery',
   delivered: 'Delivered',
@@ -61,14 +67,14 @@ const STEP_LABELS: Record<TrackStatus, string> = {
 };
 
 /** One friendly sentence for the step the order is on now. */
-function stepSentence(status: StepKey, reachedArea: boolean): string {
+function stepSentence(status: TrackStatus, reachedArea: boolean): string {
   switch (status) {
     case 'processing':
       return "We've received your order and will confirm it soon.";
     case 'confirmed':
       return 'Your order is confirmed and we are packing it.';
     case 'booked':
-      return 'Your parcel is packed and booked with Steadfast.';
+      return 'Your parcel has been collected by our courier partner.';
     case 'in_transit':
       return reachedArea ? 'Your parcel has reached your area. Almost there!' : 'Your parcel is on its way to your area.';
     case 'out_for_delivery':
@@ -118,65 +124,25 @@ function headline(view: CustomerTrackingView): { label: string; value: string } 
   return { label: 'Expected delivery', value: formatDayRange(expectedDelivery({ zone: view.zone, startAt })) };
 }
 
-/** Inline SVG icons for each tracking step (23×23, stroke 1.9). */
-function StepIcon({ status, done }: { status: StepKey; done: boolean }) {
-  const size = 23;
-  const s = { width: size, height: size, fill: 'none', strokeWidth: 1.9, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+/** The approved icon for each tracking step (Fix 76.1, trackingIcons.tsx).
+ *  The box icon's giving hand is filled with the circle's own background. */
+function StepIcon({ status, tint }: { status: TrackStatus; tint: string }) {
   switch (status) {
-    case 'processing': // clock
-      return (
-        <svg viewBox="0 0 24 24" {...s}>
-          <circle cx="12" cy="12" r="9" stroke="currentColor" />
-          <polyline points="12,7 12,12 15,14" stroke="currentColor" />
-        </svg>
-      );
-    case 'confirmed': // clipboard check
-      return (
-        <svg viewBox="0 0 24 24" {...s}>
-          <rect x="8" y="2" width="8" height="4" rx="1" stroke="currentColor" />
-          <path d="M8 2H6a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2h-2" stroke="currentColor" />
-          <polyline points="9,12 11,14 15,10" stroke="currentColor" />
-        </svg>
-      );
-    case 'booked': // package
-      return (
-        <svg viewBox="0 0 24 24" {...s}>
-          <polyline points="21,8 21,21 3,21 3,8" stroke="currentColor" />
-          <rect x="1" y="3" width="22" height="5" rx="1" stroke="currentColor" />
-          <line x1="10" y1="12" x2="14" y2="12" stroke="currentColor" />
-        </svg>
-      );
-    case 'in_transit': // truck with motion lines
-      return (
-        <svg viewBox="0 0 24 24" {...s}>
-          <path d="M1 3h15v13H1z" stroke="currentColor" />
-          <path d="M16 8h4l3 3v5h-7V8z" stroke="currentColor" />
-          <circle cx="5.5" cy="18.5" r="2.5" stroke="currentColor" />
-          <circle cx="18.5" cy="18.5" r="2.5" stroke="currentColor" />
-          {done && <line x1="1" y1="7" x2="4" y2="7" stroke="currentColor" strokeDasharray="1 1.5" />}
-        </svg>
-      );
-    case 'out_for_delivery': // scooter
-      return (
-        <svg viewBox="0 0 24 24" {...s}>
-          <circle cx="5" cy="17" r="3" stroke="currentColor" />
-          <circle cx="19" cy="17" r="3" stroke="currentColor" />
-          <path d="M5 17H2V11l3-5h8l1 4h3l2 4" stroke="currentColor" />
-          <path d="M13 6l1 4" stroke="currentColor" />
-        </svg>
-      );
-    case 'delivered': // hand holding box
-      return (
-        <svg viewBox="0 0 24 24" {...s}>
-          <path d="M18 8h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H4" stroke="currentColor" />
-          <path d="M4 14l-2-2 2-2" stroke="currentColor" />
-          <rect x="6" y="4" width="8" height="8" rx="1" stroke="currentColor" />
-          <line x1="10" y1="4" x2="10" y2="12" stroke="currentColor" />
-        </svg>
-      );
+    case 'processing':
+      return <PendingIcon />;
+    case 'confirmed':
+      return <ConfirmedIcon />;
+    case 'booked':
+      return <HandedToCourierIcon tint={tint} />;
+    case 'in_transit':
+      return <InTransitIcon />;
+    case 'out_for_delivery':
+      return <OutForDeliveryIcon />;
+    case 'delivered':
+      return <DeliveredIcon />;
     default:
       return (
-        <svg viewBox="0 0 24 24" {...s}>
+        <svg viewBox="0 0 24 24" width={23} height={23} fill="none" strokeWidth={1.9} aria-hidden="true">
           <circle cx="12" cy="12" r="8" stroke="currentColor" />
         </svg>
       );
@@ -210,7 +176,7 @@ function StepCircle({ status, state }: { status: TrackStatus; state: StepState }
       }}
       aria-hidden="true"
     >
-      <StepIcon status={status} done={state === 'done'} />
+      <StepIcon status={status} tint={bg} />
       {ping && (
         <span
           className="ot-step__ping"
@@ -337,7 +303,10 @@ function groupUpdates(updates: FriendlyUpdate[]): Map<TrackStatus, FriendlyUpdat
   const groups = new Map<TrackStatus, FriendlyUpdate[]>();
   let current: TrackStatus = 'in_transit';
   for (const u of updates) {
-    if (u.step && TRACK_STEPS.includes(u.step)) current = u.step;
+    // "Handed to Steadfast" belongs to Handed to Courier (its stored step
+    // says In transit; the database rows are left as they are).
+    if (u.kind === 'created') current = 'booked';
+    else if (u.step && TRACK_STEPS.includes(u.step)) current = u.step;
     const list = groups.get(current) ?? [];
     list.push(u);
     groups.set(current, list);
@@ -432,7 +401,7 @@ function AllUpdates({ view, states }: { view: CustomerTrackingView; states: Step
 
 /**
  * Batch 35 Part 2: the customer's tracking card — the expected date (or
- * delivered date), the payment pill, the five steps with round icons, and
+ * delivered date), the payment pill, the six steps with round icons, and
  * "See all updates" / "Track on Steadfast".
  */
 export function OrderTrackingCard({ view }: { view: CustomerTrackingView }) {
