@@ -28,6 +28,7 @@ import { CampaignEditorPage } from '../components/admin/campaigns/CampaignEditor
 import { fetchShoppingList, type ShoppingLoad } from '../lib/shoppingList';
 import { InventoryTab } from '../components/admin/inventory/InventoryTab';
 import { MoneyTab } from '../components/admin/money/MoneyTab';
+import { SuppliersTab } from '../components/admin/suppliers/SuppliersTab';
 import { ReportsTab } from '../components/admin/reports/ReportsTab';
 import { KaarbarImportTab } from '../components/admin/kaarbar/KaarbarImportTab';
 import { AdminPageHeader } from '../components/admin/ui/AdminUi';
@@ -422,6 +423,7 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
           />
         )}
         {active === 'inventory' && <InventoryTab />}
+        {active === 'suppliers' && <SuppliersTab />}
         {active === 'money' && <MoneyTab />}
         {active === 'reports' && <ReportsTab />}
         {active === 'customers' && !customersSplit && <CustomersTab />}

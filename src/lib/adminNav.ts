@@ -17,6 +17,7 @@ export type AdminSection =
   | 'customers'
   | 'products'
   | 'inventory'
+  | 'suppliers'
   | 'categories'
   | 'brands'
   | 'import-export'
@@ -42,6 +43,7 @@ export type AdminIconName =
   | 'customers'
   | 'products'
   | 'inventory'
+  | 'suppliers'
   | 'categories'
   | 'brands'
   | 'import'
@@ -110,6 +112,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'products', label: 'Products', icon: 'products', group: 'catalog' },
   // Batch 38: lots, landed cost, opening stock; only with "View profit & costs".
   { id: 'inventory', label: 'Inventory', icon: 'inventory', group: 'catalog' },
+  // Batch 77: suppliers, what is owed to each and paying them; Super Admin
+  // only (the database refuses anyone else, is_admin()).
+  { id: 'suppliers', label: 'Suppliers', icon: 'suppliers', group: 'catalog' },
   { id: 'categories', label: 'Categories', icon: 'categories', group: 'catalog' },
   { id: 'brands', label: 'Brands', icon: 'brands', group: 'catalog' },
   { id: 'import-export', label: 'Import / Export', icon: 'import', group: 'catalog' },

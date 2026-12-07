@@ -38,6 +38,8 @@ interface PageHeaderProps {
   kicker?: string;
   /** Small grey line under the title (Home: today's date). */
   subtitle?: string;
+  /** Batch 77: a small tag right after the title (a supplier's country). */
+  titleAside?: ReactNode;
   /** Shows a back arrow before the title (sub-pages such as Settings → Orders). */
   onBack?: () => void;
   backLabel?: string;
@@ -52,7 +54,7 @@ interface PageHeaderProps {
  * theme switch, "View site" (computer), secondary actions and the one
  * orange main action.
  */
-export function AdminPageHeader({ title, eyebrow, kicker, subtitle, onBack, backLabel, primary, menu }: PageHeaderProps) {
+export function AdminPageHeader({ title, eyebrow, kicker, subtitle, titleAside, onBack, backLabel, primary, menu }: PageHeaderProps) {
   const items = (menu ?? []).filter((m) => !m.disabled);
   return (
     <header className="adm-page-header">
@@ -66,6 +68,7 @@ export function AdminPageHeader({ title, eyebrow, kicker, subtitle, onBack, back
             </button>
           )}
           <h1 className="adm-page-header__title">{title}</h1>
+          {titleAside}
         </div>
         {subtitle && <p className="adm-page-header__subtitle">{subtitle}</p>}
       </div>

@@ -89,6 +89,12 @@ const PATHS: Record<AdminUiIconName, ReactNode> = {
       <path d="M10 13h4" />
     </>
   ),
+  suppliers: (
+    <>
+      <path d="M3 7l9-4 9 4-9 4z" />
+      <path d="M3 12l9 4 9-4M3 17l9 4 9-4" />
+    </>
+  ),
   products: (
     <>
       <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />

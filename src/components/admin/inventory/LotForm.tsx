@@ -124,6 +124,8 @@ export function LotForm({
   const [country, setCountry] = useState('Australia');
   const [isOtherCountry, setIsOtherCountry] = useState(false);
   const [isCountryOpen, setIsCountryOpen] = useState(false);
+  // Batch 77: a country picked by hand is never replaced by the supplier's.
+  const countryByHand = useRef(false);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierNames, setSupplierNames] = useState<string[]>([]);
   const [supplier, setSupplier] = useState('');
@@ -419,6 +421,19 @@ export function LotForm({
   }
 
   const money = currency === 'BDT' ? '৳' : currency;
+  // Batch 77: on a new lot, a known supplier's country fills in by itself
+  // (still editable; a country picked by hand stays).
+  const pickSupplier = (name: string) => {
+    setSupplier(name);
+    if (lotId || countryByHand.current) return;
+    const known = suppliers.find((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase());
+    const match = known ? matchCountry(known.country) : null;
+    if (match) {
+      setCountry(match.name);
+      setIsOtherCountry(false);
+    }
+  };
+
   const chosenCountry = matchCountry(country);
   const landedPaisa = preview && preview.ok ? Number(preview.buyTotalPaisa + preview.allocatedOtherPaisa) : null;
   const hasOtherCosts = costs.some((c) => Number(c.amount) > 0);
@@ -440,7 +455,7 @@ export function LotForm({
                 <input
                   className="inv-cf__input"
                   value={supplier}
-                  onChange={(e) => setSupplier(e.target.value)}
+                  onChange={(e) => pickSupplier(e.target.value)}
                   list="inv-supplier-names"
                   aria-labelledby="inv-supplier-label"
                   placeholder="Type or pick"
@@ -477,7 +492,10 @@ export function LotForm({
                   <input
                     className="inv-cf__input"
                     value={country}
-                    onChange={(e) => setCountry(e.target.value)}
+                    onChange={(e) => {
+                      countryByHand.current = true;
+                      setCountry(e.target.value);
+                    }}
                     aria-labelledby="inv-country-label"
                     placeholder="Country name"
                     data-testid="inv-country-other"
@@ -523,6 +541,7 @@ export function LotForm({
                     <button
                       type="button"
                       onClick={() => {
+                        countryByHand.current = true;
                         setCountry(c.name);
                         setIsCountryOpen(false);
                       }}

@@ -1,0 +1,373 @@
+/* ============================================================
+   Batch 77 — Admin → Suppliers (the approved mockup, six screens).
+   Only the admin tokens (admin.css) are used, so the dark and the light
+   admin themes both work. One orange button per screen (.adm-btn--primary).
+   No animation except the short fade below; none for reduced motion.
+   ============================================================ */
+
+.adm .sup {
+  max-width: 640px;
+  animation: sup-fade 200ms ease-out;
+}
+
+@keyframes sup-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm .sup { animation: none; }
+}
+
+.adm .sup-card {
+  background: var(--adm-card);
+  border: 1px solid var(--adm-line);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.adm .sup-card--list { padding: 4px 14px; }
+.adm .sup-card--after { padding: 8px 14px; }
+
+.adm .sup-lbl {
+  display: block;
+  font-size: 11px;
+  color: var(--adm-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.adm .sup-lbl--head { margin-bottom: 6px; }
+
+.adm .sup-big {
+  font-size: 26px;
+  font-weight: 800;
+  margin-top: 4px;
+  color: var(--adm-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.adm .sup-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.adm .sup-full {
+  width: 100%;
+  min-height: var(--adm-btn-lg);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+/* ---- list rows (screen 2) ---- */
+.adm .sup-sup {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 0;
+  border: 0;
+  border-top: 1px solid var(--adm-line);
+  background: none;
+  color: var(--adm-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  min-height: var(--adm-hit);
+}
+
+.adm .sup-sup:first-child { border-top: 0; }
+.adm .sup-sup--static { cursor: default; }
+.adm .sup-sup__main { min-width: 0; }
+.adm .sup-sup__name { overflow-wrap: anywhere; }
+
+.adm .sup-sup small {
+  display: block;
+  color: var(--adm-muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.adm .sup-owe {
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm .sup-owe--dim { color: var(--adm-muted); }
+
+/* ---- tags ---- */
+.adm .sup-ctry,
+.adm .sup-tag {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--adm-card-2);
+  color: var(--adm-text-2);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.adm .sup-ctry { margin-left: 8px; }
+.adm .sup-ctry--unset {
+  border: 1px dashed var(--adm-line);
+  color: var(--adm-muted);
+  font-family: inherit;
+}
+
+.adm button.sup-ctry--unset {
+  cursor: pointer;
+  min-height: 24px;
+}
+
+.adm .sup-tag--ok {
+  background: var(--adm-green-bg);
+  color: var(--adm-green-text);
+}
+
+/* ---- fields (screens 3 and 5) ---- */
+.adm .sup-field {
+  display: block;
+  background: var(--adm-card);
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.adm .sup-v {
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 3px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  color: var(--adm-text);
+}
+
+.adm .sup-v__side {
+  color: var(--adm-text-2);
+  font-weight: 500;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.adm .sup-input,
+.adm .sup-select {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--adm-text);
+  font: inherit;
+  font-size: 16px; /* 16px: phones do not zoom into the field */
+  font-weight: 600;
+  outline: none;
+}
+
+.adm .sup-input::placeholder { color: var(--adm-muted); font-weight: 500; }
+.adm .sup-select { min-width: 0; flex: 1; }
+.adm .sup-select option { color: #111; }
+
+.adm .sup-field:focus-within { border-color: var(--adm-text-2); }
+
+.adm .sup-amt {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 24px;
+  font-weight: 800;
+  width: 100%;
+}
+
+.adm .sup-input--amt {
+  font-size: 24px;
+  font-weight: 800;
+  margin-top: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm .sup-hint {
+  font-size: 11.5px;
+  color: var(--adm-muted);
+  margin: 2px 4px 12px;
+  line-height: 1.45;
+}
+
+.adm .sup-hint--bad { color: var(--adm-red-text); }
+
+.adm .sup-error {
+  font-size: 13px;
+  color: var(--adm-red-text);
+  background: var(--adm-red-bg);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0 0 10px;
+}
+
+/* country chips and the Paid from buttons */
+.adm .sup-opt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.adm .sup-seg {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.adm .sup-opt button,
+.adm .sup-seg button {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--adm-card-2);
+  border: 1px solid var(--adm-line);
+  font: inherit;
+  font-size: 13px;
+  color: var(--adm-text-2);
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.adm .sup-seg button {
+  flex: 1;
+  padding: 9px 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm .sup-opt button.is-on,
+.adm .sup-seg button.is-on {
+  background: var(--adm-chip-on-bg);
+  color: var(--adm-chip-on-text);
+  border-color: var(--adm-chip-on-bg);
+}
+
+/* ---- supplier page (screen 4) ---- */
+.adm .sup-pay {
+  padding: 11px 0;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm .sup-pay:nth-child(2) { border-top: 0; }
+
+.adm .sup-pay__r {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.adm .sup-pay__d {
+  font-size: 11.5px;
+  color: var(--adm-muted);
+  margin-top: 3px;
+  line-height: 1.45;
+}
+
+.adm .sup-undo {
+  color: var(--adm-red-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 6px 0 6px 12px;
+  cursor: pointer;
+}
+
+.adm .sup-lot {
+  padding: 11px 0;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm .sup-lot:nth-child(2) { border-top: 0; }
+.adm .sup-lot__n { font-weight: 700; font-size: 14px; }
+
+.adm .sup-lot__d {
+  font-size: 12px;
+  color: var(--adm-text-2);
+  margin-top: 4px;
+}
+
+.adm .sup-empty {
+  font-size: 13px;
+  color: var(--adm-muted);
+  margin: 4px 0;
+}
+
+/* ---- review (screen 6) ---- */
+.adm .sup-sum { text-align: center; padding: 14px 14px 12px; }
+
+.adm .sup-sum__a {
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm .sup-sum__d {
+  font-size: 12px;
+  color: var(--adm-muted);
+  margin-top: 2px;
+}
+
+.adm .sup-bar {
+  height: 8px;
+  background: var(--adm-card-2);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.adm .sup-bar i {
+  display: block;
+  height: 100%;
+  background: var(--adm-text-2);
+  border-radius: 99px;
+}
+
+.adm .sup-after {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  padding: 6px 0;
+  color: var(--adm-text-2);
+}
+
+.adm .sup-after b {
+  color: var(--adm-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Home: Add entry menu's small NEW tag ---- */
+.adm .hd-menu__new {
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--adm-chip-on-bg);
+  color: var(--adm-chip-on-text);
+  border-radius: 99px;
+  padding: 2px 7px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
