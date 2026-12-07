@@ -1,0 +1,56 @@
+/* Batch 78: campaign editor (link, button label, free delivery, a new
+   product highlighted on top) and the New order "Free delivery" note. */
+
+:root {
+  --b78-new-bg: rgba(17, 17, 17, 0.07);
+}
+:root[data-theme='dark'] {
+  --b78-new-bg: rgba(255, 255, 255, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --b78-new-bg: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.b78-link { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.b78-link__url { flex: 1; min-width: 0; font-size: 13px; color: var(--color-text-secondary); }
+.b78-link__copy { flex: none; white-space: nowrap; }
+
+.b78-warn {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* A product just added: a soft background that fades out (opacity only). */
+.b78-item--new { position: relative; }
+.b78-item--new::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--b78-new-bg);
+  pointer-events: none;
+  animation: b78-new-fade 1.5s ease-out both;
+}
+@keyframes b78-new-fade {
+  0%, 35% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .b78-item--new::after { animation: none; opacity: 1; }
+}
+
+.b78-free-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-success);
+}

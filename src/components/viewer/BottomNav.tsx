@@ -3,6 +3,8 @@ import { ActionLink } from '../shared/ActionLink';
 import { useTabNavigate } from '../../hooks/useAppNavigate';
 import { navAfterScroll, pillKeyframes, PILL_EASING, PILL_MS, setNavShown, type NavTab } from '../../lib/bottomNav';
 import { prefersReducedMotion } from '../../lib/viewTransition';
+import { useFeaturedCampaign } from '../../contexts/CampaignContext';
+import { FlameButton } from '../campaign/FlameButton';
 
 export type { NavTab } from '../../lib/bottomNav';
 
@@ -69,6 +71,8 @@ function AccountIcon() {
  */
 export function BottomNav({ activeTab, onTop, onAccount }: BottomNavProps) {
   const navigate = useTabNavigate();
+  // Batch 78: the live campaign's flame button sits in the middle.
+  const campaign = useFeaturedCampaign();
   const [visible, setVisible] = useState(true);
   const stateRef = useRef({ visible: true, anchor: 0 });
   const navRef = useRef<HTMLElement>(null);
@@ -172,11 +176,16 @@ export function BottomNav({ activeTab, onTop, onAccount }: BottomNavProps) {
   ];
 
   return (
-    <nav className={`b71-nav${visible ? '' : ' b71-nav--away'}`} aria-label="Main" data-testid="bottom-nav" ref={navRef}>
+    <nav
+      className={`b71-nav${visible ? '' : ' b71-nav--away'}${campaign ? ' b78-nav--fire' : ''}`}
+      aria-label="Main"
+      data-testid="bottom-nav"
+      ref={navRef}
+    >
       <span ref={pillRef} className="b71-nav__pill" aria-hidden="true" data-testid="bottom-nav-pill" />
-      {tabs.map((tab) => {
+      {tabs.flatMap((tab, i) => {
         const active = tab.id === activeTab;
-        return (
+        const link = (
           <ActionLink
             key={tab.id}
             to={tab.to}
@@ -189,6 +198,7 @@ export function BottomNav({ activeTab, onTop, onAccount }: BottomNavProps) {
             {active && <span>{tab.label}</span>}
           </ActionLink>
         );
+        return i === 2 && campaign ? [<FlameButton key="campaign" campaign={campaign} />, link] : [link];
       })}
     </nav>
   );

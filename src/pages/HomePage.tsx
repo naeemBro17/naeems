@@ -13,6 +13,7 @@ import { HeroBanner } from '../components/viewer/HeroBanner';
 import { BrowseCircles } from '../components/viewer/BrowseCircles';
 import { BrandRow } from '../components/viewer/BrandRow';
 import { HomeCampaigns } from '../components/campaign/HomeCampaigns';
+import { CampaignStrip } from '../components/campaign/CampaignBits';
 import { HomeTip } from '../components/home/HomeTip';
 import { BestSellers } from '../components/home/BestSellers';
 import { PickedForYou } from '../components/home/PickedForYou';
@@ -118,6 +119,8 @@ export function HomePage() {
 
   return (
     <div className="viewer-shell b71-home" data-testid="home-page">
+      {/* Batch 78: the live campaign's strip, first thing on Home. */}
+      <CampaignStrip />
       <header className="b71-top">
         <h1 className="b71-mark">NAEEM&apos;S</h1>
         <button

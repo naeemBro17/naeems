@@ -40,6 +40,8 @@ export interface NewOrderDraftData {
   zoneTouched: boolean;
   zoneFromSource: boolean;
   feeInput: string;
+  /** Batch 78: the fee was typed by hand (older drafts: missing). */
+  feeTyped?: boolean;
   orderDiscountInput: string;
   discountReason: DiscountReason | null;
   discountNote: string;

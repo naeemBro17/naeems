@@ -7,6 +7,8 @@
 // form; this component only shapes the input and shows a live preview.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { useLiveCampaigns } from '../../contexts/CampaignContext';
+import { freeDeliveryRule, qualifiesForFreeDelivery } from '../../lib/freeDelivery';
+import '../../styles/batch78-admin.css';
 import { MoneyInput } from '../shared/MoneyInput';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { productSearchGroups, searchProductGroups, type SellableOption, type SellableProduct } from '../../lib/manualOrderSearch';
@@ -234,6 +236,9 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
   const [zone, setZone] = useState<DeliveryZoneChoice>('inside_dhaka');
   const [feeInput, setFeeInput] = useState(() => settings.delivery_fee_inside_dhaka || '70');
   const [zoneTouched, setZoneTouched] = useState(false);
+  /** Batch 78: Naeem typed the delivery fee himself (free delivery then
+   *  never changes it). */
+  const [feeTyped, setFeeTyped] = useState(false);
 
   const [orderDiscountInput, setOrderDiscountInput] = useState('0');
   const [discountReason, setDiscountReason] = useState<DiscountReason | null>(null);
@@ -359,6 +364,22 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
   // own price and stock).
   // Batch 66: sale prices (live campaigns) are the list prices offered.
   const liveCampaigns = useLiveCampaigns();
+  // Batch 78: a live campaign's free delivery (the shop's rule: the products
+  // total before the order discount, at or above the amount). Delivery is
+  // set to 0 by itself; he can still type another amount.
+  const freeRule = freeDeliveryRule(liveCampaigns);
+  const linesTotal = lines.reduce((sum, l) => sum + Math.max(0, l.soldPrice) * Math.max(0, l.quantity), 0);
+  const freeDeliveryOn = qualifiesForFreeDelivery(linesTotal, freeRule);
+  const zoneFee = (z: DeliveryZoneChoice): string =>
+    freeDeliveryOn ? '0' : z === 'inside_dhaka' ? settings.delivery_fee_inside_dhaka : settings.delivery_fee_outside_dhaka;
+  const freeSeenRef = useRef(freeDeliveryOn);
+  useEffect(() => {
+    if (freeSeenRef.current === freeDeliveryOn) return;
+    freeSeenRef.current = freeDeliveryOn;
+    if (feeTyped || zone === 'hand_delivered') return;
+    setFeeInput(freeDeliveryOn ? '0' : zone === 'inside_dhaka' ? settings.delivery_fee_inside_dhaka : settings.delivery_fee_outside_dhaka);
+    // Only a change of free / not free moves the fee; zone and settings are read.
+  }, [freeDeliveryOn, feeTyped]);
   const sellableProducts = useMemo<SellableProduct[]>(
     () => productSearchGroups(products, adminVariantsFor),
     [products, adminVariantsFor, liveCampaigns]
@@ -440,9 +461,8 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
     if (zoneTouched) return; // admin already picked a zone by hand — don't fight them
     const nextZone = zoneForAddress(district || null, thana || null);
     setZone(nextZone);
-    setFeeInput(
-      nextZone === 'inside_dhaka' ? settings.delivery_fee_inside_dhaka : settings.delivery_fee_outside_dhaka
-    );
+    setFeeTyped(false);
+    setFeeInput(zoneFee(nextZone));
   };
 
   // Batch 47: Shop/in person is handed over by hand — no courier, so the
@@ -464,7 +484,8 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
       setZoneTouched(false);
       const back = zoneForAddress(address.district || null, address.thana || null);
       setZone(back);
-      setFeeInput(back === 'inside_dhaka' ? settings.delivery_fee_inside_dhaka : settings.delivery_fee_outside_dhaka);
+      setFeeTyped(false);
+      setFeeInput(zoneFee(back));
     }
   };
 
@@ -472,10 +493,11 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
     setZoneTouched(true);
     setZoneFromSource(false);
     setZone(next);
+    setFeeTyped(false);
     if (next === 'hand_delivered') {
       setFeeInput('0');
     } else {
-      setFeeInput(next === 'inside_dhaka' ? settings.delivery_fee_inside_dhaka : settings.delivery_fee_outside_dhaka);
+      setFeeInput(zoneFee(next));
     }
   };
 
@@ -888,6 +910,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
     zoneTouched,
     zoneFromSource,
     feeInput,
+    feeTyped,
     orderDiscountInput,
     discountReason,
     discountNote,
@@ -970,6 +993,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
     setZoneTouched(d.zoneTouched);
     setZoneFromSource(d.zoneFromSource);
     setFeeInput(d.feeInput);
+    setFeeTyped(d.feeTyped === true);
     setOrderDiscountInput(d.orderDiscountInput);
     setDiscountReason(d.discountReason);
     setDiscountNote(d.discountNote);
@@ -1545,7 +1569,21 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
                   <label className="form-label" htmlFor="manual-order-fee">
                     Delivery fee
                   </label>
-                  <MoneyInput id="manual-order-fee" min="0" value={feeInput} onChange={(e) => setFeeInput(e.target.value)} aria-label="Delivery fee" />
+                  <MoneyInput
+                    id="manual-order-fee"
+                    min="0"
+                    value={feeInput}
+                    onChange={(e) => {
+                      setFeeInput(e.target.value);
+                      setFeeTyped(true);
+                    }}
+                    aria-label="Delivery fee"
+                  />
+                  {freeRule && freeDeliveryOn && zone !== 'hand_delivered' && deliveryFee === 0 && (
+                    <span className="b78-free-note" data-testid="new-order-free-delivery">
+                      Free delivery ({freeRule.campaignName})
+                    </span>
+                  )}
                 </div>
                 {isAdmin && (
                   <div className="form-field">

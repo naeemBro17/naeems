@@ -87,6 +87,29 @@ export function comboPreview(name: string, productCount: number, image: string |
   };
 }
 
+/** Batch 78: the Winter campaign's wide picture (public/campaign/og-winter.jpg). */
+export const WINTER_IMAGE = `${SITE_URL}/campaign/og-winter.jpg`;
+
+/** A campaign link part: lowercase letters, digits and single hyphens. */
+export function isCampaignSlug(value: string): boolean {
+  return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) && value.length <= 80;
+}
+
+/** Batch 78: a live or coming campaign link: its name, "Up to X% off" and
+ *  the Winter picture (Winter style) or the shop's banner. */
+export function campaignPreview(name: string, maxOff: number, style: string, url: string): PreviewFields {
+  const off = Math.floor(maxOff);
+  return {
+    title: `${name.trim()} | ${SITE_NAME}`,
+    description: off > 0 ? `Up to ${off}% off. 100% authentic skincare, cash on delivery all over Bangladesh.` : SHOP_DESCRIPTION,
+    image: style === 'winter' ? WINTER_IMAGE : SHOP_IMAGE,
+    imageWidth: 1200,
+    imageHeight: 630,
+    url,
+    type: 'website',
+  };
+}
+
 /** The small HTML page a link-preview robot reads. */
 export function renderPreviewHtml(f: PreviewFields): string {
   const title = escapeHtml(f.title);

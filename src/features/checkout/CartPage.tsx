@@ -26,6 +26,7 @@ import { MakeComboSheet, ShareComboCard } from '../../components/combo/ComboShar
 import { useCart } from '../../contexts/CartContext';
 import type { CartItem } from './types';
 import { CartSaleTag } from '../../components/campaign/CartSaleTag';
+import { CartFreeDeliveryCard } from '../../components/campaign/FreeDelivery';
 import { ArrowRightIcon, CheckIcon, ClockIcon, EmptyBagArt, MinusIcon, PlusIcon, ShieldIcon, TrashIcon } from '../../components/checkout/b67Icons';
 import { cartYouSave, countPieces } from '../../lib/cartTotals';
 import '../../styles/batch67.css';
@@ -115,6 +116,7 @@ export function CartPage() {
           </div>
         ) : (
           <>
+            <CartFreeDeliveryCard />
             <ul className="b67-list">
               {items.map((item) => {
                 const key = lineKey(item.product.id, item.variantId);

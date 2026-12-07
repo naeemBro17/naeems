@@ -148,6 +148,7 @@ export function OrderSummaryPage() {
     subtotal,
     promoBase,
     savings,
+    deliveryFree,
     zone,
     address,
     promo,
@@ -649,9 +650,10 @@ export function OrderSummaryPage() {
               <span>&minus;{formatTaka(advance)}</span>
             </div>
           )}
-          <div className="b67-bill__r">
+          <div className="b67-bill__r" data-testid="summary-delivery">
             <span>Delivery ({zone.label})</span>
-            <span>{formatTaka(zone.fee)}</span>
+            {/* Batch 78: a live campaign's free delivery. */}
+            <span>{deliveryFree ? 'Free' : formatTaka(zone.fee)}</span>
           </div>
           {fromStore > 0 && (
             <div className="b67-bill__r b67-row-in" data-testid="summary-store-wallet">

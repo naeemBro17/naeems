@@ -9,6 +9,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { CustomerOrderNotePopup } from './components/orders/OrderNotePopup';
 import { WinterPopup } from './components/campaign/WinterPopup';
+import { FreeDeliveryFloat } from './components/campaign/FreeDelivery';
 import { ProductProvider } from './contexts/ProductContext';
 import { CampaignProvider } from './contexts/CampaignContext';
 import { AdminEditProvider } from './contexts/AdminEditContext';
@@ -59,6 +60,7 @@ import { consumeUpdatedFlag } from './lib/appUpdate';
 import './styles/batch70.css';
 import './styles/batch71.css';
 import './styles/batch72.css';
+import './styles/batch78.css';
 
 // Admin panel (product editor, CSV import, image editors, banner/bento
 // editors, etc.) is the single biggest chunk of this app's JS — a customer
@@ -225,6 +227,8 @@ export default function App() {
                     {/* Batch 70: the side cart, outside the animated page too. */}
                     <SideCart />
                     <CartUndoToast />
+                    {/* Batch 78: the campaign's free delivery bar (only while it applies). */}
+                    <FreeDeliveryFloat />
                     <WishlistToast />
                     <WishlistLoginSheet />
                     {/* Batch 65: a note about her order, once per app load. */}
