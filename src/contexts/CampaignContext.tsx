@@ -9,6 +9,7 @@ import {
   subscribeCampaigns,
   type LiveCampaign,
 } from '../lib/campaigns';
+import { freeDeliveryRule, type FreeDeliveryRule } from '../lib/freeDelivery';
 
 /** setTimeout's longest wait (about 24.8 days). */
 const MAX_WAIT = 2_147_000_000;
@@ -51,4 +52,15 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
 export function useLiveCampaigns(): LiveCampaign[] {
   useSyncExternalStore(subscribeCampaigns, campaignsVersion);
   return liveCampaignsNow();
+}
+
+/** Batch 78: the live campaign that owns the bottom bar's button and the
+ *  Home strip: the one ending soonest (the order live_campaigns() gives). */
+export function useFeaturedCampaign(): LiveCampaign | null {
+  return useLiveCampaigns()[0] ?? null;
+}
+
+/** Batch 78: the free delivery rule in force now, or null. */
+export function useFreeDeliveryRule(): FreeDeliveryRule | null {
+  return freeDeliveryRule(useLiveCampaigns());
 }

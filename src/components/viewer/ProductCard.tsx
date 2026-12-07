@@ -12,6 +12,7 @@ import { useProducts } from '../../contexts/ProductContext';
 import { useAppNavigate } from '../../hooks/useAppNavigate';
 import { lowestVariantPrice, variantOptionsFor } from '../../lib/variants';
 import { campaignOfProduct, productCampaignPercent } from '../../lib/campaigns';
+import { CampaignTag } from '../campaign/CampaignBits';
 import { navigateToProductWithHero, productHeroName } from '../../lib/viewTransition';
 import { ProductDetailPage, whenRouteReady } from '../../lib/routePages';
 import { heroReverseTargetFor, rememberHeroOrigin } from '../../lib/heroTransition';
@@ -177,11 +178,7 @@ export function ProductCard({ product, variant = 'grid', campaignTag }: ProductC
             </div>
           )}
 
-          {saleTag && (
-            <span className={`cmp-tag${saleCampaign?.style === 'glitter' ? ' cmp-tag--glitter' : ''}`} data-testid="campaign-tag">
-              {saleTag}
-            </span>
-          )}
+          {saleCampaign && saleTag && <CampaignTag campaign={saleCampaign} text={saleTag} />}
 
           {/* The menu stays functional on out-of-stock cards. */}
           {isGrid && (

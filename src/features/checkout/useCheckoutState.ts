@@ -21,6 +21,7 @@ import { clearDeliveryDraft } from '../../lib/deliveryDraft';
 import { useProducts } from '../../contexts/ProductContext';
 import { useLiveCampaigns } from '../../contexts/CampaignContext';
 import { campaignSavings, normalPrice, promoBase as promoBaseOf, saleFor, type CampaignSavings } from '../../lib/campaigns';
+import { freeDeliveryRule, qualifiesForFreeDelivery, type FreeDeliveryRule } from '../../lib/freeDelivery';
 import type { AppSettings } from '../../types';
 import {
   DELIVERY_ZONES,
@@ -79,6 +80,10 @@ interface CheckoutStateValue {
   promoBase: number;
   /** Batch 66: "Summer Fest savings" and its amount, or null. */
   savings: CampaignSavings | null;
+  /** Batch 78: the live campaign's free delivery rule, or null. */
+  freeDelivery: FreeDeliveryRule | null;
+  /** Batch 78: this cart gets free delivery (zone.fee is then 0). */
+  deliveryFree: boolean;
   zoneId: DeliveryZoneId;
   zone: DeliveryZoneOption;
   setZoneId: (id: DeliveryZoneId) => void;
@@ -204,14 +209,19 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
   // (migration-021) — so a fee Naeem changes in Settings shows up here
   // immediately rather than needing a code change. DELIVERY_ZONES' own
   // numbers are only the fallback for the instant before settings load.
+  // Batch 78: a live campaign's free delivery makes the fee 0 (both zones),
+  // the same rule place_order_core() applies when the order is placed.
+  const freeDelivery = useMemo(() => freeDeliveryRule(campaigns), [campaigns]);
+  const deliveryFree = qualifiesForFreeDelivery(subtotal, freeDelivery);
   const zone = useMemo(() => {
     const base = DELIVERY_ZONES.find((z) => z.id === zoneId) ?? DELIVERY_ZONES[0];
+    if (deliveryFree) return { ...base, fee: 0 };
     const settingKey = `delivery_fee_${base.id}` as keyof AppSettings;
     const fromSettings = Number(settings[settingKey]);
     return Number.isFinite(fromSettings) && fromSettings >= 0
       ? { ...base, fee: fromSettings }
       : base;
-  }, [zoneId, settings]);
+  }, [zoneId, settings, deliveryFree]);
 
   // Batch 33: follows the cart — when a sold-out line is removed or a
   // quantity lowered, a percent code's discount shrinks with it (the
@@ -280,6 +290,8 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
       subtotal,
       promoBase,
       savings,
+      freeDelivery,
+      deliveryFree,
       zoneId,
       zone,
       setZoneId,
@@ -302,6 +314,8 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
       subtotal,
       promoBase,
       savings,
+      freeDelivery,
+      deliveryFree,
       zoneId,
       zone,
       address,

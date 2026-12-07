@@ -20,12 +20,23 @@ export type CampaignStatus = 'live' | 'scheduled' | 'ended' | 'off';
 /** PostgREST's "no such function" (migration-063 not run yet). */
 const FUNCTION_NOT_FOUND = 'PGRST202';
 
-export async function fetchAdminCampaigns(): Promise<{ campaigns: AdminCampaign[]; error: string | null; missing: boolean }> {
+export interface AdminCampaignsResult {
+  campaigns: AdminCampaign[];
+  error: string | null;
+  missing: boolean;
+  /** Batch 78: false when the list shows migration-078 is not run yet (the
+   *  button label and free delivery would not be saved); null = no campaign
+   *  to tell by. */
+  batch78Ready: boolean | null;
+}
+
+export async function fetchAdminCampaigns(): Promise<AdminCampaignsResult> {
   const { data, error } = await supabase.rpc('admin_campaigns');
   if (error) {
-    return { campaigns: [], error: error.message, missing: error.code === FUNCTION_NOT_FOUND };
+    return { campaigns: [], error: error.message, missing: error.code === FUNCTION_NOT_FOUND, batch78Ready: null };
   }
   const raw = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  const batch78Ready = raw.length === 0 ? null : 'free_delivery_from' in raw[0];
   const base = parseCampaigns(raw);
   const campaigns = base.map((c): AdminCampaign => {
     const r = raw.find((x) => x.id === c.id) ?? {};
@@ -37,7 +48,7 @@ export async function fetchAdminCampaigns(): Promise<{ campaigns: AdminCampaign[
       given_off: Number(r.given_off ?? 0),
     };
   });
-  return { campaigns, error: null, missing: false };
+  return { campaigns, error: null, missing: false, batch78Ready };
 }
 
 export interface CampaignSaveInput {
@@ -49,6 +60,9 @@ export interface CampaignSaveInput {
   starts_at: string;
   ends_at: string;
   is_enabled: boolean;
+  /** Batch 78 (ignored by the database before migration-078). */
+  button_label: string | null;
+  free_delivery_from: number | null;
   items: { product_id: string; variant_id: string | null; campaign_price: number | null; sort_order: number }[];
 }
 
@@ -257,4 +271,28 @@ export function itemsToBlocks(
     if (row && it.campaign_price !== null) row.price = String(it.campaign_price);
   }
   return blocks;
+}
+
+/* ------------------------------------------------------------ Batch 78 */
+
+export const BUTTON_LABEL_MAX = 8;
+
+/** The shareable campaign link (stable: the slug never changes after the
+ *  campaign is first saved). */
+export function campaignLink(slug: string, origin: string = window.location.origin): string {
+  return `${origin}/campaign/${slug}`;
+}
+
+/** "2500" / "" from the free delivery field: a positive amount, null when
+ *  empty, or 'bad' when it is not a positive number. */
+export function parseFreeFrom(input: string): number | null | 'bad' {
+  const t = input.trim();
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 'bad';
+}
+
+/** A new product goes to the top of the list. */
+export function addBlockOnTop<T extends { productId: string }>(blocks: readonly T[], block: T): T[] {
+  return [block, ...blocks.filter((b) => b.productId !== block.productId)];
 }

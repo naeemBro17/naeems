@@ -37,6 +37,12 @@ export interface LiveCampaign {
   starts_at: string;
   ends_at: string;
   items: LiveCampaignItem[];
+  /** Batch 78: the bottom bar button's label ("12.12"); null = none, or
+   *  migration-078 not run yet. */
+  button_label: string | null;
+  /** Batch 78: delivery is free from this products total; null = no free
+   *  delivery (or migration-078 not run yet). */
+  free_delivery_from: number | null;
 }
 
 export interface SaleInfo {
@@ -105,6 +111,12 @@ export function liveCampaignBySlug(slug: string, now = Date.now()): LiveCampaign
   return liveCampaignsNow(now).find((c) => c.slug === slug) ?? null;
 }
 
+function positiveOrNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 /** Turns the server's JSON into campaigns (numbers may come as strings). */
 export function parseCampaigns(raw: unknown): LiveCampaign[] {
   if (!Array.isArray(raw)) return [];
@@ -123,6 +135,8 @@ export function parseCampaigns(raw: unknown): LiveCampaign[] {
         percent: o.percent === null || o.percent === undefined ? null : Number(o.percent),
         starts_at: String(o.starts_at),
         ends_at: String(o.ends_at),
+        button_label: typeof o.button_label === 'string' && o.button_label.trim() !== '' ? o.button_label.trim() : null,
+        free_delivery_from: positiveOrNull(o.free_delivery_from),
         items: items.flatMap((i): LiveCampaignItem[] => {
           if (typeof i !== 'object' || i === null) return [];
           const it = i as Record<string, unknown>;
@@ -251,6 +265,17 @@ export function campaignHeadline(
   return pct.every((x) => x === max) ? `${max}% off every item` : `Up to ${max}% off`;
 }
 
+/** Batch 78: the biggest whole % off in the campaign (rounded down), 0
+ *  when none of its products is in the shop. */
+export function campaignMaxPercent(
+  c: LiveCampaign,
+  products: readonly ProductListItem[],
+  variantsFor: (productId: string) => ProductVariant[]
+): number {
+  const pct = campaignPercents(c, products, variantsFor);
+  return pct.length === 0 ? 0 : Math.max(...pct);
+}
+
 /** One product's "-X%" on the campaign page (its best size). */
 export function productCampaignPercent(
   c: LiveCampaign,
@@ -331,4 +356,37 @@ export function dropBlock<T>(list: readonly T[], from: number, to: number): T[] 
   const [it] = next.splice(from, 1);
   next.splice(Math.max(0, Math.min(to, next.length)), 0, it);
   return next;
+}
+
+/* ------------------------------------------------------------ Batch 78 sort */
+
+export type CampaignSort = 'featured' | 'discount' | 'az';
+
+export const CAMPAIGN_SORTS: { id: CampaignSort; label: string }[] = [
+  { id: 'featured', label: 'Featured' },
+  { id: 'discount', label: 'Biggest discount' },
+  { id: 'az', label: 'A to Z' },
+];
+
+/** The campaign page's products in the chosen order. `list` is already in
+ *  Naeem's order (Featured); ties keep it. */
+export function sortCampaignProducts<T extends { id: string; name: string }>(
+  list: readonly T[],
+  sort: CampaignSort,
+  percentOf: (item: T) => number
+): T[] {
+  const featured = list.map((item, index) => ({ item, index }));
+  if (sort === 'discount') {
+    const pct = new Map(list.map((item) => [item.id, percentOf(item)]));
+    featured.sort((a, b) => (pct.get(b.item.id) ?? 0) - (pct.get(a.item.id) ?? 0) || a.index - b.index);
+  } else if (sort === 'az') {
+    featured.sort((a, b) => a.item.name.localeCompare(b.item.name, 'en', { sensitivity: 'base' }) || a.index - b.index);
+  }
+  return featured.map((x) => x.item);
+}
+
+/** "Ends in 12d 04h 10m". */
+export function endsInText(left: { d: number; h: number; m: number }): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `Ends in ${left.d}d ${two(left.h)}h ${two(left.m)}m`;
 }

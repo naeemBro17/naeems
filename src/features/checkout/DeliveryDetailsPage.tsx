@@ -21,7 +21,7 @@ import { readDeliveryDraft, writeDeliveryDraft } from '../../lib/deliveryDraft';
 
 export function DeliveryDetailsPage() {
   useDocumentTitle("Delivery Details | NAEEM'S");
-  const { items, isCatalogLoading, zoneId, setZoneId, address, setAddress } = useCheckoutState();
+  const { items, isCatalogLoading, zoneId, setZoneId, address, setAddress, deliveryFree } = useCheckoutState();
   const { profile, isCustomer, updateOwnProfile } = useAuth();
   const navigate = useNavigate();
 
@@ -152,7 +152,7 @@ export function DeliveryDetailsPage() {
                 </span>
               )}
               <span className="checkout-zone-card__label">{option.label}</span>
-              <span className="checkout-zone-card__fee">{formatTaka(option.fee)}</span>
+              <span className="checkout-zone-card__fee">{deliveryFree ? 'Free' : formatTaka(option.fee)}</span>
             </button>
           ))}
         </div>

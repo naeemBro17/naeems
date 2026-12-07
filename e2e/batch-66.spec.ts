@@ -350,7 +350,7 @@ test('a sale that ends: the cart re-prices itself, the page says the sale has en
   await expect(page.getByTestId('campaign-ended')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'This sale has ended' })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/campaign-ended-390-light.png` });
-  await page.getByRole('link', { name: 'Browse all products' }).click();
+  await page.getByRole('link', { name: 'Shop now' }).click();
   await expect(page).toHaveURL(/\/shop$/);
   await expect(page.getByTestId('campaign-card')).toHaveCount(0);
   await expect(page.locator('.product-card', { hasText: A.name }).getByTestId('campaign-tag')).toHaveCount(0);

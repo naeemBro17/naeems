@@ -63,6 +63,8 @@ function campaign(over: Partial<LiveCampaign>): LiveCampaign {
     starts_at: new Date(NOW - HOUR).toISOString(),
     ends_at: new Date(NOW + 48 * HOUR).toISOString(),
     items: [],
+    button_label: null,
+    free_delivery_from: null,
     ...over,
   };
 }

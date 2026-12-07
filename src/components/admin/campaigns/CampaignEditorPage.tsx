@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AdminFormPage } from '../AdminFormPage';
 import { useLeaveGuard } from '../LeaveGuard';
 import { BottleIcon, ProductResults } from '../ManualOptionPicker';
 import { AdminIcon } from '../ui/AdminIcon';
+import { MoneyInput } from '../../shared/MoneyInput';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { CampaignCardPreview } from '../../campaign/CampaignCard';
 import { countdownLeft } from '../../campaign/useCountdown';
@@ -14,10 +15,14 @@ import type { BelowCostInput } from '../../../lib/smart/belowCost';
 import { moneyText } from '../../../lib/money/format';
 import { productSearchGroups, searchProductGroups, type SellableOption, type SellableProduct } from '../../../lib/manualOrderSearch';
 import { dropBlock, floorPercent, moveBlock, type CampaignMode, type CampaignStyle } from '../../../lib/campaigns';
+import '../../../styles/batch78-admin.css';
 import {
+  addBlockOnTop,
+  BUTTON_LABEL_MAX,
   blockFor,
   blocksProblem,
   blocksToItems,
+  campaignLink,
   campaignStatus,
   defaultCampaignDates,
   deleteCampaign,
@@ -25,6 +30,7 @@ import {
   fetchAdminCampaigns,
   fromDhakaParts,
   itemsToBlocks,
+  parseFreeFrom,
   plainPercent,
   rowSalePrice,
   saveCampaign,
@@ -33,6 +39,8 @@ import {
 } from '../../../lib/campaignsAdmin';
 
 const NAME_MAX = 40;
+/** Batch 78: how long a newly added product stays highlighted (ms). */
+const NEW_HIGHLIGHT_MS = 1600;
 
 interface Props {
   /** null = a new campaign. */
@@ -89,6 +97,12 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dragging, setDragging] = useState<number | null>(null);
+  // Batch 78
+  const [buttonLabel, setButtonLabel] = useState('');
+  const [freeFromInput, setFreeFromInput] = useState('');
+  const [slug, setSlug] = useState<string | null>(null);
+  const [batch78Ready, setBatch78Ready] = useState<boolean | null>(null);
+  const [newProductId, setNewProductId] = useState<string | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const dragRef = useRef<{ index: number; pointerId: number } | null>(null);
 
@@ -135,6 +149,10 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
       setPercentInput(c.percent === null ? '' : plainPercent(c.percent));
       setIsEnabled(c.is_enabled);
       setHasOrders(c.orders > 0);
+      setButtonLabel(c.button_label ?? '');
+      setFreeFromInput(c.free_delivery_from === null ? '' : String(c.free_delivery_from));
+      setSlug(c.slug);
+      setBatch78Ready(result.batch78Ready);
       setBlocks(itemsToBlocks(c, makeBlock));
       setLoaded(true);
     });
@@ -144,7 +162,31 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
     // makeBlock reads the products, which this waits for (once).
   }, [campaignId, loaded, products.length]);
 
+  // A new campaign: the list tells whether migration-078 is run (for the hint).
+  useEffect(() => {
+    if (campaignId !== null) return undefined;
+    let alive = true;
+    void fetchAdminCampaigns().then((result) => {
+      if (alive) setBatch78Ready(result.batch78Ready);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [campaignId]);
+
+  // Batch 78: a product just added sits on top, highlighted; the list scrolls
+  // to show it, and the highlight fades out by itself.
+  useLayoutEffect(() => {
+    if (newProductId === null) return undefined;
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-product="${newProductId}"]`);
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    const t = window.setTimeout(() => setNewProductId(null), NEW_HIGHLIGHT_MS);
+    return () => window.clearTimeout(t);
+  }, [newProductId]);
+
   const percent = percentInput.trim() === '' ? null : Number(percentInput);
+  const freeFrom = parseFreeFrom(freeFromInput);
   const startsAt = fromDhakaParts(startDate, startTime);
   const endsAt = fromDhakaParts(endDate, endTime);
   const headline = editorHeadline(blocks, mode, percent);
@@ -187,7 +229,10 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
   };
   const addProduct = (option: SellableOption) => {
     const block = makeBlock(option.productId);
-    if (block) changeBlocks([...blocks, block]);
+    if (block) {
+      changeBlocks(addBlockOnTop(blocks, block));
+      setNewProductId(block.productId);
+    }
     setQuery('');
     setAdding(false);
   };
@@ -241,7 +286,9 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
             ? 'The end must be after the start.'
             : mode === 'percent' && !(percent !== null && percent > 0 && percent < 100)
               ? 'Enter a % above 0 and below 100.'
-              : blocksProblem(blocks, mode);
+              : freeFrom === 'bad'
+                ? 'Free delivery from must be a taka amount above 0, or empty.'
+                : blocksProblem(blocks, mode);
     if (problem) {
       setError(problem);
       showToast(problem);
@@ -257,6 +304,8 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
       starts_at: startsAt as string,
       ends_at: endsAt as string,
       is_enabled: isEnabled,
+      button_label: buttonLabel.trim() === '' ? null : buttonLabel.trim(),
+      free_delivery_from: freeFrom === 'bad' ? null : freeFrom,
       items: blocksToItems(blocks, mode),
     });
     setSaving(false);
@@ -268,6 +317,15 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
     markClean();
     showToast('Campaign saved');
     leave(onDone);
+  };
+
+  const copyLink = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      showToast('Link copied');
+    } catch {
+      showToast('Could not copy. Press and hold the link to copy it.');
+    }
   };
 
   const remove = async () => {
@@ -324,6 +382,19 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
               data-testid="campaign-name"
             />
           </label>
+          <div className="cmpa-field">
+            <span className="cmpa-label">Campaign link</span>
+            {slug ? (
+              <span className="b78-link">
+                <input className="cmpa-input b78-link__url" value={campaignLink(slug)} readOnly aria-label="Campaign link" onFocus={(e) => e.currentTarget.select()} data-testid="campaign-link" />
+                <button type="button" className="adm-btn adm-btn--ghost b78-link__copy" onClick={() => void copyLink(campaignLink(slug))} data-testid="campaign-copy-link">
+                  Copy link
+                </button>
+              </span>
+            ) : (
+              <small className="cmpa-hint">The link is made when you save. It never changes after that.</small>
+            )}
+          </div>
           <div className="cmpa-field">
             <span className="cmpa-label">Starts</span>
             <span className="cmpa-when">
@@ -410,6 +481,45 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
               <small className="cmpa-hint">Off the shop&apos;s normal price</small>
             </label>
           )}
+
+          <label className="cmpa-field">
+            <span className="cmpa-label">
+              Button label <small>{buttonLabel.length}/{BUTTON_LABEL_MAX}</small>
+            </span>
+            <input
+              className="cmpa-input"
+              value={buttonLabel}
+              maxLength={BUTTON_LABEL_MAX}
+              onChange={(e) => {
+                setButtonLabel(e.target.value);
+                markDirty();
+              }}
+              placeholder="e.g. 12.12"
+              data-testid="campaign-button-label"
+            />
+            <small className="cmpa-hint">Shown under the round button in the middle of the shop&apos;s bottom bar.</small>
+          </label>
+          <label className="cmpa-field">
+            <span className="cmpa-label">Free delivery from (৳)</span>
+            <MoneyInput
+              min="0"
+              value={freeFromInput}
+              onChange={(e) => {
+                setFreeFromInput(e.target.value);
+                markDirty();
+              }}
+              placeholder="e.g. 2500"
+              data-testid="campaign-free-from"
+            />
+            <small className="cmpa-hint">
+              Products total after sale prices, before any coupon. Empty means no free delivery. Inside and outside Dhaka.
+            </small>
+          </label>
+          {batch78Ready === false && (
+            <p className="b78-warn" role="note" data-testid="campaign-b78-missing">
+              Run the Batch 78 SQL in Supabase first, or the button label and free delivery are not saved.
+            </p>
+          )}
         </section>
 
         <div className="cmpa-side">
@@ -449,7 +559,12 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
             ) : (
               <ol className="cmpa-items" ref={listRef} data-testid="campaign-items">
                 {blocks.map((b, bi) => (
-                  <li key={b.productId} className={`cmpa-item${dragging === bi ? ' cmpa-item--drag' : ''}`} data-testid="campaign-item">
+                  <li
+                    key={b.productId}
+                    className={`cmpa-item${dragging === bi ? ' cmpa-item--drag' : ''}${newProductId === b.productId ? ' b78-item--new' : ''}`}
+                    data-product={b.productId}
+                    data-testid="campaign-item"
+                  >
                     <span
                       className="cmpa-handle"
                       onPointerDown={(e) => onHandleDown(e, bi)}

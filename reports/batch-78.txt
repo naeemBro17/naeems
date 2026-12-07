@@ -1,0 +1,945 @@
+BATCH 78: WINTER FEST CAMPAIGN UPGRADES
+Branch: feature/batch-78-winter-fest (from the latest main). Version 1.78.0.
+
+RESULTS
+- npm run build: PASSED (zero errors).
+- npm run test (vitest): PASSED, 1164 tests in 88 files (19 of them new in src/lib/batch78.test.ts).
+- No e2e run and no full verify (Supabase egress is over the limit until 14 Dec), as asked.
+- Database: the migration was tried once on the live database inside a transaction that always ends in
+  ROLLBACK (the same "always undone" pattern as the e2e SQL tests), with 17 checks: all 17 PASSED.
+  Afterwards I checked that nothing stayed behind (no new columns, no new functions, no test products,
+  Winter Fest still switched on). The SQL is NOT applied: Naeem must run it (section 2).
+
+
+1. WHAT I DID
+
+Task 0, look first.
+I read the Batch 66 campaign tables and functions, the Fix 74.5 Winter style and pop-up, the countdown,
+the cart / checkout pricing and where delivery is charged. Findings that shaped the work:
+- The charge the customer pays for delivery is decided on the server, in place_order_core() (it reads the
+  zone fee from Settings). The screen only shows it. So free delivery is enforced there.
+- The invoice PDF (which is what goes on WhatsApp now) and the Steadfast COD amount both read the order's
+  saved delivery charge and total, so a ৳0 delivery flows through to both by itself.
+- Profit and the courier-cost guess use Steadfast's real bill, or (before the bill arrives) the zone fee
+  from Settings, never the order's delivery charge. So the courier's cost keeps counting. Profit's
+  "Delivery collected" line simply shows ৳0 for these orders, which is the truth.
+- The live database matched the repo exactly for every function I changed (I compared them first).
+- The live campaign: "Winter Fest", link /campaign/winter-fest, Winter style, own prices, 36 items,
+  starts 12 Dec 11:59 PM, ends 24 Dec 11:59 PM (Dhaka).
+
+Task 1, two new campaign settings.
+The campaign editor has two new fields: "Button label" (at most 8 characters, for example 12.12) and
+"Free delivery from (৳)" (empty = no free delivery). The database checks them again (label at most 8,
+amount above 0). If the SQL is not run yet, the shop behaves exactly like today, and the editor shows a
+plain warning that these two fields will not be saved until the SQL is run.
+
+Task 2, campaign editor product order (admin bug).
+A product you add now goes to the TOP of the list, gets a soft grey background that fades out in about
+1.5 seconds, and the list scrolls to show it. The shop's "Featured" order already follows the editor's
+list exactly, so a new product shows first in the shop until you move it. Drag and the up / down arrows
+work as before.
+
+Task 3, the flame button.
+While a campaign is live, a round orange button with a white flame sits in the middle of the bottom bar,
+rising above it, with the button label (12.12) under it. The other icons move a little closer together
+to make room. When no campaign is live the bar is exactly as before. The flame sways and stretches
+(1 s), its inner hole flickers on its own beat (0.7 s), a small spark rises from the tip (1.1 s) and the
+glow breathes (2 s). Tapping it dips the ball, plays a soft whoosh (if sound is on) and opens the
+campaign page. With reduced motion everything stands still.
+
+Task 4, free delivery (money).
+While a campaign is live and "Free delivery from" is set, an order whose products total (after sale
+prices, BEFORE any promo code, advance-payment discount or wallet) is at or above the amount pays ৳0
+delivery, inside and outside Dhaka. The whole cart counts, not only campaign products.
+- Enforced in place_order_core() on the server, so the saved order, its total, the invoice PDF and the
+  Steadfast COD amount all have delivery ৳0.
+- The checkout shows "Free" on the delivery line and on both zone cards.
+- Once the campaign ends, orders get the normal charge again (the server checks the time itself).
+- Admin New order: when the order qualifies, the delivery fee becomes 0 by itself and a small green note
+  says "Free delivery (Winter Fest)". You can still type any other amount; once you type one, it stays
+  yours. Hand delivered keeps its own ৳0.
+- Unit tests: below the amount, exactly the amount, above it, campaign not live, amount empty, inside and
+  outside Dhaka, several campaigns, with a promo code (the amount is checked before the code). The same
+  cases also passed against the real database (rolled back).
+
+Task 5, free delivery bar with the mascot.
+The mascot is a glossy orange ball with a white shine and two small dark eyes (pure CSS, 40 px).
+- Floating bar: as soon as the cart holds a campaign product, a card slides up just above the bottom bar
+  (above the flame button, never covering it), or above the buy bar on a product page, on every shop page.
+  Not on the cart or checkout, and it hides while the side cart or any sheet is open. Tapping it opens
+  the cart.
+- Cart page and side cart: the same card at the top (no speaker there).
+- Below the amount: "You are ৳X away from free delivery" / "Free delivery on orders over ৳2,500".
+  At or above: green full bar, "Free delivery unlocked" / "Nothing to pay for delivery on this order",
+  and the eyes turn into happy curves.
+- The mascot blinks every few seconds, glances left and right and wiggles now and then, hops on every add
+  and once more when free delivery unlocks.
+- Sounds (made in the browser, no files): a two-note chime the first time the bar appears in a visit, a
+  small pop on each add while it shows, a short four-note rise plus a short vibration when free delivery
+  unlocks. The speaker button turns them all off or on (remembered on the phone). Sound only ever starts
+  after the shopper has tapped the page.
+
+Task 6, more ways into the campaign.
+- Home: a slim dark strip at the very top: name, "Up to X% off", "Ends in 12d 04h 10m" (live) and a white
+  "Shop now" pill.
+- Every product card of a campaign product (Shop, search, categories, brand pages, related products and
+  Home's Best sellers / Picked for you rows) has a small dark pill with a tiny flame and the campaign name
+  in capitals at the top-left of the photo (shortened with "..." if long). On the campaign page itself it
+  shows the product's own "-X%", as before.
+- Plus the flame button, the floating bar, the Winter pop-up and the campaign link.
+
+Task 7, campaign link.
+- The link already existed and never changes once made: /campaign/winter-fest. The editor now shows it
+  with a "Copy link" button.
+- Facebook / WhatsApp preview (Batch 52 setup): the name, "Up to X% off. 100% authentic skincare, cash on
+  delivery all over Bangladesh." and a new wide Winter picture (public/campaign/og-winter.jpg, no
+  prices on it, Naeem's rule). It works BEFORE the sale starts too, so the link can be shared now (once
+  the SQL is run).
+- Before the sale starts the link opens "Winter Fest starts soon / The sale starts on 12 Dec, 11:59 PM"
+  with a "Shop now" button; after it ends, "This sale has ended" with "Shop now". No dead end.
+
+Task 8, the Winter pop-up (checked, not changed: it works).
+- When: on the first visit to Home or Shop after the campaign is live, 1.5 seconds after the page has
+  drawn and after its picture has loaded. Never on other pages, never on top of the order-note card.
+- To whom: everyone (signed in or not).
+- How often: once per campaign per browser (remembered on the device). Closing it with x, outside or
+  Escape counts as seen.
+- Link: tapping the picture opens /campaign/winter-fest.
+- It needs no code change for 12 Dec. One limit (also in section 4): the shop learns which campaigns are
+  live when the page is opened, so someone who has the shop open from before 11:59 PM sees the pop-up
+  (and the flame button and sale prices) only after a reload or their next visit.
+
+Task 9, campaign page sorting.
+Under the hero: a truck icon line "Free delivery on orders over ৳2,500" (only when set), then three chips:
+Featured (default, your order from the editor), Biggest discount, A to Z. Selected chip is white with
+dark text, the others grey.
+
+Checks.
+- Screenshots: reports/batch-78-screens/ (40 pictures, 360 px and 1280 px, light and dark): Home with and
+  without a campaign (bar with and without the button), Shop cards with the tag, floating bar below the
+  amount and unlocked, cart card below and unlocked, campaign page (Featured, and Biggest discount), and
+  the admin editor right after adding a product (it sits on top, highlighted). They come from the real
+  shop built on this computer with made-up data; every Supabase request was answered locally and every
+  other outside request blocked (only Google Fonts was asked for, and blocked). The temporary scripts are
+  deleted.
+- Flame animation: I measured it in the browser with the CPU slowed 4 times (like a mid-range Android):
+  60 frames a second on average over 3 seconds, no slow frames. Only transform and opacity animate
+  (checked on the running animations: glow, flame, hole, spark), each on its own GPU layer. With reduced
+  motion there are no running animations on the button.
+- Vertical scroll: a finger resting on the flame button, on the Home tab, on the Search tab and on the
+  page, dragged up 300 px, scrolled the page every time, in normal and reduced motion, and never opened
+  the campaign by accident. (While checking I first got a "no scroll" result: it was the Winter pop-up
+  that had opened over the page during the test. That pop-up blocks scrolling on purpose, like any
+  pop-up. With the pop-up closed, all checks passed.)
+
+e2e files updated but NOT run (egress rule):
+- e2e/batch-66.spec.ts: the ended page's button is now "Shop now" (was "Browse all products").
+- e2e/sql/batch-78.sql: new rolled-back SQL test (the 17 checks above). No spec runs it yet; it can be
+  added to a spec after 14 Dec.
+Files that may need a look in the next full verify (not changed, could not run them): e2e/batch-66,
+batch-67 and fix-74-5 mock a live campaign, so the flame button and Home strip now appear in their
+screens; their orange counts look only inside the campaign page, admin pages and the cart / summary, so
+they should still pass.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+Run this BEFORE 12 Dec 11:59 PM. Then open Admin > Campaigns > Winter Fest, type the button label (12.12)
+and the free delivery amount (for example 2500) and press Save campaign.
+File: supabase/migration-078-batch78-winter-fest.sql (undo: migration-078-batch78-winter-fest-undo.sql).
+It ends by showing "Batch 78 winter fest ready". Paste ALL of the text between the lines below.
+
+---------------------------------------------------------------- start
+-- Batch 78: Winter Fest upgrades. Paste all of this in the Supabase SQL Editor and Run.
+--
+-- 1. Two new campaign settings (both empty by default, so nothing changes
+--    until Naeem fills them in): the bottom bar button's label (at most 8
+--    letters, for example 12.12) and "Free delivery from" (a taka amount).
+-- 2. live_campaigns() and admin_campaigns() also send them; live_campaigns()
+--    also sends the campaign's biggest real discount (max_off, whole %,
+--    rounded down).
+-- 3. admin_save_campaign() saves them.
+-- 4. campaign_link_preview(slug): name, dates and biggest discount of one
+--    switched-on campaign, for the link preview (Facebook / WhatsApp) and
+--    the page shown before it starts. Anyone may call it.
+-- 5. place_order_core(): while a live campaign has "Free delivery from"
+--    set, an order whose products total (after sale prices, before any
+--    promo code, advance discount or wallet) is at or above it pays 0
+--    delivery, inside and outside Dhaka. Nothing else in it changes.
+--
+-- Safe to run more than once. Runs as one transaction. Undo:
+-- migration-078-batch78-winter-fest-undo.sql.
+
+BEGIN;
+
+ALTER TABLE public.campaigns ADD COLUMN IF NOT EXISTS button_label text
+  CHECK (button_label IS NULL OR char_length(button_label) BETWEEN 1 AND 8);
+ALTER TABLE public.campaigns ADD COLUMN IF NOT EXISTS free_delivery_from numeric(10,2)
+  CHECK (free_delivery_from IS NULL OR free_delivery_from > 0);
+
+-- ------------------------------------------------------------------
+-- The biggest real discount of one campaign: floor((retail - pays) x 100 /
+-- retail) over every size it puts on sale, with the same rule as
+-- campaign_sale_price() and campaignHeadline() in src/lib/campaigns.ts.
+-- ------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.campaign_max_off(p_id uuid)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(max(floor((r.retail - LEAST(
+           CASE WHEN c.discount_mode = 'percent' THEN round(r.retail * (100 - c.percent) / 100) ELSE ci.campaign_price END,
+           CASE WHEN r.offer IS NOT NULL AND r.offer < r.retail THEN r.offer ELSE r.retail END)) * 100 / r.retail + 0.000000001)), 0)::integer
+  FROM campaigns c
+  JOIN campaign_items ci ON ci.campaign_id = c.id
+  JOIN products p ON p.id = ci.product_id AND p.is_active
+  CROSS JOIN LATERAL (
+    SELECT p.retail_price AS retail, p.offer_price AS offer
+    WHERE ci.variant_id IS NULL
+    UNION ALL
+    SELECT v.retail_price, v.offer_price
+    FROM product_variants v
+    WHERE v.product_id = p.id
+      AND CASE WHEN c.discount_mode = 'percent' THEN ci.variant_id IS NULL ELSE v.id = ci.variant_id END
+  ) r
+  WHERE c.id = p_id
+    AND r.retail > 0
+    AND (c.discount_mode = 'percent' OR ci.campaign_price IS NOT NULL);
+$$;
+REVOKE ALL ON FUNCTION public.campaign_max_off(uuid) FROM PUBLIC, anon, authenticated;
+
+-- The "Free delivery from" amount in force now: the lowest one among the
+-- live campaigns that have it, or NULL (same rule as freeDeliveryRule() in
+-- src/lib/freeDelivery.ts).
+CREATE OR REPLACE FUNCTION public.campaign_free_delivery_from()
+RETURNS numeric
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT min(c.free_delivery_from)
+  FROM campaigns c
+  WHERE c.is_enabled AND c.starts_at <= now() AND now() < c.ends_at
+    AND c.free_delivery_from IS NOT NULL AND c.free_delivery_from > 0;
+$$;
+REVOKE ALL ON FUNCTION public.campaign_free_delivery_from() FROM PUBLIC, anon, authenticated;
+
+-- ------------------------------------------------------------------
+-- Live campaigns for the shop (anyone): + button_label, free_delivery_from, max_off
+-- ------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.live_campaigns()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(jsonb_agg(x.j ORDER BY x.ends_at, x.id), '[]'::jsonb)
+  FROM (
+    SELECT c.id, c.ends_at,
+           jsonb_build_object(
+             'id', c.id, 'name', c.name, 'slug', c.slug, 'style', c.style,
+             'discount_mode', c.discount_mode, 'percent', c.percent,
+             'starts_at', c.starts_at, 'ends_at', c.ends_at,
+             'button_label', c.button_label, 'free_delivery_from', c.free_delivery_from,
+             'max_off', campaign_max_off(c.id),
+             'items', COALESCE((
+               SELECT jsonb_agg(jsonb_build_object(
+                        'product_id', ci.product_id, 'variant_id', ci.variant_id,
+                        'campaign_price', ci.campaign_price, 'sort_order', ci.sort_order)
+                      ORDER BY ci.sort_order, ci.id)
+               FROM campaign_items ci WHERE ci.campaign_id = c.id), '[]'::jsonb)) AS j
+    FROM campaigns c
+    WHERE c.is_enabled AND c.starts_at <= now() AND now() < c.ends_at
+  ) x;
+$$;
+REVOKE ALL ON FUNCTION public.live_campaigns() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.live_campaigns() TO anon, authenticated;
+
+-- ------------------------------------------------------------------
+-- Admin: every campaign (+ button_label, free_delivery_from)
+-- ------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.admin_campaigns()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT is_admin() THEN
+    RAISE EXCEPTION 'Only the Super Admin can manage campaigns.';
+  END IF;
+  RETURN (
+    SELECT COALESCE(jsonb_agg(x.j ORDER BY x.starts_at DESC, x.id), '[]'::jsonb)
+    FROM (
+      SELECT c.id, c.starts_at,
+             jsonb_build_object(
+               'id', c.id, 'name', c.name, 'slug', c.slug, 'style', c.style,
+               'discount_mode', c.discount_mode, 'percent', c.percent,
+               'starts_at', c.starts_at, 'ends_at', c.ends_at, 'is_enabled', c.is_enabled,
+               'button_label', c.button_label, 'free_delivery_from', c.free_delivery_from,
+               'created_at', c.created_at, 'updated_at', c.updated_at,
+               'items', COALESCE((
+                 SELECT jsonb_agg(jsonb_build_object(
+                          'product_id', ci.product_id, 'variant_id', ci.variant_id,
+                          'campaign_price', ci.campaign_price, 'sort_order', ci.sort_order)
+                        ORDER BY ci.sort_order, ci.id)
+                 FROM campaign_items ci WHERE ci.campaign_id = c.id), '[]'::jsonb),
+               'orders', COALESCE(s.orders, 0),
+               'sold', COALESCE(s.sold, 0),
+               'given_off', COALESCE(s.given_off, 0)) AS j
+      FROM campaigns c
+      LEFT JOIN LATERAL (
+        SELECT count(DISTINCT oi.order_id) AS orders,
+               sum(oi.line_total) AS sold,
+               sum(GREATEST(COALESCE(oi.campaign_normal_price, oi.unit_price) - oi.unit_price, 0) * oi.quantity) AS given_off
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        WHERE oi.campaign_id = c.id AND o.status <> 'cancelled'
+      ) s ON true
+    ) x
+  );
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_campaigns() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_campaigns() TO authenticated;
+
+-- ------------------------------------------------------------------
+-- One switched-on campaign by its link (anyone): for the link preview and
+-- the page shown before it starts or after it ends. NULL when there is no
+-- switched-on campaign with that link.
+-- ------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.campaign_link_preview(p_slug text)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT jsonb_build_object(
+           'name', c.name, 'slug', c.slug, 'style', c.style,
+           'starts_at', c.starts_at, 'ends_at', c.ends_at,
+           'status', CASE WHEN now() < c.starts_at THEN 'scheduled' WHEN now() >= c.ends_at THEN 'ended' ELSE 'live' END,
+           'max_off', CASE WHEN now() < c.ends_at THEN campaign_max_off(c.id) ELSE 0 END)
+  FROM campaigns c
+  WHERE c.slug = p_slug AND c.is_enabled
+  LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION public.campaign_link_preview(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.campaign_link_preview(text) TO anon, authenticated;
+
+-- ------------------------------------------------------------------
+-- Admin: create or update one campaign (+ button_label, free_delivery_from)
+-- ------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.admin_save_campaign(p jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_id       uuid := NULLIF(p ->> 'id', '')::uuid;
+  v_name     text := btrim(COALESCE(p ->> 'name', ''));
+  v_style    text := COALESCE(NULLIF(p ->> 'style', ''), 'plain');
+  v_mode     text := p ->> 'discount_mode';
+  v_percent  numeric(5,2) := NULLIF(p ->> 'percent', '')::numeric;
+  v_starts   timestamptz := NULLIF(p ->> 'starts_at', '')::timestamptz;
+  v_ends     timestamptz := NULLIF(p ->> 'ends_at', '')::timestamptz;
+  v_enabled  boolean := COALESCE((p ->> 'is_enabled')::boolean, true);
+  v_items    jsonb := COALESCE(p -> 'items', '[]'::jsonb);
+  -- Batch 78
+  v_label    text := NULLIF(btrim(COALESCE(p ->> 'button_label', '')), '');
+  v_free     numeric(10,2) := NULLIF(btrim(COALESCE(p ->> 'free_delivery_from', '')), '')::numeric;
+  v_item     jsonb;
+  v_product  uuid;
+  v_variant  uuid;
+  v_price    numeric(10,2);
+  v_retail   numeric;
+  v_pname    text;
+  v_base     text;
+  v_slug     text;
+  v_n        integer := 1;
+BEGIN
+  IF NOT is_admin() THEN
+    RAISE EXCEPTION 'Only the Super Admin can manage campaigns.';
+  END IF;
+  IF char_length(v_name) < 1 THEN
+    RAISE EXCEPTION 'Give the campaign a name.';
+  END IF;
+  IF char_length(v_name) > 40 THEN
+    RAISE EXCEPTION 'The name can be at most 40 characters.';
+  END IF;
+  IF v_style NOT IN ('plain', 'glitter', 'winter') THEN
+    RAISE EXCEPTION 'Choose Plain or Glitter.';
+  END IF;
+  IF v_mode IS NULL OR v_mode NOT IN ('percent', 'own_price') THEN
+    RAISE EXCEPTION 'Choose how to discount.';
+  END IF;
+  IF v_mode = 'percent' AND (v_percent IS NULL OR v_percent <= 0 OR v_percent >= 100) THEN
+    RAISE EXCEPTION 'Enter a %% above 0 and below 100.';
+  END IF;
+  IF v_mode = 'own_price' THEN
+    v_percent := NULL;
+  END IF;
+  IF v_starts IS NULL OR v_ends IS NULL THEN
+    RAISE EXCEPTION 'Choose when the campaign starts and ends.';
+  END IF;
+  IF v_ends <= v_starts THEN
+    RAISE EXCEPTION 'The end must be after the start.';
+  END IF;
+  IF v_label IS NOT NULL AND char_length(v_label) > 8 THEN
+    RAISE EXCEPTION 'The button label can be at most 8 characters.';
+  END IF;
+  IF v_free IS NOT NULL AND v_free <= 0 THEN
+    RAISE EXCEPTION 'Free delivery from must be above 0, or empty.';
+  END IF;
+  IF jsonb_typeof(v_items) <> 'array' OR jsonb_array_length(v_items) = 0 THEN
+    RAISE EXCEPTION 'Add at least 1 product.';
+  END IF;
+
+  IF v_id IS NULL OR NOT EXISTS (SELECT 1 FROM campaigns WHERE id = v_id) THEN
+    v_base := trim(both '-' from regexp_replace(lower(v_name), '[^a-z0-9]+', '-', 'g'));
+    IF v_base = '' THEN
+      v_base := 'sale';
+    END IF;
+    v_slug := v_base;
+    WHILE EXISTS (SELECT 1 FROM campaigns WHERE slug = v_slug) LOOP
+      v_n := v_n + 1;
+      v_slug := v_base || '-' || v_n;
+    END LOOP;
+    INSERT INTO campaigns (id, name, slug, style, discount_mode, percent, starts_at, ends_at, is_enabled, button_label, free_delivery_from)
+    VALUES (COALESCE(v_id, gen_random_uuid()), v_name, v_slug, v_style, v_mode, v_percent, v_starts, v_ends, v_enabled, v_label, v_free)
+    RETURNING id INTO v_id;
+  ELSE
+    UPDATE campaigns
+    SET name = v_name, style = v_style, discount_mode = v_mode, percent = v_percent,
+        starts_at = v_starts, ends_at = v_ends, is_enabled = v_enabled,
+        button_label = v_label, free_delivery_from = v_free, updated_at = now()
+    WHERE id = v_id;
+  END IF;
+
+  DELETE FROM campaign_items WHERE campaign_id = v_id;
+
+  FOR v_item IN SELECT * FROM jsonb_array_elements(v_items) LOOP
+    v_product := NULLIF(v_item ->> 'product_id', '')::uuid;
+    v_variant := NULLIF(v_item ->> 'variant_id', '')::uuid;
+    IF v_variant = v_product THEN
+      v_variant := NULL;
+    END IF;
+    v_price := NULLIF(v_item ->> 'campaign_price', '')::numeric;
+
+    SELECT name, retail_price INTO v_pname, v_retail FROM products WHERE id = v_product;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'A product in the list no longer exists.';
+    END IF;
+    IF v_variant IS NOT NULL THEN
+      SELECT retail_price INTO v_retail FROM product_variants WHERE id = v_variant AND product_id = v_product;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION '%: this size no longer exists.', v_pname;
+      END IF;
+    END IF;
+
+    IF v_mode = 'percent' THEN
+      IF v_variant IS NOT NULL THEN
+        RAISE EXCEPTION '%: the same %% covers every size, so add the product, not one size.', v_pname;
+      END IF;
+      v_price := NULL;
+    ELSE
+      IF v_price IS NULL OR v_price <= 0 OR v_price >= v_retail THEN
+        RAISE EXCEPTION '%: the sale price must be below %.', v_pname, campaign_taka(v_retail);
+      END IF;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM campaign_items
+               WHERE campaign_id = v_id AND product_id = v_product AND variant_id IS NOT DISTINCT FROM v_variant) THEN
+      RAISE EXCEPTION '% is in the list twice.', v_pname;
+    END IF;
+
+    INSERT INTO campaign_items (campaign_id, product_id, variant_id, campaign_price, sort_order)
+    VALUES (v_id, v_product, v_variant, v_price, COALESCE((v_item ->> 'sort_order')::integer, 0));
+  END LOOP;
+
+  PERFORM campaign_check_overlap(v_id);
+  RETURN v_id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.admin_save_campaign(jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_save_campaign(jsonb) TO authenticated;
+
+-- ------------------------------------------------------------------
+-- place_order_core: today's live definition with only the Batch 78 lines
+-- added (v_free_from, and the free delivery check after the cart loop).
+-- ------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.place_order_core(p_items jsonb, p_full_name text, p_phone text, p_division text, p_district text, p_thana text, p_address_line text, p_delivery_zone text, p_payment_method text, p_bkash_trx_id text DEFAULT NULL::text, p_bkash_sender text DEFAULT NULL::text, p_promo_code text DEFAULT NULL::text, p_customer_note text DEFAULT NULL::text, p_store_wallet numeric DEFAULT 0)
+ RETURNS TABLE(order_id uuid, order_number text, total numeric, discount numeric, advance_discount numeric, store_wallet numeric)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_uid              uuid := auth.uid();
+  v_item             jsonb;
+  v_product_id       uuid;
+  v_variant_id       uuid;
+  v_quantity         integer;
+  v_unit_price       numeric(10,2);
+  v_product_name     text;
+  v_variant_label    text;
+  v_image_url        text;
+  v_is_active        boolean;
+  v_stock_quantity   integer;
+  v_in_stock_flag    boolean;
+  v_keep             boolean;
+  v_region           text;
+  v_size             text;
+  v_subtotal         numeric(10,2) := 0;
+  v_delivery_fee     numeric(10,2);
+  v_discount         numeric(10,2) := 0;
+  v_advance          numeric(10,2) := 0;
+  v_advance_type     text;
+  v_advance_value    numeric(10,2);
+  v_total            numeric(10,2);
+  v_promo_row        promo_codes%ROWTYPE;
+  v_promo_ok         boolean;
+  v_order_id         uuid;
+  v_order_number     text;
+  v_item_count       integer := 0;
+  -- Batch 51
+  v_mode_on          boolean := inventory_mode_on();
+  v_no_limit         boolean := is_wholesaler_or_admin();
+  v_limit            integer := order_limit_per_item();
+  v_already          integer;
+  v_have             integer;
+  v_short            integer;
+  v_take             integer;
+  v_buys_later       boolean := false;
+  v_line             record;
+  v_item_id          uuid;
+  -- Batch 60
+  v_method           text := p_payment_method;
+  v_trx              text := p_bkash_trx_id;
+  v_sender           text := p_bkash_sender;
+  v_wallet_key       text;
+  v_wallet_ask       numeric(12,2) := round(GREATEST(COALESCE(p_store_wallet, 0), 0), 2);
+  v_wallet           numeric(12,2) := 0;
+  v_pay_before       numeric(12,2);
+  v_left             numeric(12,2);
+  v_wallet_taken     numeric(12,2) := 0;
+  -- Batch 66
+  v_retail           numeric(10,2);
+  v_offer            numeric(10,2);
+  v_campaign_id      uuid;
+  v_campaign_normal  numeric(10,2);
+  v_sale_price       numeric(10,2);
+  v_promo_base       numeric(10,2) := 0;
+  -- Batch 78
+  v_free_from        numeric(10,2);
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'You must be signed in to place an order.';
+  END IF;
+
+  IF p_payment_method NOT IN ('cod', 'bkash', 'nagad') THEN
+    RAISE EXCEPTION 'Invalid payment method.';
+  END IF;
+  IF p_payment_method = 'bkash' AND (p_bkash_trx_id IS NULL OR trim(p_bkash_trx_id) = '') THEN
+    RAISE EXCEPTION 'A bKash Transaction ID is required for bKash payment.';
+  END IF;
+  IF p_payment_method = 'nagad' AND (p_bkash_trx_id IS NULL OR trim(p_bkash_trx_id) = '') THEN
+    RAISE EXCEPTION 'A Nagad Transaction ID is required for Nagad payment.';
+  END IF;
+  IF p_delivery_zone NOT IN ('inside_dhaka', 'outside_dhaka') THEN
+    RAISE EXCEPTION 'Invalid delivery zone.';
+  END IF;
+  IF p_full_name IS NULL OR trim(p_full_name) = '' THEN
+    RAISE EXCEPTION 'Full name is required.';
+  END IF;
+  IF p_address_line IS NULL OR trim(p_address_line) = '' THEN
+    RAISE EXCEPTION 'Delivery address is required.';
+  END IF;
+  IF jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items) = 0 THEN
+    RAISE EXCEPTION 'Your cart is empty.';
+  END IF;
+
+  -- Batch 60: the wallet is checked again here (the screen is never
+  -- trusted). The lock holds until the order is saved.
+  IF v_wallet_ask > 0 THEN
+    v_wallet_key := store_wallet_my_key();
+    IF v_wallet_key IS NULL THEN
+      RAISE EXCEPTION 'Your wallet balance changed. Please check and try again.';
+    END IF;
+    PERFORM store_wallet_lock(v_wallet_key);
+    IF v_wallet_ask > store_wallet_balance(v_wallet_key) + 0.004 THEN
+      RAISE EXCEPTION 'Your wallet balance changed. Please check and try again.';
+    END IF;
+  END IF;
+
+  SELECT COALESCE(
+    (SELECT value::numeric FROM app_settings WHERE key = 'delivery_fee_' || p_delivery_zone),
+    CASE WHEN p_delivery_zone = 'inside_dhaka' THEN 80 ELSE 130 END
+  ) INTO v_delivery_fee;
+
+  CREATE TEMP TABLE IF NOT EXISTS _place_lines (
+    seq           serial,
+    product_id    uuid,
+    variant_id    uuid,
+    product_name  text,
+    variant_label text,
+    image_url     text,
+    unit_price    numeric(10,2),
+    quantity      integer,
+    line_total    numeric(10,2),
+    keep_selling  boolean,
+    short_qty     integer,
+    tracked       boolean,
+    campaign_id   uuid,
+    campaign_normal numeric(10,2)
+  ) ON COMMIT DROP;
+  -- Batch 66: a temp table left from an earlier order in this session
+  -- (same transaction) lacks the two new columns.
+  ALTER TABLE _place_lines ADD COLUMN IF NOT EXISTS campaign_id uuid;
+  ALTER TABLE _place_lines ADD COLUMN IF NOT EXISTS campaign_normal numeric(10,2);
+  TRUNCATE _place_lines;
+
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
+  LOOP
+    v_item_count := v_item_count + 1;
+    v_product_id := (v_item->>'product_id')::uuid;
+    v_variant_id := NULLIF(v_item->>'variant_id', '')::uuid;
+    -- Batch 45 Part 3: the product's own size is picked as an option whose
+    -- id is the product's id. It is the product row, not an option row.
+    IF v_variant_id = v_product_id THEN
+      v_variant_id := NULL;
+    END IF;
+    v_quantity   := (v_item->>'quantity')::integer;
+
+    IF v_product_id IS NULL OR v_quantity IS NULL OR v_quantity <= 0 THEN
+      RAISE EXCEPTION 'Invalid item in your cart.';
+    END IF;
+
+    IF v_variant_id IS NOT NULL THEN
+      SELECT
+        CASE WHEN pv.offer_price IS NOT NULL AND pv.offer_price < pv.retail_price
+             THEN pv.offer_price ELSE pv.retail_price END,
+        pv.stock_quantity,
+        pv.in_stock,
+        pv.region,
+        pv.size,
+        COALESCE(pv.image_url, p.image_url),
+        p.name,
+        p.is_active,
+        p.keep_selling
+      INTO v_unit_price, v_stock_quantity, v_in_stock_flag, v_region, v_size,
+           v_image_url, v_product_name, v_is_active, v_keep
+      FROM product_variants pv
+      JOIN products p ON p.id = pv.product_id
+      WHERE pv.id = v_variant_id AND pv.product_id = v_product_id;
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'One of the items in your cart is no longer available.';
+      END IF;
+      -- Batch 62: a size hidden from the shop cannot be ordered there.
+      IF EXISTS (SELECT 1 FROM product_variants hv WHERE hv.id = v_variant_id AND NOT hv.is_visible) THEN
+        RAISE EXCEPTION 'This size is no longer available.';
+      END IF;
+      v_variant_label := NULLIF(trim(both ' ' from concat_ws(' · ', NULLIF(v_region, ''), NULLIF(v_size, ''))), '');
+      -- Batch 66: a live campaign's sale price.
+      SELECT pv.retail_price, pv.offer_price INTO v_retail, v_offer FROM product_variants pv WHERE pv.id = v_variant_id;
+      SELECT s.campaign_id, s.price, s.normal INTO v_campaign_id, v_sale_price, v_campaign_normal
+      FROM campaign_sale_price(v_product_id, v_variant_id, v_retail, v_offer) s;
+      IF v_campaign_id IS NOT NULL THEN
+        v_unit_price := v_sale_price;
+      ELSE
+        v_campaign_normal := NULL;
+      END IF;
+    ELSE
+      SELECT
+        CASE WHEN p.offer_price IS NOT NULL AND p.offer_price < p.retail_price
+             THEN p.offer_price ELSE p.retail_price END,
+        p.stock_quantity,
+        (p.stock_status <> 'out_of_stock'),
+        p.image_url,
+        p.name,
+        p.is_active,
+        p.keep_selling
+      INTO v_unit_price, v_stock_quantity, v_in_stock_flag, v_image_url, v_product_name, v_is_active, v_keep
+      FROM products p
+      WHERE p.id = v_product_id;
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'One of the items in your cart is no longer available.';
+      END IF;
+      v_variant_label := NULL;
+      -- Batch 66: a live campaign's sale price.
+      SELECT p.retail_price, p.offer_price INTO v_retail, v_offer FROM products p WHERE p.id = v_product_id;
+      SELECT s.campaign_id, s.price, s.normal INTO v_campaign_id, v_sale_price, v_campaign_normal
+      FROM campaign_sale_price(v_product_id, NULL, v_retail, v_offer) s;
+      IF v_campaign_id IS NOT NULL THEN
+        v_unit_price := v_sale_price;
+      ELSE
+        v_campaign_normal := NULL;
+      END IF;
+    END IF;
+
+    IF NOT v_is_active THEN
+      RAISE EXCEPTION '"%" is no longer available.', v_product_name;
+    END IF;
+
+    SELECT COALESCE(sum(l.quantity), 0) INTO v_already
+    FROM _place_lines l
+    WHERE l.product_id = v_product_id AND l.variant_id IS NOT DISTINCT FROM v_variant_id;
+
+    -- Batch 51: the order limit (Admin → Settings). Wholesalers have none.
+    IF NOT v_no_limit AND v_already + v_quantity > v_limit THEN
+      RAISE EXCEPTION 'Limit % per order for "%".', v_limit, v_product_name;
+    END IF;
+
+    v_short := 0;
+    IF v_keep THEN
+      -- Never refused for stock. What stock does not cover is bought
+      -- after the order (Shopping list).
+      v_have := stock_packs_on_hand(v_product_id, v_variant_id, v_already + v_quantity);
+      IF v_mode_on THEN
+        v_have := v_have - v_already;
+      ELSIF v_stock_quantity IS NOT NULL THEN
+        -- Off: the stock number, already lowered by earlier lines.
+        v_have := GREATEST(v_stock_quantity, 0);
+      END IF;
+      v_short := GREATEST(v_quantity - GREATEST(v_have, 0), 0);
+      IF v_short > 0 THEN
+        v_buys_later := true;
+      END IF;
+    ELSIF v_stock_quantity IS NOT NULL THEN
+      IF v_stock_quantity < v_quantity THEN
+        RAISE EXCEPTION 'Only % of "%" left in stock.', v_stock_quantity, v_product_name;
+      END IF;
+    ELSIF NOT v_in_stock_flag THEN
+      RAISE EXCEPTION '"%" is out of stock.', v_product_name;
+    END IF;
+
+    INSERT INTO _place_lines (product_id, variant_id, product_name, variant_label, image_url, unit_price,
+                              quantity, line_total, keep_selling, short_qty, tracked, campaign_id, campaign_normal)
+    VALUES (v_product_id, v_variant_id, v_product_name, v_variant_label, v_image_url, v_unit_price,
+            v_quantity, v_unit_price * v_quantity, v_keep, v_short, v_stock_quantity IS NOT NULL,
+            v_campaign_id, v_campaign_normal);
+
+    v_subtotal := v_subtotal + (v_unit_price * v_quantity);
+    IF v_campaign_id IS NULL THEN
+      v_promo_base := v_promo_base + (v_unit_price * v_quantity);
+    END IF;
+
+    IF v_stock_quantity IS NOT NULL THEN
+      -- Off: the stock number goes down only by what it covers. On: the
+      -- number follows the lots anyway (inventory_force_*_stock).
+      v_take := CASE WHEN v_mode_on THEN v_quantity ELSE v_quantity - v_short END;
+      IF v_variant_id IS NOT NULL THEN
+        UPDATE product_variants SET stock_quantity = GREATEST(stock_quantity - v_take, 0) WHERE id = v_variant_id;
+      ELSE
+        UPDATE products SET stock_quantity = GREATEST(stock_quantity - v_take, 0) WHERE id = v_product_id;
+      END IF;
+    END IF;
+  END LOOP;
+
+  -- Batch 78: a live campaign's free delivery. The products' total after
+  -- sale prices, before the promo code, the advance discount and the
+  -- wallet, at or above the amount: delivery is ৳0 (both zones). The
+  -- courier still bills its charge; only what the customer pays changes.
+  v_free_from := campaign_free_delivery_from();
+  IF v_free_from IS NOT NULL AND v_subtotal >= v_free_from THEN
+    v_delivery_fee := 0;
+  END IF;
+
+  -- Batch 66: the code works only on items not in a campaign; with none
+  -- left it is ignored (no discount, not counted, saved as no code).
+  IF p_promo_code IS NOT NULL AND trim(p_promo_code) <> '' AND v_promo_base > 0 THEN
+    SELECT * INTO v_promo_row FROM promo_codes WHERE lower(code) = lower(trim(p_promo_code));
+    IF NOT FOUND OR NOT v_promo_row.active
+       OR (v_promo_row.max_uses IS NOT NULL AND v_promo_row.times_used >= v_promo_row.max_uses)
+       OR (v_promo_row.expires_at IS NOT NULL AND v_promo_row.expires_at <= now()) THEN
+      RAISE EXCEPTION 'This promo code is no longer valid.';
+    END IF;
+
+    v_discount := CASE WHEN v_promo_row.discount_type = 'percent'
+                        THEN v_promo_base * v_promo_row.discount_amount / 100
+                        ELSE v_promo_row.discount_amount END;
+    v_discount := LEAST(GREATEST(v_discount, 0), v_promo_base);
+
+    SELECT increment_promo_usage(p_promo_code) INTO v_promo_ok;
+    IF NOT v_promo_ok THEN
+      RAISE EXCEPTION 'This promo code is no longer valid.';
+    END IF;
+  END IF;
+
+  -- Batch 60: the wallet part comes off first. What is left is paid on
+  -- delivery or in advance. Fully paid from the wallet: nothing is left to
+  -- pay, so there is no bKash / Nagad payment at all.
+  v_pay_before := GREATEST(v_subtotal + v_delivery_fee - v_discount, 0);
+  v_wallet := LEAST(v_wallet_ask, v_pay_before);
+  v_left := v_pay_before - v_wallet;
+  IF v_wallet > 0 AND v_left < 0.01 THEN
+    v_method := 'cod';
+    v_trx := NULL;
+    v_sender := NULL;
+  END IF;
+
+  -- Batch 48: paying in advance (bKash / Nagad) takes the advance discount
+  -- off the products after the promo code. Delivery is never discounted.
+  -- Worked out here from the setting; the browser sends no amount. It is
+  -- not a promo code and never touches times_used.
+  -- Batch 60: only when the part paid in advance is ৳1,000 or more, and
+  -- never on the wallet part (the base is the products' part of what is
+  -- left to pay).
+  IF v_method IN ('bkash', 'nagad') AND v_left >= 1000 THEN
+    SELECT a.amount, a.rule_type, a.rule_value
+      INTO v_advance, v_advance_type, v_advance_value
+      FROM advance_discount_amount(v_method, LEAST(v_promo_base - v_discount, v_left)) a;
+  END IF;
+  v_advance := COALESCE(v_advance, 0);
+  IF v_advance <= 0 THEN
+    v_advance := 0;
+    v_advance_type := NULL;
+    v_advance_value := NULL;
+  END IF;
+
+  v_total := GREATEST(v_subtotal + v_delivery_fee - v_discount - v_advance, 0);
+  v_order_number := next_order_number();
+
+  INSERT INTO orders (
+    order_number, customer_id, customer_name, customer_phone,
+    division, district, thana, address_line,
+    delivery_zone, delivery_fee, subtotal, discount, list_value,
+    promo_code, total, payment_method, bkash_trx_id, bkash_sender,
+    payment_status, customer_note,
+    advance_discount, advance_discount_type, advance_discount_value,
+    buys_later
+  ) VALUES (
+    v_order_number, v_uid, trim(p_full_name), p_phone,
+    p_division, p_district, p_thana, trim(p_address_line),
+    p_delivery_zone, v_delivery_fee, v_subtotal, v_discount + v_advance, v_subtotal,
+    CASE WHEN v_promo_base > 0 THEN NULLIF(trim(COALESCE(p_promo_code, '')), '') END, v_total, v_method,
+    NULLIF(trim(COALESCE(v_trx, '')), ''), NULLIF(trim(COALESCE(v_sender, '')), ''),
+    CASE WHEN v_method IN ('bkash', 'nagad') THEN 'pending_verification' ELSE 'unpaid' END,
+    NULLIF(trim(COALESCE(p_customer_note, '')), ''),
+    v_advance, v_advance_type, v_advance_value,
+    v_buys_later
+  )
+  RETURNING id INTO v_order_id;
+
+  -- One line at a time, in cart order. Inventory mode On: a keep-selling
+  -- line may take more than the lots hold; the rest is recorded as "sold
+  -- without stock" (Batch 39). Every other line is refused when short.
+  FOR v_line IN SELECT * FROM _place_lines ORDER BY seq LOOP
+    PERFORM set_config('inventory.short_ok', CASE WHEN v_line.keep_selling THEN 'on' ELSE '' END, true);
+    INSERT INTO order_items (order_id, product_id, variant_id, product_name, variant_label, image_url, unit_price, quantity, line_total, list_price,
+                             campaign_id, campaign_normal_price)
+    VALUES (v_order_id, v_line.product_id, v_line.variant_id, v_line.product_name, v_line.variant_label,
+            v_line.image_url, v_line.unit_price, v_line.quantity, v_line.line_total, v_line.unit_price,
+            v_line.campaign_id, v_line.campaign_normal)
+    RETURNING id INTO v_item_id;
+    IF NOT v_mode_on AND v_line.tracked AND v_line.short_qty > 0 THEN
+      INSERT INTO order_item_unstocked (order_item_id, qty) VALUES (v_item_id, v_line.short_qty);
+      UPDATE order_items
+      SET pre_inventory_units = (v_line.quantity - v_line.short_qty) * inventory_pack_size(v_line.product_id, v_line.variant_id)
+      WHERE id = v_item_id;
+    END IF;
+  END LOOP;
+  PERFORM set_config('inventory.short_ok', '', true);
+
+  INSERT INTO order_status_history (order_id, old_status, new_status, changed_by)
+  VALUES (v_order_id, NULL, 'pending', v_uid);
+
+  IF v_wallet > 0 THEN
+    v_wallet_taken := store_wallet_take(v_order_id, v_wallet, v_wallet_key);
+    IF v_wallet_taken < v_wallet - 0.004 THEN
+      RAISE EXCEPTION 'Your wallet balance changed. Please check and try again.';
+    END IF;
+  END IF;
+
+  RETURN QUERY SELECT v_order_id, v_order_number, v_total, v_discount + v_advance, v_advance, v_wallet_taken;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.place_order_core(jsonb, text, text, text, text, text, text, text, text, text, text, text, text, numeric) FROM PUBLIC, anon, authenticated;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
+
+SELECT 'Batch 78 winter fest ready' AS result;
+---------------------------------------------------------------- end
+
+
+3. WHAT I COULD NOT FINISH
+
+- Nothing in the task list is left undone.
+- Not run, on purpose: e2e tests and the full verify (egress). The new SQL test file is not wired into a
+  spec yet.
+
+
+4. WHAT COULD GO WRONG ON 12 DEC (and what I found along the way)
+
+1. The SQL must be run first. Without it: no button label, no free delivery, no link preview before the
+   start, and the editor warns that the two fields are not saved. Everything else works.
+2. After running it, open Winter Fest in the editor, fill in the two fields and SAVE. Saving also re-saves
+   the product list in the editor's order (no change if you do not move anything).
+3. Already-open pages at 11:59 PM. The shop asks for live campaigns once, when the page opens. Someone who
+   has the shop open from before 11:59 PM sees no flame button, no pop-up, no strip and normal prices
+   until they reload or come back. Orders are still priced correctly by the server at the moment of
+   ordering (sale prices and free delivery), so the money is safe; only the screen lags. This was true
+   before this batch too (Batch 66 design). Fix idea (not done, out of scope): also send campaigns that
+   start within the next day and switch them on with a timer.
+4. Facebook keeps a link preview it has seen. If the link was shared before the SQL is run, Facebook may
+   keep the plain shop preview for a while. After running the SQL, paste the link once in Facebook's
+   Sharing Debugger (developers.facebook.com/tools/debug) and press "Scrape Again". Our own server keeps
+   the preview for at most 10 minutes.
+5. Time zone: the start and end are saved as exact moments (12 Dec 17:59 UTC = 11:59 PM Dhaka), and every
+   screen counts down from that moment, so a phone set to the wrong time zone still shows the right
+   countdown. A phone whose CLOCK is wrong would show the button early or late; the server is never
+   fooled.
+6. App update: the shop is a PWA. Phones pick up the new version on their next visit after the deploy, so
+   merge and deploy a little before 12 Dec, not at 11:58 PM.
+7. Several live campaigns: the flame button, strip and pop-up follow the one ending soonest; free delivery
+   uses the lowest amount among them. Fine for Winter Fest alone.
+8. Old orders and orders being edited are not touched. Admin "Edit order" keeps the order's saved delivery
+   charge as before.
+9. Found, not fixed: the campaign page's product grid touches the screen edges on a phone (no 16 px side
+   gutter). It was already like this in Batch 66's screenshots.
+
+
+5. DESIGN DECISIONS
+
+- The button label sits in a small orange pill joined to the bottom of the ball, not as loose text under
+  it: white letters "under the circle" would be invisible on the light glass bar. The pill has the same
+  thin page-coloured ring as the ball, so it reads as one button.
+- The flame is a classic fire shape (tall curved tip, small lick on the left, round bottom). My first
+  drawing looked like a water drop in the screenshots, so I redrew it.
+- To fit the button at 360 px, the tabs are 44 px instead of 52 px and the active tab 104 px instead of
+  120 px (only while a campaign is live). Total bar width 330 px.
+- Free delivery card colours: neutral (near-black bar, grey track), green only when unlocked; the mascot
+  is the only orange in it (approved exception). The Home strip is dark with a white "Shop now" pill; the
+  product tag is dark. No other colour on the site changed.
+- The floating card's way out mirrors its way in (same slide and fade, reversed, 300 ms).
+- Vibration on unlock follows the speaker button too (speaker off = no sound and no buzz).
+- Free delivery uses the products total the customer pays (after sale prices), before any coupon,
+  advance discount or wallet, exactly as asked. In admin New order it uses the line prices you set,
+  before the order discount.
+- With several live campaigns, the lowest free delivery amount applies (the kinder rule for customers).
+- The link preview description adds "100% authentic skincare, cash on delivery all over Bangladesh." after
+  "Up to X% off", so the preview says why to tap.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS (not done)
+
+1. Campaigns appear only after a reload (section 4, point 3). Medium. Large shops schedule the switch on
+   the device, so a sale starts on screen at the second it starts. Matters most at midnight launches,
+   which is exactly when people are watching.
+2. Order records do not say WHY delivery was ৳0 (campaign, hand delivered, or typed by staff). Small.
+   A "free delivery reason" on the order would make campaign reports and customer questions easier.
+3. Campaign report: add "orders that got free delivery" and "courier cost we paid for them" to the
+   campaign card, so you can see what free delivery cost. Small to medium.
+4. Campaign page grid side gutter on phones (section 4, point 9). Small.
+5. A "share" button on the campaign page for customers (WhatsApp / Messenger) to spread the link. Small.

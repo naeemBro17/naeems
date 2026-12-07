@@ -5,6 +5,7 @@ import { cardImage } from '../../lib/productImages';
 import { productPath } from '../../lib/slugify';
 import { formatTaka } from '../../lib/format';
 import type { ProductListItem } from '../../types';
+import { ProductCampaignTag } from '../campaign/CampaignBits';
 
 /** px per millisecond the row drifts left. */
 export const DRIFT_PX_PER_MS = 0.025;
@@ -42,7 +43,11 @@ export function Card({
       tabIndex={hidden ? -1 : undefined}
       data-testid={hidden ? undefined : testId}
     >
-      <div className="b71-pc__img">{image && <img src={image} alt="" loading="lazy" decoding="async" />}</div>
+      <div className="b71-pc__img">
+        {image && <img src={image} alt="" loading="lazy" decoding="async" />}
+        {/* Batch 78: the campaign tag, as on every product card. */}
+        <ProductCampaignTag productId={product.id} />
+      </div>
       <div className="b71-pc__b">
         {why !== undefined && <span className="b72-why">{why}</span>}
         <div className="b71-pc__n">{product.name}</div>

@@ -13,6 +13,7 @@ import { countPieces } from '../../lib/cartTotals';
 import { closeSideCart, lineKey, useSideCart } from '../../lib/sideCart';
 import { SideCartRoutine, countCartOpen } from './SideCartRoutine';
 import type { LimitReason } from '../../lib/sellRules';
+import { CartFreeDeliveryCard } from '../campaign/FreeDelivery';
 import type { CartItem } from '../../features/checkout/types';
 
 /** Pages that never show the side cart: the cart and checkout themselves,
@@ -406,6 +407,7 @@ function SideCartPanel({ pathname }: { pathname: string }) {
               <p className="b70-empty">Your cart is empty.</p>
             ) : (
               <>
+              <CartFreeDeliveryCard />
               {lines.map((item) => {
                 const key = lineKey(item.product.id, item.variantId);
                 const isHighlighted = mode === 'added' && key === highlightKey;
