@@ -6,11 +6,18 @@ import { dhakaToday } from '../../../lib/inventory/api';
 import type { LoadState } from '../../../lib/payouts';
 import { fetchSummary } from '../../../lib/money/api';
 import { dayText, moneyText, periodRange, signedMoney, type PeriodKind } from '../../../lib/money/format';
-import type { MoneySummary } from '../../../lib/money/types';
+import type { MoneyPosition, MoneySummary } from '../../../lib/money/types';
 import { AdminPageHeader, ChipRow, EmptyState, ListGroup, ListRow, SkeletonRows } from '../ui/AdminUi';
 import { PayoutsToPlace } from './AccountsView';
 import type { MoneyOpen } from './moneyNav';
 import { MissingCostNote } from '../inventory/MissingCostNote';
+
+/** Treat sub-paisa rounding as balanced. */
+function effectivelyBalanced(pos: MoneyPosition): boolean {
+  if (pos.balanced === true) return true;
+  if (pos.balanced === false && pos.difference !== null && Math.abs(pos.difference) <= 0.01) return true;
+  return false;
+}
 
 function Line({ label, value, sign, strong, testId }: { label: string; value: number; sign?: '+' | '−' | '='; strong?: boolean; testId?: string }) {
   const text = sign === '=' ? signedMoney(value) : `${Math.round(value * 100) === 0 ? '' : (sign ?? '')}${moneyText(Math.abs(value))}`;
@@ -178,12 +185,12 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
           <PayoutsToPlace onPlaced={() => void summary.reload()} />
 
           <div
-            className={`adm-ocard inv-stack money-check${pos.balanced === true ? ' money-check--ok' : pos.balanced === false ? ' money-check--bad' : ''}`}
+            className={`adm-ocard inv-stack money-check${effectivelyBalanced(pos) ? ' money-check--ok' : pos.balanced === false ? ' money-check--bad' : ''}`}
             data-testid="money-check"
           >
             {pos.balanced === null ? (
               <p className="inv-muted">The balance check starts when the opening balances are confirmed.</p>
-            ) : pos.balanced ? (
+            ) : effectivelyBalanced(pos) ? (
               <p className="inv-ok" data-testid="money-books-balance">
                 <b>All figures match</b>
               </p>

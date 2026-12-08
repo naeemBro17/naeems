@@ -185,6 +185,14 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
     return () => window.clearTimeout(t);
   }, [newProductId]);
 
+  // Batch 79: Save is in the top bar on a computer, so a save error (shown
+  // under the product list) is scrolled into view.
+  useEffect(() => {
+    if (error === null) return;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelector('[data-testid="campaign-error"]')?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }, [error]);
+
   const percent = percentInput.trim() === '' ? null : Number(percentInput);
   const freeFrom = parseFreeFrom(freeFromInput);
   const startsAt = fromDhakaParts(startDate, startTime);
@@ -363,7 +371,7 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
       onBack={onBack}
       testId="campaign-editor"
       className="cmpa-page"
-      headerPrimary={false}
+      headerPrimary={true}
       dockLead={dockLead}
       primary={{ label: 'Save campaign', onClick: () => void save(), busy: saving }}
     >
@@ -656,12 +664,7 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
                 {error}
               </p>
             )}
-            <footer className="cmpa-foot adm-only-desktop">
-              {dockLead}
-              <button type="button" className="adm-btn adm-btn--primary" onClick={() => void save()} disabled={saving} data-testid="campaign-save">
-                {saving ? <span className="spinner" aria-hidden="true" /> : 'Save campaign'}
-              </button>
-            </footer>
+            <footer className="cmpa-foot adm-only-desktop">{dockLead}</footer>
           </section>
 
           {campaignId && (

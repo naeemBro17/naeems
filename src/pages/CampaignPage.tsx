@@ -16,11 +16,16 @@ import {
 import { overText } from '../lib/freeDelivery';
 import { dhakaShort } from '../lib/campaignsAdmin';
 import { supabase } from '../lib/supabase';
+import { fetchComboProductIds } from '../lib/combos';
+import { inCategory, productCategoryIds } from '../lib/categoryFilter';
 import { TruckIcon } from '../components/campaign/CampaignBits';
 import { CampaignCard } from '../components/campaign/CampaignCard';
 import { ProductGrid } from '../components/viewer/ProductGrid';
 import { BackButton } from '../components/shared/BackButton';
-import type { ProductListItem } from '../types';
+import type { Category, ProductListItem } from '../types';
+
+/** Batch 79: the chip key for "only products that are in a combo". */
+const COMBOS_KEY = '__combos__';
 
 function InfoIcon() {
   return (
@@ -29,6 +34,62 @@ function InfoIcon() {
       <path d="M12 11v5" />
       <path d="M12 7.5h.01" />
     </svg>
+  );
+}
+
+/** Batch 79: All, Combos (when any shown product is in a combo), then one
+ *  chip per category the campaign's products are in. */
+function CampaignChips({
+  categories,
+  selected,
+  hasCombo,
+  onSelect,
+}: {
+  categories: Category[];
+  selected: string | null;
+  hasCombo: boolean;
+  onSelect: (key: string | null) => void;
+}) {
+  if (categories.length === 0 && !hasCombo) return null;
+  return (
+    <div className="category-chips cmp-chips" role="tablist" aria-label="Filter campaign products" data-testid="campaign-chips">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={selected === null}
+        className={`chip${selected === null ? ' chip--active' : ''}`}
+        onClick={() => onSelect(null)}
+      >
+        All
+      </button>
+      {hasCombo && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selected === COMBOS_KEY}
+          className={`chip cmp-chip--combo${selected === COMBOS_KEY ? ' chip--active' : ''}`}
+          onClick={() => onSelect(COMBOS_KEY)}
+          data-testid="campaign-chip-combos"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C10 7 7 8.5 7 13a5 5 0 0010 0c0-2.5-1-4-2-5.5C14 10 13 11 13 13a1 1 0 01-2 0c0-3 2-5 1-11z" />
+          </svg>
+          Combos
+        </button>
+      )}
+      {categories.map((cat) => (
+        <button
+          key={cat.id}
+          type="button"
+          role="tab"
+          aria-selected={selected === cat.id}
+          className={`chip${selected === cat.id ? ' chip--active' : ''}`}
+          onClick={() => onSelect(cat.id)}
+        >
+          {cat.name}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -70,7 +131,7 @@ export function CampaignPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const campaigns = useLiveCampaigns();
-  const { products, variantsFor, isLoading } = useProducts();
+  const { products, categories, variantsFor, isLoading } = useProducts();
   const campaign = campaigns.find((c) => c.slug === slug) ?? null;
   const [sort, setSort] = useState<CampaignSort>('featured');
   const preview = useLinkPreview(slug, campaign !== null || !campaignsLoaded());
@@ -86,6 +147,35 @@ export function CampaignPage() {
     // Batch 78: Featured (Naeem's order), Biggest discount, A to Z.
     return sortCampaignProducts(featured, sort, (p) => productCampaignPercent(campaign, p, variantsFor));
   }, [campaign, products, sort, variantsFor]);
+
+  // Batch 79: the chip row (null = All).
+  const [chipFilter, setChipFilter] = useState<string | null>(null);
+  const [comboProductIds, setComboProductIds] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchComboProductIds().then((ids) => {
+      if (alive) setComboProductIds(ids ?? new Set());
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const campaignId = campaign?.id;
+  useEffect(() => {
+    setChipFilter(null);
+  }, [campaignId]);
+
+  const campaignCategories = useMemo(() => {
+    const catIds = new Set(shown.flatMap((p) => productCategoryIds(p)));
+    return categories.filter((c) => catIds.has(c.id));
+  }, [shown, categories]);
+  const hasCombo = comboProductIds !== null && shown.some((p) => comboProductIds.has(p.id));
+
+  const filteredShown = useMemo(() => {
+    if (chipFilter === null) return shown;
+    if (chipFilter === COMBOS_KEY) return comboProductIds ? shown.filter((p) => comboProductIds.has(p.id)) : [];
+    return shown.filter((p) => inCategory(p, chipFilter));
+  }, [shown, chipFilter, comboProductIds]);
 
   if (!campaign) {
     if (!campaignsLoaded()) {
@@ -158,9 +248,10 @@ export function CampaignPage() {
           </button>
         ))}
       </div>
+      <CampaignChips categories={campaignCategories} selected={chipFilter} hasCombo={hasCombo} onSelect={setChipFilter} />
       <main className="cmp-page__grid">
         <ProductGrid
-          products={shown}
+          products={filteredShown}
           isLoading={isLoading && shown.length === 0}
           searchQuery=""
           selectedCategoryId={null}

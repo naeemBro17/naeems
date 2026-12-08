@@ -271,3 +271,21 @@ export async function deleteCombo(row: Pick<ComboRow, 'id' | 'preview_url'>): Pr
   if (path && path.startsWith('combos/')) await supabase.storage.from(STORAGE_BUCKET).remove([path]);
   return true;
 }
+
+/**
+ * Batch 79: the set of product_ids that appear in ANY combo, for the
+ * campaign page's "Combos" chip. combo_items itself is admin-only, so
+ * shoppers read the ids through combo_product_ids() (migration-079); until
+ * that SQL is run the table is read directly, which only works for admin.
+ * Returns null on error (function/table missing or network failure) —
+ * the caller treats null as "no combo products".
+ */
+export async function fetchComboProductIds(): Promise<Set<string> | null> {
+  const rpc = await supabase.rpc('combo_product_ids');
+  if (!rpc.error && Array.isArray(rpc.data)) {
+    return new Set((rpc.data as unknown[]).filter((id): id is string => typeof id === 'string'));
+  }
+  const { data, error } = await supabase.from('combo_items').select('product_id');
+  if (error) return null;
+  return new Set((data ?? []).map((r: { product_id: string }) => r.product_id));
+}
