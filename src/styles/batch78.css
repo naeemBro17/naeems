@@ -428,3 +428,17 @@
   .b78-fire__spark { display: none; }
   .b78-fire__ball, .b78-fd-wrap, .b78-fd__fill { transition: none; }
 }
+
+/* Batch 79: campaign category / Combos chip row, under the sort chips and
+   lined up with them. A plain native-scrolling row (no JS drag), so
+   vertical page scroll is left to the browser. */
+.cmp-chips {
+  margin: 10px 0 4px;
+  padding: 0 16px 2px;
+  touch-action: pan-x pan-y;
+}
+.cmp-chip--combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
