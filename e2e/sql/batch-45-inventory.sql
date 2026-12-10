@@ -76,6 +76,14 @@ BEGIN
                 WHERE c.unit_cost_bdt IS NULL AND inventory_buying_price(oi.product_id, oi.variant_id) IS NOT NULL
                   AND NOT EXISTS (SELECT 1 FROM order_item_lots o WHERE o.order_item_id = oi.id)));
 
+  -- Fix 82: Inventory mode Off before the throwaway products are added, so
+  -- their typed stock is kept (while On, a new product's stock comes from
+  -- its lots).
+  PERFORM set_config('inventory.mode_change', 'on', true);
+  UPDATE app_settings SET value = 'false' WHERE key = 'inventory_mode';
+  PERFORM set_config('inventory.mode_change', '', true);
+  PERFORM set_config('inventory.test_mode', '', true);
+
   -- Throwaway products (only inside this transaction).
   INSERT INTO products (sku, slug, name, retail_price, stock_status, stock_quantity, is_active)
   VALUES ('E2E-B45-A-' || v_tag, 'e2e-b45-a-' || v_tag, 'E2E B45 Cleanser', 1000, 'in_stock', 0, true) RETURNING id INTO v_pa;

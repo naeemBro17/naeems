@@ -71,6 +71,14 @@ BEGIN
   c_cust := json_build_object('sub', v_cust, 'role', 'authenticated')::text;
   v_opening := EXISTS (SELECT 1 FROM lots WHERE kind = 'opening');
 
+  -- Batch 45: the live shop's mode is On since 13 Nov; switch it Off for
+  -- this transaction only (it is always rolled back). Fix 82: before the
+  -- throwaway products are added, so their typed stock is kept.
+  PERFORM set_config('inventory.mode_change', 'on', true);
+  UPDATE app_settings SET value = 'false' WHERE key = 'inventory_mode';
+  PERFORM set_config('inventory.mode_change', '', true);
+  PERFORM set_config('inventory.test_mode', '', true);
+
   -- Throwaway products (they exist only inside this transaction).
   INSERT INTO products (sku, slug, name, retail_price, stock_status, stock_quantity, is_active)
   VALUES ('E2E-B39-A-' || v_tag, 'e2e-b39-a-' || v_tag, 'E2E B39 Cleanser', 1000, 'in_stock', 0, true) RETURNING id INTO v_pa;
@@ -92,12 +100,6 @@ BEGIN
   END IF;
 
   -- ======================================================= Mode OFF: as today
-  -- Batch 45: the live shop's mode is On since 13 Nov; switch it Off for
-  -- this transaction only (it is always rolled back).
-  PERFORM set_config('inventory.mode_change', 'on', true);
-  UPDATE app_settings SET value = 'false' WHERE key = 'inventory_mode';
-  PERFORM set_config('inventory.mode_change', '', true);
-  PERFORM set_config('inventory.test_mode', '', true);
   -- Batch 61: Batch 51's "most of one item per order" (live: 4) would stop
   -- the 5-unit orders below; lifted for this transaction only.
   INSERT INTO app_settings (key, value) VALUES ('order_limit_per_item', '99')
