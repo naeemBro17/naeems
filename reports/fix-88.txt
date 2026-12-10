@@ -1,0 +1,68 @@
+FIX 88 - The cart bubble no longer slides in from the top-left corner
+Branch: fix/fix-88-cart-bubble-start    Version: 1.85.1
+
+1. WHAT I DID
+
+The real cause. The bubble already knew its saved spot from the very first
+moment (it reads it from the phone's storage before the first paint), so
+that was not the problem. The problem was the ORDER of two steps when it
+appeared:
+  - First it measured the screen (safe areas, the bottom tab bar).
+    Measuring forces the browser to "draw" the bubble in its head at that
+    moment, and at that moment the bubble sat at its starting point, the
+    top-left corner (a moved bubble is placed by "start at top-left, then
+    shift by X and Y").
+  - Then it set the shift to the saved spot. The bubble has a 0.3 second
+    slide animation (meant for the snap after a drag), so the browser
+    played that slide: top-left corner to the saved spot.
+So it was cause 3 from the task: the slide animation ran on the very
+first placement.
+
+The fix (in src/components/viewer/GlassCartButton.tsx):
+  - The first time a bubble is placed, the slide animation is switched off,
+    the bubble is put straight at its spot, then the animation is switched
+    back on. Every later move (the snap after a drag, keeping clear of the
+    tab bar, screen rotation) slides exactly as before.
+  - A bubble that was never moved also counts as "already placed", so the
+    snap after the customer's very first drag still slides as before.
+  - New (src/styles/batch70.css): the bubble fades in over 250 ms
+    (see-through to solid only, nothing else moves). Phones with "reduce
+    motion" switched on get no fade, it just appears.
+
+How I checked it: 3 page loads at phone size 360 x 740, with a small
+throwaway script (deleted afterwards). Every screen frame for 1 second
+after the bubble appeared was recorded:
+  - Saved spot bottom-right: the bubble was at ONE place in all 49 frames
+    (bottom-right), fading in. Never in the top-left.
+  - Nothing saved: one place in all 53 frames, the normal middle-right
+    spot. Never in the top-left.
+  - Reduce motion on: one place, fully visible from the first frame.
+Screenshots at 0, 100, 300 and 800 ms: reports/fix-88-screens/
+
+npm run build: PASSED. No e2e or unit tests were run (as the task asked).
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed.
+
+3. WHAT I COULD NOT FINISH
+Nothing.
+
+4. WHAT I FOUND ALONG THE WAY
+- When the bottom tab bar hides or shows on scroll, a bubble placed near
+  the bottom slides to stay clear of it. That is a position animation that
+  is not a drag or a snap. I left it alone on purpose: it works today and
+  the task said to protect existing behaviour.
+- The page itself also had an empty "skin tip" area for a moment on first
+  load (top of the 100 ms screenshot) while data arrives. Not part of this
+  fix.
+
+5. DESIGN DECISIONS
+- Fade length 250 ms with the same soft easing curve the bubble already
+  uses for its snap, so the two motions feel like one family.
+- The fade also plays when the bubble re-appears after visiting the cart
+  or checkout page. It is short, so it reads as calm, not busy.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+- (Small) Show a grey placeholder block in the "skin tip" area while it
+  loads, so the top of the home page does not look empty for a moment on a
+  slow connection. Empty space on first load looks unfinished.
