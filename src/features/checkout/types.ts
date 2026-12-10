@@ -6,6 +6,7 @@
 // re-exported here so this file stays the one-stop import for the feature.
 import type { DiscountReason, OrderPaymentMethod, ProductListItem, PromoCode } from '../../types';
 import type { CampaignStyle } from '../../lib/campaigns';
+import type { CartBundle } from '../../lib/cartBundles';
 
 export type { OrderPaymentMethod };
 
@@ -103,6 +104,8 @@ export interface OrderSnapshot {
   orderId: string;
   orderNumber: string;
   items: CartItem[];
+  /** Batch 81: the bundles in the order (each one row; never split). */
+  bundles?: CartBundle[];
   zone: DeliveryZoneOption;
   address: DeliveryAddress;
   promo: AppliedPromo | null;

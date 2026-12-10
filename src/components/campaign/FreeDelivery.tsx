@@ -8,6 +8,7 @@ import { openSideCart, useSideCart } from '../../lib/sideCart';
 import { awayText, freeDeliveryProgress, overText, type FreeDeliveryRule } from '../../lib/freeDelivery';
 import { playChime, playPop, playUnlock, setCampaignSoundOn, useCampaignSoundOn } from '../../lib/campaignSound';
 import { prefersReducedMotion } from '../../lib/viewTransition';
+import { bundlePieces } from '../../lib/cartBundles';
 
 /* ------------------------------------------------------------ hop signal */
 
@@ -130,8 +131,8 @@ export function FreeDeliveryCard({ rule, subtotal, variant }: CardProps) {
 
 /** The card at the top of the cart page and the side cart. */
 export function CartFreeDeliveryCard() {
-  const { freeDelivery, subtotal, items } = useCheckoutState();
-  if (!freeDelivery || items.length === 0) return null;
+  const { freeDelivery, subtotal, isEmpty } = useCheckoutState();
+  if (!freeDelivery || isEmpty) return null;
   return <FreeDeliveryCard rule={freeDelivery} subtotal={subtotal} variant="cart" />;
 }
 
@@ -188,13 +189,14 @@ function markChimed(): void {
 export function FreeDeliveryFloat() {
   const { pathname } = useLocation();
   const { freeDelivery: rule, subtotal, items, isCatalogLoading } = useCheckoutState();
-  const { items: cartLines } = useCart();
+  const { items: cartLines, bundles: cartBundles } = useCart();
   const sideCart = useSideCart();
   const overlay = useOverlayOpen();
   const navShown = useNavShown();
   const buyBar = useBuyBarState();
 
-  const hasCampaignLine = items.some((i) => i.sale !== null);
+  // Batch 81: a bundle is a campaign item too.
+  const hasCampaignLine = items.some((i) => i.sale !== null) || cartBundles.length > 0;
   const want = rule !== null && hasCampaignLine && showsFreeDeliveryBar(pathname) && !sideCart.open && !overlay;
   const [mounted, setMounted] = useState(want);
   const [leaving, setLeaving] = useState(false);
@@ -220,7 +222,7 @@ export function FreeDeliveryFloat() {
 
   // Sounds and hops. Nothing fires for what was already there when the page
   // opened (the cart and the campaign loading are not the shopper's doing).
-  const pieces = cartLines.reduce((sum, l) => sum + l.quantity, 0);
+  const pieces = cartLines.reduce((sum, l) => sum + l.quantity, 0) + bundlePieces(cartBundles);
   const ready = !isCatalogLoading;
   const unlocked = rule !== null && freeDeliveryProgress(subtotal, rule).unlocked;
   const ruleKey = rule ? `${rule.campaignId}:${rule.from}` : '';

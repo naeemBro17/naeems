@@ -14,13 +14,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useCart } from '../../contexts/CartContext';
+import { useCart, type CartBundle } from '../../contexts/CartContext';
+import { bundlesSubtotal, type CartBundleProblem } from '../../lib/cartBundles';
 import { computePromoDiscount } from '../../lib/promoCodes';
 import { smallImageFor } from '../../lib/productImages';
 import { clearDeliveryDraft } from '../../lib/deliveryDraft';
 import { useProducts } from '../../contexts/ProductContext';
 import { useLiveCampaigns } from '../../contexts/CampaignContext';
-import { campaignSavings, normalPrice, promoBase as promoBaseOf, saleFor, type CampaignSavings } from '../../lib/campaigns';
+import { campaignSavings, campaignsLoaded, normalPrice, promoBase as promoBaseOf, saleFor, type CampaignSavings } from '../../lib/campaigns';
 import { freeDeliveryRule, qualifiesForFreeDelivery, type FreeDeliveryRule } from '../../lib/freeDelivery';
 import type { AppSettings } from '../../types';
 import {
@@ -28,6 +29,7 @@ import {
   emptyDeliveryAddress,
   type AppliedPromo,
   type CartItem,
+  type CartLineSale,
   type DeliveryAddress,
   type DeliveryZoneId,
   type DeliveryZoneOption,
@@ -64,9 +66,27 @@ function loadPersisted(): PersistedState {
   }
 }
 
+/** Batch 81: one bundle in the cart, with what stops it being bought. */
+export interface CheckoutBundle {
+  bundle: CartBundle;
+  /** null = fine. */
+  problem: CartBundleProblem | null;
+  /** Its campaign while live (the "ends in" line), else null. */
+  sale: CartLineSale | null;
+}
+
 interface CheckoutStateValue {
   /** Live cart resolved against the product catalog. */
   items: CartItem[];
+  /** Batch 81: the cart's bundles (each one locked card). */
+  bundles: CheckoutBundle[];
+  /** Batch 81: no loose lines and no bundles. */
+  isEmpty: boolean;
+  /** Batch 81: a bundle is sold out or no longer sold: no checkout until it
+   *  is removed. */
+  hasBundleProblem: boolean;
+  updateBundleQuantity: (bundleId: string, quantity: number) => void;
+  removeBundle: (bundleId: string) => void;
   /** True until the product catalog has loaded at least once. Cart items
    *  resolve against `products`, which starts empty — on a COLD load
    *  straight onto /checkout/delivery or /checkout/summary (e.g. returning
@@ -122,7 +142,16 @@ interface CheckoutStateValue {
 const CheckoutStateContext = createContext<CheckoutStateValue | null>(null);
 
 export function CheckoutStateProvider({ children }: { children: ReactNode }) {
-  const { items: rawItems, updateQuantity, removeItem, clearCart } = useCart();
+  const {
+    items: rawItems,
+    updateQuantity,
+    removeItem,
+    clearCart,
+    bundles: rawBundles,
+    bundleProblems,
+    updateBundleQuantity,
+    removeBundle,
+  } = useCart();
   const { products, variantsFor, settings, isLoading: isCatalogLoading } = useProducts();
   // Batch 66: re-prices the cart when a campaign loads or ends.
   const campaigns = useLiveCampaigns();
@@ -199,9 +228,38 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
     [rawItems, products, variantsFor, campaigns]
   );
 
+  // Batch 81: a bundle is not sold any more when its campaign is over or
+  // one of its products left the shop (the live check before placing the
+  // order also asks the database). Sold out comes from the stock check.
+  const bundles: CheckoutBundle[] = useMemo(
+    () =>
+      rawBundles.map((bundle) => {
+        const campaign = campaigns.find((c) => c.id === bundle.campaignId) ?? null;
+        const productGone =
+          !isCatalogLoading && bundle.lines.some((l) => !products.some((p) => p.id === l.productId && p.is_active));
+        const campaignGone = campaignsLoaded() && campaign === null;
+        const problem: CartBundleProblem | null =
+          bundleProblems[bundle.bundleId] === 'gone' || productGone || campaignGone
+            ? 'gone'
+            : bundleProblems[bundle.bundleId] ?? null;
+        return {
+          bundle,
+          problem,
+          sale: campaign
+            ? { campaignId: campaign.id, campaignName: campaign.name, style: campaign.style, endsAt: campaign.ends_at, retail: bundle.separateAtAdd }
+            : null,
+        };
+      }),
+    [rawBundles, bundleProblems, campaigns, products, isCatalogLoading]
+  );
+  const hasBundleProblem = bundles.some((b) => b.problem !== null);
+  const isEmpty = items.length === 0 && rawBundles.length === 0;
+
+  // Batch 81: a bundle counts at its bundle price (free delivery too). It
+  // is a campaign item: never part of promoBase below.
   const subtotal = useMemo(
-    () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
-    [items]
+    () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0) + bundlesSubtotal(rawBundles),
+    [items, rawBundles]
   );
 
   // app_settings (delivery_fee_inside_dhaka / _outside_dhaka) is the
@@ -249,6 +307,7 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
         orderId: result.orderId,
         orderNumber: result.orderNumber,
         items,
+        bundles: rawBundles,
         zone,
         address,
         promo,
@@ -267,7 +326,7 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
       setLastOrder(snapshot);
       return snapshot;
     },
-    [items, zone, address, promo, subtotal, discount, total]
+    [items, rawBundles, zone, address, promo, subtotal, discount, total]
   );
 
   const markCelebrated = useCallback(() => {
@@ -286,6 +345,11 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CheckoutStateValue>(
     () => ({
       items,
+      bundles,
+      isEmpty,
+      hasBundleProblem,
+      updateBundleQuantity,
+      removeBundle,
       isCatalogLoading,
       subtotal,
       promoBase,
@@ -310,6 +374,11 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
     }),
     [
       items,
+      bundles,
+      isEmpty,
+      hasBundleProblem,
+      updateBundleQuantity,
+      removeBundle,
       isCatalogLoading,
       subtotal,
       promoBase,

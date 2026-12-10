@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AdminIcon } from '../ui/AdminIcon';
+import { Toggle } from '../edit-sheets/SheetChrome';
 import { MoneyInput } from '../../shared/MoneyInput';
 import { moneyText } from '../../../lib/money/format';
 import { normalPrice, type CampaignMode } from '../../../lib/campaigns';
@@ -22,12 +23,14 @@ export interface EditorBundleItem {
 
 /** One bundle in the editor (Batch 80). */
 export interface EditorBundle {
-  /** Only for React lists; the database gives new ids on every save. */
+  /** Only for React lists. */
   key: string;
+  /** Batch 81: the saved bundle's id (null for a new one). Sent back on
+   *  Save so the bundle keeps its id: carts and past orders point at it. */
+  id: string | null;
   name: string;
   priceInput: string;
-  /** Kept exactly as the database gave it (false for new bundles). Batch 81
-   *  adds the "Show to customers" switch. */
+  /** Batch 81: "Show to customers" (false for new bundles). */
   isLive: boolean;
   items: EditorBundleItem[];
   /** "A product was removed from this campaign…", or null. */
@@ -43,7 +46,7 @@ function newKey(): string {
 }
 
 export function emptyBundle(): EditorBundle {
-  return { key: newKey(), name: '', priceInput: '', isLive: false, items: [], note: null };
+  return { key: newKey(), id: null, name: '', priceInput: '', isLive: false, items: [], note: null };
 }
 
 function rowOf(blocks: readonly EditorBlock[], item: EditorBundleItem): { block: EditorBlock; row: EditorRow } | null {
@@ -60,6 +63,7 @@ export function bundlesToEditor(bundles: readonly CampaignBundle[], blocks: read
     const kept = items.filter((i) => rowOf(blocks, i) !== null);
     return {
       key: newKey(),
+      id: b.id,
       name: b.name,
       priceInput: String(b.bundle_price),
       isLive: b.is_live,
@@ -128,10 +132,12 @@ export function editorBundleProblem(
   }
 }
 
-/** The bundles admin_save_campaign_bundles() takes (quantity is 1 for now). */
+/** The bundles admin_save_campaign_bundles() takes (quantity is 1 for now).
+ *  A new bundle sends its list key, which never matches a saved bundle, so
+ *  the database saves it as new. */
 export function editorToBundles(bundles: readonly EditorBundle[], campaignId: string): CampaignBundle[] {
   return bundles.map((b) => ({
-    id: b.key,
+    id: b.id ?? b.key,
     campaign_id: campaignId,
     name: b.name.trim(),
     bundle_price: bundlePriceOf(b),
@@ -167,6 +173,8 @@ interface BoxProps {
  */
 export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, showProblems, onChange }: BoxProps) {
   const [picking, setPicking] = useState<string | null>(null);
+  // Batch 81: the bundle whose switch was tapped while it has a problem.
+  const [blockedOn, setBlockedOn] = useState<string | null>(null);
 
   const update = (key: string, change: (b: EditorBundle) => EditorBundle) => onChange(bundles.map((b) => (b.key === key ? change(b) : b)));
 
@@ -196,7 +204,8 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
                 const total = editorSeparateTotal(b, blocks, mode, percent);
                 const price = bundlePriceOf(b);
                 const priced = Number.isFinite(price) && price > 0;
-                const problem = showProblems ? editorBundleProblem(b, blocks, mode, percent) : null;
+                const currentProblem = editorBundleProblem(b, blocks, mode, percent);
+                const problem = showProblems || blockedOn === b.key ? currentProblem : null;
                 const open = picking === b.key;
                 return (
                   <li key={b.key} className="b80-bundle" data-testid="campaign-bundle">
@@ -317,6 +326,25 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
                           {priced ? ` Customer saves ${moneyText(bundleSaving(total, price))}.` : ''}
                         </p>
                       ))}
+
+                    <div className="pform-switch b81-live" data-testid="bundle-live">
+                      <span className="pform-switch__text">
+                        <span className="toggle-label">Show to customers</span>
+                        <span className="form-helper">Customers can see and buy this bundle.</span>
+                      </span>
+                      <Toggle
+                        checked={b.isLive}
+                        onChange={(next) => {
+                          if (next && currentProblem !== null) {
+                            setBlockedOn(b.key);
+                            return;
+                          }
+                          setBlockedOn(null);
+                          update(b.key, (x) => ({ ...x, isLive: next }));
+                        }}
+                        label="Show to customers"
+                      />
+                    </div>
 
                     {problem && (
                       <p className="form-error" role="alert" data-testid="bundle-error">

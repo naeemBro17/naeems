@@ -21,7 +21,7 @@ import { readDeliveryDraft, writeDeliveryDraft } from '../../lib/deliveryDraft';
 
 export function DeliveryDetailsPage() {
   useDocumentTitle("Delivery Details | NAEEM'S");
-  const { items, isCatalogLoading, zoneId, setZoneId, address, setAddress, deliveryFree } = useCheckoutState();
+  const { isEmpty, isCatalogLoading, zoneId, setZoneId, address, setAddress, deliveryFree } = useCheckoutState();
   const { profile, isCustomer, updateOwnProfile } = useAuth();
   const navigate = useNavigate();
 
@@ -83,7 +83,7 @@ export function DeliveryDetailsPage() {
     );
   }
 
-  if (items.length === 0) {
+  if (isEmpty) {
     return <Navigate to="/cart" replace />;
   }
 

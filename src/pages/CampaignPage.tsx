@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useProducts } from '../contexts/ProductContext';
 import { useLiveCampaigns } from '../contexts/CampaignContext';
+import { useCart } from '../contexts/CartContext';
+import { useToast } from '../hooks/useToast';
+import { useSellLimit } from '../hooks/useSellLimit';
+import { limitTitle } from '../lib/sellRules';
+import { BUNDLE_ADDED_TEXT, bundleRoom, type CartBundle } from '../lib/cartBundles';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { navigateBack } from '../lib/viewTransition';
 import {
@@ -208,6 +213,47 @@ export function CampaignPage() {
     [bundles, products, variantsFor]
   );
   const hasBundles = bundleViews.length > 0;
+
+  // Batch 81: "Add bundle" puts the whole bundle in the cart as one card.
+  // It stops at the same limit as the product card (order limit and stock,
+  // counted together with the same products already in the cart), with
+  // the same words.
+  const { items: cartItems, bundles: cartBundles, addBundle } = useCart();
+  const sell = useSellLimit();
+  const { showToast } = useToast();
+  const factsOf = useCallback(
+    (productId: string, variantId: string | null) => {
+      const product = products.find((p) => p.id === productId);
+      if (!product) return null;
+      const variant = variantId === null ? null : variantsFor(productId).find((v) => v.id === variantId) ?? null;
+      return sell.factsFor(product, variant);
+    },
+    [products, variantsFor, sell]
+  );
+  const addBundleToCart = (view: BundleView) => {
+    const bundle: CartBundle = {
+      bundleId: view.bundle.id,
+      campaignId: view.bundle.campaign_id,
+      name: view.bundle.name,
+      quantity: 1,
+      priceAtAdd: view.bundle.bundle_price,
+      separateAtAdd: view.separateTotal,
+      lines: view.lines.map((l) => ({ productId: l.productId, variantId: l.variantId, name: l.productName, label: l.label })),
+    };
+    const room = bundleRoom(bundle, cartItems, cartBundles, (productId, variantId) => {
+      const facts = factsOf(productId, variantId);
+      return facts ? sell.maxFor(facts) : 0;
+    });
+    const inCart = cartBundles.find((b) => b.bundleId === bundle.bundleId)?.quantity ?? 0;
+    if (inCart + 1 > room.max) {
+      const line = bundle.lines[Math.max(room.binding, 0)];
+      const facts = factsOf(line.productId, line.variantId);
+      showToast(limitTitle(facts ? sell.reasonFor(facts) : { kind: 'limit', limit: sell.limit }), 'info');
+      return;
+    }
+    addBundle(bundle);
+    showToast(BUNDLE_ADDED_TEXT, 'success');
+  };
   useEffect(() => {
     if (!hasBundles) setChipFilter((current) => (current === BUNDLES_KEY ? null : current));
   }, [hasBundles]);
@@ -309,6 +355,8 @@ export function CampaignPage() {
                 separateTotal={v.separateTotal}
                 inStock={v.inStock}
                 hiddenFromCustomers={!v.bundle.is_live}
+                canAdd={v.bundle.is_live}
+                onAdd={() => addBundleToCart(v)}
               />
             ))}
           </section>

@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { optionVariantId } from './cartStock';
 import type { CartItem, DeliveryAddress, DeliveryZoneId } from '../features/checkout/types';
+import { bundlePayload, type CartBundle } from './cartBundles';
 import type {
   DiscountReason,
   Order,
@@ -44,6 +45,10 @@ const ORDER_SELECT =
 
 const ORDER_ITEM_SELECT =
   'id, order_id, product_id, variant_id, product_name, variant_label, image_url, list_price, unit_price, quantity, line_total, reason, reason_note, sold_unit';
+
+// Batch 81 (migration-081): which bundle a line was bought in. Tried first;
+// before the migration is run the select above is used (no bundles).
+const ORDER_ITEM_SELECT_081 = `${ORDER_ITEM_SELECT}, bundle_id, bundle_name`;
 
 // Batch 22 added columns to orders/order_items (migration-028) that Naeem
 // may not have run yet — per CLAUDE.md, a migration file existing is never
@@ -167,6 +172,8 @@ async function selectOrderById(orderId: string): Promise<OrderQueryResult> {
 }
 
 async function selectOrderItems(orderId: string): Promise<OrdersQueryResult> {
+  const latest = await supabase.from('order_items').select(ORDER_ITEM_SELECT_081).eq('order_id', orderId);
+  if (latest.error?.code !== UNDEFINED_COLUMN) return latest;
   const res = await supabase.from('order_items').select(ORDER_ITEM_SELECT).eq('order_id', orderId);
   if (res.error?.code === UNDEFINED_COLUMN) {
     return supabase.from('order_items').select(ORDER_ITEM_SELECT_LEGACY).eq('order_id', orderId);
@@ -176,6 +183,8 @@ async function selectOrderItems(orderId: string): Promise<OrdersQueryResult> {
 
 export interface PlaceOrderInput {
   items: CartItem[];
+  /** Batch 81: bundles, sent as {bundle_id, quantity} (never a price). */
+  bundles?: readonly CartBundle[];
   address: DeliveryAddress;
   deliveryZone: DeliveryZoneId;
   paymentMethod: OrderPaymentMethod;
@@ -204,13 +213,18 @@ export interface PlaceOrderResult {
  * fee, promo validity) is re-checked and computed inside place_order() on
  * the database side; this just shapes the cart into the plain
  * {product_id, variant_id, quantity} list the function trusts, nothing else.
+ * Batch 81: plus one {bundle_id, quantity} per bundle; the database works
+ * out each bundle's lines and prices itself.
  */
 export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
-  const items = input.items.map((item) => ({
-    product_id: item.product.id,
-    variant_id: optionVariantId(item.product.id, item.variantId),
-    quantity: item.quantity,
-  }));
+  const items: ({ product_id: string; variant_id: string | null; quantity: number } | { bundle_id: string; quantity: number })[] = [
+    ...input.items.map((item) => ({
+      product_id: item.product.id,
+      variant_id: optionVariantId(item.product.id, item.variantId),
+      quantity: item.quantity,
+    })),
+    ...bundlePayload(input.bundles ?? []),
+  ];
 
   // Batch 60: place_order_wallet only when the wallet is switched on, so
   // checkout keeps working before migration-060 is run.

@@ -29,11 +29,15 @@ import { CartSaleTag } from '../../components/campaign/CartSaleTag';
 import { CartFreeDeliveryCard } from '../../components/campaign/FreeDelivery';
 import { ArrowRightIcon, CheckIcon, ClockIcon, EmptyBagArt, MinusIcon, PlusIcon, ShieldIcon, TrashIcon } from '../../components/checkout/b67Icons';
 import { cartYouSave, countPieces } from '../../lib/cartTotals';
+import { CartBundleCard } from '../../components/checkout/CartBundleCard';
+import { useCartBundleLimits } from '../../hooks/useCartBundleLimits';
+import { bundleLineSaving, bundlePieces, bundleProblemText } from '../../lib/cartBundles';
 import '../../styles/batch67.css';
 
 export function CartPage() {
   useDocumentTitle("Your Cart | NAEEM'S");
-  const { items, subtotal, updateQuantity } = useCheckoutState();
+  const { items, subtotal, updateQuantity, bundles, isEmpty, hasBundleProblem, updateBundleQuantity, removeBundle } = useCheckoutState();
+  const { bundleMax } = useCartBundleLimits();
   const { isAdmin } = useAuth();
   const { clearCart } = useCart();
   // Batch 52: the admin's "Share as a combo" (real session role, never CSS).
@@ -46,7 +50,15 @@ export function CartPage() {
 
   // Batch 70: the same Checkout the side cart runs.
   const { checkout, loginSheet } = useCartCheckout();
-  const handleCheckout = () => checkout();
+  // Batch 81: a sold-out or ended bundle must be removed first (its card
+  // says so); Checkout brings it into view instead of going on.
+  const handleCheckout = () => {
+    if (hasBundleProblem) {
+      document.querySelector('[data-testid="cart-bundle-problem"]')?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    checkout();
+  };
 
   // − at 1 removes the line at once, like the cards and the product page's
   // buy bar (Batch 29 Part 4) — the "Removed · Undo" toast puts it back.
@@ -84,8 +96,8 @@ export function CartPage() {
   );
 
   // Batch 67: how many pieces, and how much the customer saves against retail.
-  const pieceCount = countPieces(items);
-  const youSave = cartYouSave(items);
+  const pieceCount = countPieces(items) + bundlePieces(bundles.map((b) => b.bundle));
+  const youSave = cartYouSave(items) + bundles.reduce((sum, b) => sum + bundleLineSaving(b.bundle), 0);
 
   return (
     <div className="viewer-shell detail-shell b67">
@@ -93,7 +105,7 @@ export function CartPage() {
         <BackButton />
         <h1 className="detail-header__title">Cart</h1>
         <div className="detail-header__actions">
-          {items.length > 0 && (
+          {!isEmpty && (
             <span className="b67-count" data-testid="cart-count">
               {pieceCount} {pieceCount === 1 ? 'item' : 'items'}
             </span>
@@ -101,11 +113,11 @@ export function CartPage() {
         </div>
       </header>
 
-      {items.length > 0 && <CheckoutProgressBar currentStep={1} />}
+      {!isEmpty && <CheckoutProgressBar currentStep={1} />}
 
       <main className="b67-main">
         <StockNotice />
-        {items.length === 0 ? (
+        {isEmpty ? (
           <div className="b67-empty empty-state">
             <EmptyBagArt />
             <h2 className="b67-empty__title empty-state__message">Your cart is empty</h2>
@@ -204,6 +216,21 @@ export function CartPage() {
                 );
               })}
             </ul>
+            {bundles.length > 0 && (
+              <div className="b67-list b81-bundles" data-testid="cart-bundles">
+                {bundles.map((b) => (
+                  <CartBundleCard
+                    key={b.bundle.bundleId}
+                    bundle={b.bundle}
+                    problem={b.problem ? bundleProblemText(b.problem) : null}
+                    maxQuantity={bundleMax(b.bundle)}
+                    onQuantity={(quantity) => updateBundleQuantity(b.bundle.bundleId, quantity)}
+                    onRemove={() => removeBundle(b.bundle.bundleId)}
+                    sale={b.sale}
+                  />
+                ))}
+              </div>
+            )}
 
             <p className="b67-note" data-testid="cart-trust">
               <ShieldIcon />
@@ -216,7 +243,7 @@ export function CartPage() {
         {isAdmin && items.length > 0 && <ShareComboCard onOpen={() => setComboOpen(true)} />}
       </main>
 
-      {items.length > 0 && (
+      {!isEmpty && (
         <div className="b67-bar" data-testid="cart-bar">
           <div className="b67-bar__total">
             <small>Subtotal</small>

@@ -1,0 +1,38 @@
+/* Batch 81: a bundle in the cart (one locked card). Same colours as the
+   cart line (the .b67 tokens on the cart page; the shop's own tokens in the
+   side cart). Prices near-black (white in dark mode), never orange. No
+   animation. */
+.cartb {
+  background: var(--b67-card, var(--color-surface));
+  border: 1px solid var(--b67-line2, var(--color-border));
+  border-radius: 16px;
+  padding: 12px;
+  margin: 0 0 10px;
+  color: var(--b67-t1, var(--color-text-primary));
+  min-width: 0;
+}
+.b67 .cartb { border-radius: 22px; padding: 14px; margin: 0; border-color: transparent; box-shadow: var(--b67-shadow); }
+.cartb--bad .cartb__list,
+.cartb--bad .cartb__foot { opacity: 0.6; }
+.cartb__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.cartb__name { font-size: 14px; font-weight: 600; line-height: 1.35; margin: 0; min-width: 0; overflow-wrap: break-word; }
+.cartb__remove { flex: none; font-size: 12px; background: none; border: 1px solid var(--b67-line2, var(--color-border)); color: inherit; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.cartb .cmp-linetag { margin-top: 4px; }
+.cartb__list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12px; color: var(--b67-t2, var(--color-text-secondary)); line-height: 1.7; }
+.cartb__label { opacity: 0.8; }
+.cartb__problem { font-size: 12px; font-weight: 600; line-height: 1.45; margin: 8px 0 0; color: var(--b67-t1, var(--color-text-primary)); }
+.cartb__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.cartb__step { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; }
+.cartb__qty { min-width: 16px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cartb__btn { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--b67-line2, var(--color-border)); background: none; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
+.cartb__btn:disabled { opacity: 0.4; cursor: default; }
+.cartb__money { text-align: right; min-width: 0; }
+.cartb__price { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--b67-t1, var(--color-text-primary)); }
+.cartb__save { font-size: 11px; color: var(--b67-t3, var(--color-text-muted)); }
+
+/* Order summary, success page and order detail: one row per bundle. */
+.b81-sum { display: flex; flex-direction: column; min-width: 0; }
+.b81-sum__n { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: break-word; }
+.b81-sum__list { font-size: 12px; line-height: 1.5; color: var(--b67-t2, var(--color-text-secondary)); margin-top: 2px; overflow-wrap: break-word; }
+.b81-note { margin: -6px 16px 14px 64px; font-size: 12.5px; line-height: 1.5; color: var(--b67-t2, var(--color-text-secondary)); }
+.b81-oline { font-size: 11.5px; color: var(--color-text-muted); margin-top: 2px; }
