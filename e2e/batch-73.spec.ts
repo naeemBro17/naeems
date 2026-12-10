@@ -11,8 +11,11 @@ import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
 // rolled back, with made-up products, orders, a Kaarbar bill, expenses and
 // write-offs only. Inventory mode is changed only inside that transaction;
 // the live shop is never touched. A snapshot of money_position() is taken
-// before the migration in the same transaction, to prove the Money check is
-// unchanged.
+// first in the same transaction, to prove the Money check is unchanged.
+// Fix 84: against today's live functions (migration-069 is on the live
+// database; replaying it put back older copies of functions later batches
+// rewrote, and the Money check read ৳20,245 off), in one snapshot
+// (REPEATABLE READ) so a real order arriving mid-run can't change it.
 // The screens run against the live shop with profit_month / order_profit
 // answered in this test browser, and any other write is blocked: nothing is
 // saved to Supabase. No real Storage file is downloaded (./fixtures).
@@ -38,14 +41,13 @@ test.afterEach(async ({ page }) => {
 test('database: profit by order date, Monthly profit, Money check unchanged (one rolled-back transaction)', async () => {
   test.setTimeout(240_000);
   test.skip(supabaseCli() === null, 'The Supabase command line is not on this computer.');
-  const migration = readFileSync('supabase/migration-069-batch73.sql', 'utf8').replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, '');
-  // money_position() as the admin, BEFORE the migration (same transaction).
+  // money_position() as the admin, before the test's own steps (same transaction).
   const before = `SELECT set_config('request.jwt.claims', json_build_object('sub', (SELECT id FROM auth.users WHERE lower(email) = lower('${E2E_ADMIN_EMAIL}')), 'role', 'authenticated', 'aal', 'aal2')::text, true);
 CREATE TEMP TABLE _b73_pos_before ON COMMIT DROP AS SELECT money_position() AS pos;`;
   const script = readFileSync('e2e/sql/batch-73.sql', 'utf8')
     .replaceAll('{{ADMIN_EMAIL}}', E2E_ADMIN_EMAIL)
     .replaceAll('{{CUSTOMER_EMAIL}}', E2E_EMAIL);
-  const output = await runSql(`BEGIN;\n${before}\n${migration}\n${script}`);
+  const output = await runSql(`BEGIN ISOLATION LEVEL REPEATABLE READ;\n${before}\n${script}`);
   const results = rowResult<{ name: string; ok: boolean; detail: string }[]>(output);
   expect(results, sqlError(output) ?? 'no result').not.toBeNull();
   const failed = (results ?? []).filter((r) => !r.ok).map((r) => `${r.name} → ${r.detail}`);

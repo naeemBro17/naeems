@@ -137,13 +137,13 @@ async function orangeCount(page: Page, root: string): Promise<number> {
 test('database: note set / edit / remove, seen, own orders only, returns with ৳80 paid, balance check (rolled back)', async () => {
   test.setTimeout(240_000);
   test.skip(supabaseCli() === null, 'The Supabase command line is not on this computer.');
-  // The migration runs first in the same transaction (safe to run more
-  // than once), so this works before and after Naeem has run it.
-  const migration = readFileSync('supabase/migration-062-batch65.sql', 'utf8').replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, '');
+  // Fix 84: against today's live functions (migration-062 is on the live
+  // database). Replaying it put back older copies of functions later
+  // batches rewrote.
   const script = readFileSync('e2e/sql/batch-65.sql', 'utf8')
     .replaceAll('{{ADMIN_EMAIL}}', E2E_ADMIN_EMAIL)
     .replaceAll('{{CUSTOMER_EMAIL}}', E2E_EMAIL);
-  const output = await runSql(`BEGIN;\n${migration}\n${script}`);
+  const output = await runSql(`BEGIN;\n${script}`);
   const results = rowResult<{ name: string; ok: boolean; detail: string }[]>(output);
   expect(results, sqlError(output) ?? 'no result').not.toBeNull();
   const failed = (results ?? []).filter((r) => !r.ok).map((r) => `${r.name} → ${r.detail}`);

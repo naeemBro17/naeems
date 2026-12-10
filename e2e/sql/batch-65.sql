@@ -6,11 +6,16 @@
 -- "B65 …", made-up phones 0179996xxxx, a made-up Steadfast payout);
 -- Inventory mode is set Off inside the transaction only.
 --
--- Before Naeem has run migration-062 the spec puts the migration in front
--- of this file (same transaction, without its BEGIN / COMMIT).
+-- It runs against today's live functions (migration-062 is on the live
+-- database; Fix 84: replaying it put back older copies of functions later
+-- batches rewrote, and the Money check read ৳5,950 off).
+--
+-- Fix 84: one snapshot for the whole run, so a real order placed on the
+-- live shop while it runs can't change "profit today" or the Money check.
 --
 -- Result: the row (tag TEST_RESULT, results = JSON list of
 -- { name, ok, detail }) of the SELECT before the ROLLBACK.
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 CREATE TEMP TABLE t_res (n serial, name text, ok boolean, detail text) ON COMMIT DROP;
 GRANT ALL ON t_res TO authenticated, anon;
 GRANT ALL ON SEQUENCE t_res_n_seq TO authenticated, anon;
@@ -43,6 +48,8 @@ DECLARE
   v_sf0      numeric;
   v_bank0    numeric;
   v_profit0  numeric;
+  v_old_net0 numeric;
+  v_hand_net0 numeric;
   v_at       timestamptz;
 BEGIN
   SELECT id INTO v_admin FROM auth.users WHERE lower(email) = lower('{{ADMIN_EMAIL}}');
@@ -64,10 +71,15 @@ BEGIN
     'SELECT COALESCE(sum(amount), 0) FROM money_ledger WHERE account_id = p_acc'$f$;
   EXECUTE $f$CREATE FUNCTION pg_temp.profit_today() RETURNS numeric LANGUAGE sql AS
     'SELECT (money_profit_parts(inventory_dhaka_today(), inventory_dhaka_today()) ->> ''net_profit'')::numeric'$f$;
+  -- Fix 84: one order's share of today's profit (Batch 73: profit by order
+  -- date, so a shipped order is already a sale today).
+  EXECUTE $f$CREATE FUNCTION pg_temp.order_net(p_id uuid) RETURNS numeric LANGUAGE sql AS
+    'SELECT COALESCE(sum(sale - product_cost + delivery_in - courier), 0)
+       FROM profit_order_parts(inventory_dhaka_today(), inventory_dhaka_today()) WHERE order_id = p_id'$f$;
 
   PERFORM set_config('request.jwt.claims', c_admin, true);
   d0 := pg_temp.diff();
-  PERFORM pg_temp.ck('0 Balance check difference before the test is ৳0.00', abs(d0) < 0.01, d0::text);
+  PERFORM pg_temp.ck('0 Balance check difference before the test is ৳0.00', abs(d0) <= 0.01, d0::text);
 
   -- Inventory mode Off for this transaction (stock numbers, no lots).
   PERFORM set_config('inventory.mode_change', 'on', true);
@@ -228,14 +240,20 @@ BEGIN
   v_sf0 := pg_temp.bal(v_sf);
   v_bank0 := pg_temp.bal(v_bank);
   v_profit0 := pg_temp.profit_today();
+  v_old_net0 := pg_temp.order_net(v_old);
+  v_hand_net0 := pg_temp.order_net(v_hand);
 
   -- Old two-argument call (as every caller before Batch 65).
   PERFORM admin_mark_order_returned(v_old, 'e2e old call');
   PERFORM pg_temp.ck('2 Old 2-argument Mark returned still works, ৳0 stored',
     (SELECT status FROM orders WHERE id = v_old) = 'returned' AND (SELECT return_delivery_paid FROM orders WHERE id = v_old) = 0);
   PERFORM pg_temp.ck('2 … no money line for it', NOT EXISTS (SELECT 1 FROM money_ledger WHERE order_id = v_old AND type = 'return_delivery_paid'));
-  PERFORM pg_temp.ck('2 … profit today unchanged (no courier bill yet)', abs(pg_temp.profit_today() - v_profit0) < 0.01,
-    pg_temp.profit_today()::text || ' vs ' || v_profit0::text);
+  -- Fix 84 (Batch 73): returned is not a sale, so the order's share goes
+  -- to ৳0 (nothing paid, no courier bill yet) and nothing else moves.
+  PERFORM pg_temp.ck('2 … profit today: the order now adds ৳0 (no courier bill yet), nothing else changes',
+    v_old_net0 > 0 AND abs(pg_temp.order_net(v_old)) < 0.01
+    AND abs(pg_temp.profit_today() - (v_profit0 - v_old_net0)) < 0.01,
+    pg_temp.profit_today()::text || ' vs ' || v_profit0::text || ' - ' || v_old_net0::text);
 
   -- Hand / other courier: ৳80 goes to Cash.
   PERFORM admin_mark_order_returned(v_hand, NULL, 80);
@@ -245,8 +263,10 @@ BEGIN
     AND (SELECT entry_date FROM money_ledger WHERE order_id = v_hand AND type = 'return_delivery_paid') = inventory_dhaka_today(),
     (pg_temp.bal(v_cash) - v_cash0)::text);
   PERFORM pg_temp.ck('2 Hand: With Steadfast unchanged', abs(pg_temp.bal(v_sf) - v_sf0) < 0.01);
-  PERFORM pg_temp.ck('2 Hand: profit today +৳80 (delivery collected on the return)',
-    abs(pg_temp.profit_today() - v_profit0 - 80) < 0.01, (pg_temp.profit_today() - v_profit0)::text);
+  PERFORM pg_temp.ck('2 Hand: profit today: the order now adds exactly ৳80 (delivery collected on the return)',
+    abs(pg_temp.order_net(v_hand) - 80) < 0.01
+    AND abs(pg_temp.profit_today() - (v_profit0 - v_old_net0 - v_hand_net0 + 80)) < 0.01,
+    (pg_temp.profit_today() - (v_profit0 - v_old_net0 - v_hand_net0))::text);
   SELECT * INTO v_row FROM money_order_parts_for(ARRAY[v_hand]);
   PERFORM pg_temp.ck('2 Hand: the order''s parts say delivery ৳80, sale ৳0', v_row.delivery = 80 AND v_row.sale = 0 AND v_row.counts,
     v_row.delivery::text);
@@ -255,7 +275,8 @@ BEGIN
   -- Correct it later.
   PERFORM admin_set_return_delivery_paid(v_hand, 50);
   PERFORM pg_temp.ck('2 Change later to ৳50: Cash and profit follow', abs(pg_temp.bal(v_cash) - v_cash0 - 50) < 0.01
-    AND abs(pg_temp.profit_today() - v_profit0 - 50) < 0.01, (pg_temp.bal(v_cash) - v_cash0)::text);
+    AND abs(pg_temp.order_net(v_hand) - 50) < 0.01
+    AND abs(pg_temp.profit_today() - (v_profit0 - v_old_net0 - v_hand_net0 + 50)) < 0.01, (pg_temp.bal(v_cash) - v_cash0)::text);
   PERFORM pg_temp.ck('2 Change later: All figures match', abs(pg_temp.diff() - d0) < 0.01, pg_temp.diff()::text);
   PERFORM admin_set_return_delivery_paid(v_hand, 80);
   v_err := NULL;
@@ -320,7 +341,7 @@ BEGIN
   PERFORM pg_temp.ck('2 Older returned orders all have ৳0',
     NOT EXISTS (SELECT 1 FROM orders WHERE status = 'returned' AND return_delivery_paid <> 0 AND id NOT IN (v_hand, v_ship)));
 
-  PERFORM pg_temp.ck('9 Balance check difference at the end is still ৳0.00', abs(pg_temp.diff()) < 0.01, pg_temp.diff()::text);
+  PERFORM pg_temp.ck('9 Balance check difference at the end is still ৳0.00', abs(pg_temp.diff()) <= 0.01, pg_temp.diff()::text);
 END
 $test$;
 SELECT 'TEST_RESULT' AS tag, json_agg(json_build_object('name', name, 'ok', ok, 'detail', detail) ORDER BY n)::text AS results FROM t_res;

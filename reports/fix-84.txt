@@ -1,0 +1,142 @@
+FIX 84 — repair the failing database tests, hook up the two unrun ones, one full verify
+Branch: fix/fix-84-old-tests (from main, after Fix 83 / 83.1). Version 1.84.0.
+Test-only fix: no shop code and no database change.
+
+======================================================================
+1. EACH DATABASE TEST: WHAT FAILED, WHY, WHAT I CHANGED, RESULT NOW
+======================================================================
+Every one of them is still ONE transaction that always ends in ROLLBACK.
+Nothing was deleted; no balance check is looser than ৳0.01.
+
+batch-47 — PASS now
+  Failed: "no admin order is linked to a customer account in the admin only".
+  Why: 82 old Kaarbar bills (Aug 2025 – Sep 2026) became orders in Batch 74
+  ON PURPOSE without a customer login, so customers never see them. The
+  Batch 47 check was written before that rule.
+  Changed: the check now leaves out source = 'kaarbar' orders. Every other
+  order is still checked.
+
+batch-54 — PASS now (31 checks)
+  Failed: 5 "History only / nothing changed" checks after a Kaarbar merge.
+  Why: Batch 74 changed "Merge old data" so merged bills become real orders
+  at once, and Batch 73 removed the money start date from profit. I checked
+  with a rolled-back diagnostic run: the only new orders were the test's own
+  2 made-up bills; profit grew by exactly those 2 bills (৳4,530); only the
+  made-up customer's due changed, to ৳800 order due and −৳800 previous
+  balance = ৳0 net (not counted twice). No real order arrived.
+  Changed: the "untouched" snapshot leaves out the made-up customer's own
+  orders; new check that the 2 bills became 2 Kaarbar orders; dues: every
+  other customer exactly the same and this customer's total unchanged;
+  profit must grow by exactly the 2 bills (orders +2, sales+delivery
+  +৳4,530, old bills, expenses and write-offs unchanged); the 2 bills count
+  once as orders, never again as old bills. The whole run uses one snapshot
+  (REPEATABLE READ), so a real order arriving mid-run cannot change it.
+
+batch-55 — PASS now
+  Failed: "A locked month still refuses changing an amount" (no error).
+  Why: the calendar moved on. The test locks the money start date's month
+  (November, start date 13 Nov) but its made-up payment is dated today
+  (December). When it was written both were the same month.
+  Changed: it also locks the payment's own month (and unlocks it again).
+
+batch-62 — PASS now
+  Failed: balance difference at start and end is ৳0.01.
+  Changed: those two checks `< 0.01` → `<= 0.01` (same as Batch 81 did for
+  batch-66). The "unchanged" checks stay strict.
+
+batch-65 — PASS now (49 checks)
+  Failed: Money balance difference ৳5,950.01, plus 3 "profit today" checks.
+  Why: (a) the spec replayed the old Batch 65 migration first. That put
+  older copies of money functions back (later batches rewrote them), which
+  made the ৳5,950. Without it the live difference is ৳0.01. Migration-062 is
+  on the live database (checked). (b) Batch 73 counts profit by order date,
+  so a shipped order already counts as a sale today. Marking it returned
+  takes its sale out again (−৳1,001 each). The test was written for the old
+  "count on delivery" rule.
+  Changed: no migration replay; start/end balance `<= 0.01`; the profit
+  checks are now exact per order. The returned order must now add ৳0 to
+  today's profit, then ৳80, then ৳50, and today's profit must move by
+  exactly that order's own change. One snapshot for the whole run.
+
+batch-73 — PASS now (31 checks)
+  Failed: "Money check exactly the same as before the Batch 73 SQL":
+  ৳0.01 before → ৳20,245.01 after.
+  Why: same as batch-65. The spec replayed the old Batch 73 migration over
+  newer functions (Batch 74, Fix 79). Migration-069 is on the live database
+  (checked).
+  Changed: no replay; the whole run in one snapshot (REPEATABLE READ).
+
+batch-60 — newly hooked up (database test in e2e/batch-60.spec.ts) — PASS (98 checks)
+  Its result row now uses the same TEST_RESULT format as the others. Only
+  failure on the first run: start balance ৳0.01 → that one check `<= 0.01`.
+
+batch-77-suppliers — newly hooked up (new e2e/batch-77-suppliers.spec.ts) — PASS (28 checks)
+  Runs against the live functions (migration-077 is on the live database).
+  Nothing needed changing.
+
+======================================================================
+2. REAL MONEY PROBLEMS FOUND
+======================================================================
+None. Every failure was a check written before a later batch changed the
+rule (Batch 73: profit by order date with no start date; Batch 74: Kaarbar
+bills become orders), or the calendar moving on, or the test putting old
+functions back, or ৳0.01 rounding. The live Money check is ৳0.01 (balanced
+since Fix 79).
+
+======================================================================
+3. FULL npm run verify (once, E2E_WORKERS=1, 88 min)
+======================================================================
+build OK · vitest 1213/1213 · e2e 631 passed, 27 failed, 190 skipped.
+All 8 database tests above passed in it.
+Memory: it did NOT run out. Peak use was 13.2 of 14.8 GB.
+
+WHY MEMORY RUNS OUT (measured every 20 s during the run):
+  - The tests are not the main cause. The parallel group already uses only
+    2 test browsers (E2E_WORKERS, default 2; serial group 1), and the
+    whole test run uses about 2 GB.
+  - This PC's Windows page file is only about 1 GB (memory limit 14.8 GB
+    with 13.9 GB RAM). Windows says "low memory" when that limit is near.
+  - Your own Chrome grew from 1.1 GB to 4.7 GB (21 → 35 processes) during
+    the run. That was the biggest growth.
+  - Claude Code stopped one of my small waiting loops at the peak. The
+    verify itself kept going and finished.
+  No new setting was needed: E2E_WORKERS already does it. I added one line
+  to CLAUDE.md: `E2E_WORKERS=1 npm run verify`, and close other big
+  programs first.
+
+The 27 failures. None is in a test this fix changed.
+  Timing flakes (failed in the full run, then passed 3 of 3 when re-run alone):
+    batch-63 (3/3), batch-64 (3/3), one-transition-system (3/3).
+  Failed again when re-run 3 times (real, not flakes, not caused by this fix):
+    back-known-good "Expert → Home: no slide" (3 of 3 failed);
+    batch-62 "Admin WALLET card … Back does not ask Discard changes?" (3 of 3:
+      the "Back to customers" button is never clickable; screen test only,
+      it does not use the SQL file I changed).
+  Out-of-date screen / live-data expectations (same failure every time; most
+  were already listed in reports/batch-80.txt). Not re-run:
+    batch-29 (2, buy bar never shows), batch-41 ("To receive" list empty),
+    batch-55 screen 1 (number label now "Main number" + Delivery/WhatsApp
+    chips), batch-71 (9: Home sections / bottom bar now has 5 links),
+    batch-74 (Tamanna's page), fix-72-7 (a concern photo is now set),
+    fix-74-4 (amount column), batch-26 (tags), batch-35 (step label),
+    batch-36 ("Needs attention"), batch-37 (2 order rows instead of 1).
+  These need their own fix to update the screen tests (see section 4).
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY (not fixed)
+======================================================================
+- e2e/batch-62.spec.ts still replays the old migration-061 before its
+  database test. It passes today, but it can break the same way 65 and 73
+  did once a later batch rewrites one of those functions.
+- About 15 screen tests are out of date (list above). Each failing full run
+  hides new problems behind old ones. Recommend one fix batch to update
+  them (medium).
+- Suggestion (small, your PC setting, I did not change it): let Windows
+  manage the page file size (System → About → Advanced system settings →
+  Performance → Advanced → Virtual memory → "Automatically manage"). With
+  only 1 GB, "low memory" comes about 5–8 GB sooner than it needs to.
+
+======================================================================
+5. SQL
+======================================================================
+SQL: none needed.

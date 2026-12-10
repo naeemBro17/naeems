@@ -207,8 +207,11 @@ BEGIN
   -- A locked month must not stop a merge (only who the rows belong to
   -- changes). The month of the money start date: it locks the opening
   -- balances too.
+  -- Fix 84: and the month of today's made-up payment (v_dp, paid today),
+  -- which is not the start date's month once the calendar has moved on.
   INSERT INTO money_month_locks (month, locked)
-  VALUES (date_trunc('month', COALESCE(money_start_date(), current_date))::date, true)
+  VALUES (date_trunc('month', COALESCE(money_start_date(), current_date))::date, true),
+         (date_trunc('month', current_date)::date, true)
   ON CONFLICT (month) DO UPDATE SET locked = true;
   v_t0 := customer_money_totals();
   SELECT COALESCE(sum(order_due + previous_left), 0) INTO v_dues0 FROM money_customer_dues();
@@ -300,7 +303,8 @@ DECLARE
 BEGIN
   SELECT id INTO v_cust FROM auth.users WHERE lower(email) = lower('{{CUSTOMER_EMAIL}}');
   -- Unlock again (the merge test above locked a month).
-  DELETE FROM money_month_locks WHERE month = date_trunc('month', COALESCE(money_start_date(), current_date))::date;
+  DELETE FROM money_month_locks WHERE month IN (date_trunc('month', COALESCE(money_start_date(), current_date))::date,
+                                                 date_trunc('month', current_date)::date);
   UPDATE profiles SET full_name = 'Nabila  Nur', phone = '+880 1799-955201', division = 'Dhaka', district = 'Dhaka',
                       thana = 'Gulshan', address_line = 'House 55, Road 5'
   WHERE id = v_cust;

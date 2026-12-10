@@ -3,9 +3,8 @@
 --
 -- SAFE ON THE LIVE DATABASE: everything runs inside ONE transaction that
 -- always ends with ROLLBACK. Only made-up rows are added (supplier "B77 …",
--- product "B77 …"). Until Naeem has run migration-077 the runner puts the
--- migration in front of this file (same transaction, without its BEGIN /
--- COMMIT), so nothing of it stays either.
+-- product "B77 …"). Run by e2e/batch-77-suppliers.spec.ts (Fix 84)
+-- against today's live functions (migration-077 is on the live database).
 --
 -- What it checks: a supplier with two lots; one payment poured over both;
 -- the account, the supplier's owed figure and the Money page balance check

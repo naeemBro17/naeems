@@ -56,9 +56,11 @@ BEGIN
     AND to_regprocedure('admin_move_order_customer(uuid,uuid)') IS NOT NULL
     AND to_regprocedure('admin_settle_payout_line(uuid,text,text)') IS NOT NULL
     AND to_regprocedure('admin_unsettle_payout_line(uuid)') IS NOT NULL);
+  -- Fix 84: old Kaarbar bills (Batch 74, source 'kaarbar') are linked in the
+  -- admin only on purpose: customers never see those orders.
   PERFORM pg_temp.ck('Migration: no admin order is linked to a customer account in the admin only any more',
     NOT EXISTS (SELECT 1 FROM orders o JOIN profiles p ON p.id = o.admin_customer_id AND p.role = 'customer'
-                WHERE o.customer_id IS NULL));
+                WHERE o.customer_id IS NULL AND o.source IS DISTINCT FROM 'kaarbar'));
   PERFORM pg_temp.ck('Migration: the lines Batch 46 settled (NM-3315, NM-1721) carry their reason',
     NOT EXISTS (SELECT 1 FROM steadfast_payout_items WHERE line_kind <> 'order' AND settle_reason IS NULL));
   PERFORM pg_temp.ck('Every real payout with its parcel lines adds up exactly to what Steadfast paid (as the Batch 57 health audit counts it)',

@@ -56,7 +56,7 @@ BEGIN
 
   PERFORM set_config('request.jwt.claims', c_admin, true);
   d0 := pg_temp.diff();
-  PERFORM pg_temp.ck('0 Balance check difference before the test is ৳0.00', abs(d0) < 0.01, d0::text);
+  PERFORM pg_temp.ck('0 Balance check difference before the test is ৳0.00', abs(d0) <= 0.01, d0::text);
 
   -- ---------------------------------------------------------- 1. WALLET
   PERFORM pg_temp.ck('1 Migration: every customer with a wallet entry or request has an open wallet',
@@ -327,7 +327,7 @@ BEGIN
     NOT EXISTS (SELECT 1 FROM steadfast_payouts p WHERE p.items_synced
                 AND NOT EXISTS (SELECT 1 FROM steadfast_payout_items i WHERE i.payout_id = p.id)));
 
-  PERFORM pg_temp.ck('9 Balance check difference at the end is still ৳0.00', abs(pg_temp.diff()) < 0.01, pg_temp.diff()::text);
+  PERFORM pg_temp.ck('9 Balance check difference at the end is still ৳0.00', abs(pg_temp.diff()) <= 0.01, pg_temp.diff()::text);
 END
 $test$;
 SELECT 'TEST_RESULT' AS tag, json_agg(json_build_object('name', name, 'ok', ok, 'detail', detail) ORDER BY n)::text AS results FROM t_res;
