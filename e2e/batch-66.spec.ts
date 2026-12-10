@@ -544,7 +544,10 @@ for (const size of [
     expect(p.percent).toBe(20);
     expect(p.items.map((i) => i.product_id)).toEqual([C.id, A.id, B.id]);
     expect(p.items.map((i) => i.sort_order)).toEqual([0, 100, 200]);
-    await expect(page).toHaveURL(/\/admin\?tab=campaigns$/);
+    // Fix 83: Save stays on the page.
+    await expect(page.locator('.toast-container')).toContainText('Campaign saved');
+    await expect(page).toHaveURL(/\/admin\/campaigns\/b66-campaign\/edit$/);
+    await expect(page.getByTestId('campaign-name')).toHaveValue(NAME);
   });
 }
 

@@ -71,11 +71,11 @@
   align-self: center;
   justify-self: start;
 }
-@media (min-width: 1024px) {
-  /* so the round button doesn't stretch across a whole grid column */
-  .b80-add-cell { display: flex; align-items: center; justify-content: flex-start; min-height: 120px; }
-}
 
 .adm-btn.b80-item-remove:hover:not(:disabled),
 .adm-btn.b80-remove:hover:not(:disabled) { background: var(--adm-red-bg); color: var(--adm-red-text); filter: brightness(0.96); }
 .adm-btn.b80-add-round:hover:not(:disabled) { background: var(--adm-text); color: var(--adm-card); opacity: 0.88; }
+
+/* Fix 83.1: the round + in the empty grid cell after the last bundle. */
+.b80-add-cell { display: flex; align-items: center; justify-content: center; min-height: 72px; }
+@media (min-width: 1024px) { .b80-add-cell { min-height: 160px; } }

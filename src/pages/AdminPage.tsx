@@ -376,7 +376,12 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
           />
         )}
         {sub?.kind === 'new-campaign' && (
-          <CampaignEditorPage campaignId={null} onBack={back} onDone={() => navigate('/admin?tab=campaigns', { replace: true })} />
+          <CampaignEditorPage
+            campaignId={null}
+            onBack={back}
+            onDone={() => navigate('/admin?tab=campaigns', { replace: true })}
+            onSaved={(id) => navigate(adminPath.editCampaign(id), { replace: true, state: location.state as unknown })}
+          />
         )}
         {sub?.kind === 'edit-campaign' && (
           <CampaignEditorPage
