@@ -35,6 +35,7 @@ import { isPlacedSoundOn, playTing, playVroom, setPlacedSoundOn, wakePlacedSound
 import { PlacedScene } from '../../components/checkout/PlacedScene';
 import '../../styles/checkoutFinish.css';
 import '../../styles/batch69.css';
+import { bundlePieces } from '../../lib/cartBundles';
 
 /** Names longer than this use the smaller hero size. */
 const LONG_NAME = 16;
@@ -188,7 +189,7 @@ export function OrderSuccessPage() {
 
   // Batch 47: no dead end — WhatsApp to the shop with the order number.
   const helpHref = orderHelpWhatsAppUrl(settings, lastOrder.orderNumber);
-  const itemCount = lastOrder.items.reduce((sum, item) => sum + item.quantity, 0);
+  const itemCount = lastOrder.items.reduce((sum, item) => sum + item.quantity, 0) + bundlePieces(lastOrder.bundles ?? []);
   const paidInAdvance = isWalletMethod(lastOrder.paymentMethod);
   const saved = lastOrder.advanceDiscount ?? 0;
   // Batch 60: the part paid from the customer's wallet.

@@ -36,6 +36,7 @@ import {
 import { OrderTrackingCard, type CustomerTrackingView } from '../components/orders/OrderTrackingCard';
 import { LineIcon } from '../components/orders/TrackIcons';
 import { lineQuantityText, orderItemCount, soldInUnits } from '../lib/orderLines';
+import { groupOrderLines } from '../lib/cartBundles';
 import { advanceLineLabel, orderDiscountParts } from '../lib/advanceDiscount';
 import { markOrderNoteSeen, noteDateText, noteSeen } from '../lib/orderNotes';
 
@@ -241,25 +242,52 @@ export function OrderDetailPage() {
             <section className="ot-card ot-items" aria-label="Your items">
               <h2 className="ot-card__title">Your items ({orderItemCount(order.items)})</h2>
               <ul className="ot-items__list">
-                {order.items.map((item) => (
-                  <li key={item.id} className="ot-item">
-                    <span className="ot-item__thumb">
-                      {item.image_url ? (
-                        <img src={item.image_url} alt="" width={54} height={54} loading="lazy" decoding="async" />
-                      ) : (
-                        <span className="ot-item__thumb-empty" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="ot-item__main">
-                      <span className="ot-item__name">{item.product_name}</span>
-                      <span className="ot-item__sub">
-                        {item.variant_label ? `${item.variant_label} · ` : ''}
-                        {soldInUnits(item) ? lineQuantityText(item) : `Qty ${item.quantity}`}
+                {/* Batch 81: a bundle is one row (its lines' total), never
+                    its products with their split prices. */}
+                {groupOrderLines(order.items).map((row) => {
+                  if (row.kind === 'bundle') {
+                    const image = row.lines.find((l) => l.image_url)?.image_url ?? null;
+                    return (
+                      <li key={row.key} className="ot-item" data-testid="order-bundle">
+                        <span className="ot-item__thumb">
+                          {image ? (
+                            <img src={image} alt="" width={54} height={54} loading="lazy" decoding="async" />
+                          ) : (
+                            <span className="ot-item__thumb-empty" aria-hidden="true" />
+                          )}
+                        </span>
+                        <span className="ot-item__main">
+                          <span className="ot-item__name">{row.name}</span>
+                          <span className="ot-item__sub">
+                            {row.lines.map((l) => (l.variant_label ? `${l.product_name} ${l.variant_label}` : l.product_name)).join(', ')}
+                            {` · Qty ${row.quantity}`}
+                          </span>
+                        </span>
+                        <span className="ot-item__price">{formatTakaBd(row.total)}</span>
+                      </li>
+                    );
+                  }
+                  const item = row.line;
+                  return (
+                    <li key={item.id} className="ot-item">
+                      <span className="ot-item__thumb">
+                        {item.image_url ? (
+                          <img src={item.image_url} alt="" width={54} height={54} loading="lazy" decoding="async" />
+                        ) : (
+                          <span className="ot-item__thumb-empty" aria-hidden="true" />
+                        )}
                       </span>
-                    </span>
-                    <span className="ot-item__price">{formatTakaBd(item.line_total)}</span>
-                  </li>
-                ))}
+                      <span className="ot-item__main">
+                        <span className="ot-item__name">{item.product_name}</span>
+                        <span className="ot-item__sub">
+                          {item.variant_label ? `${item.variant_label} · ` : ''}
+                          {soldInUnits(item) ? lineQuantityText(item) : `Qty ${item.quantity}`}
+                        </span>
+                      </span>
+                      <span className="ot-item__price">{formatTakaBd(item.line_total)}</span>
+                    </li>
+                  );
+                })}
               </ul>
               <div className="ot-totals">
                 <div className="ot-totals__row">

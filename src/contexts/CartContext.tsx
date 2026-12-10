@@ -10,6 +10,19 @@ import {
 } from 'react';
 import type { StockChange } from '../lib/cartStock';
 import { campaignOfProduct } from '../lib/campaigns';
+import {
+  BUNDLES_KEY,
+  bundlePieces,
+  bundlesSubtotal,
+  loadCartBundles,
+  withBundleAdded,
+  withBundleQuantity,
+  withBundleRestored,
+  type CartBundle,
+  type CartBundleProblem,
+} from '../lib/cartBundles';
+
+export type { CartBundle, CartBundleLine, CartBundleProblem } from '../lib/cartBundles';
 
 /** One line item: a product id, how many, and the unit price it was added at.
  *  variantId is null for a product with no variants; two lines for the same
@@ -40,11 +53,19 @@ export interface CartLineVariant {
 /** The line most recently removed from the cart (Batch 29 Part 4), kept so
  *  the "Removed · Undo" toast can put it back exactly: same product, option,
  *  quantity and position. `id` is new for every removal, so a later removal
- *  replaces the toast (only the latest can be undone). */
-export interface RemovedCartLine {
-  id: number;
-  item: CartItem;
-  index: number;
+ *  replaces the toast (only the latest can be undone). Batch 81: a removed
+ *  bundle comes back the same way (`bundle` instead of `item`; `index` is
+ *  then its place among the bundles). */
+export type RemovedCartLine =
+  | { id: number; item: CartItem; bundle?: undefined; index: number }
+  | { id: number; item?: undefined; bundle: CartBundle; index: number };
+
+/** Batch 81: a bundle the live stock no longer fully covers. */
+export interface BundleStockChange {
+  bundleId: string;
+  name: string;
+  /** Whole bundles the stock still covers; 0 = sold out. */
+  available: number;
 }
 
 interface CartContextValue {
@@ -74,12 +95,25 @@ interface CartContextValue {
   /** Batch 33: lowers lines to what is left and removes sold-out ones in
    *  one step (no Undo — the shop changed them, not the shopper), and keeps
    *  the changes for the "just sold out" message. */
-  applyStockChanges: (changes: StockChange[]) => void;
+  applyStockChanges: (changes: StockChange[], bundleChanges?: readonly BundleStockChange[]) => void;
   /** The last stock changes, until the message is closed or an order is
    *  placed. Shown on the cart and order summary. */
   stockNotice: StockChange[] | null;
   dismissStockNotice: () => void;
-  /** Total units across all line items. */
+  /** Batch 81: bundles, each one locked card (own list, own storage key). */
+  bundles: CartBundle[];
+  /** The same bundleId again increases its quantity. */
+  addBundle: (bundle: CartBundle) => void;
+  /** 0 or less removes it (with Undo, like a loose line). */
+  updateBundleQuantity: (bundleId: string, quantity: number) => void;
+  removeBundle: (bundleId: string) => void;
+  /** Bundles that cannot be bought right now (sold out, or no longer
+   *  sold), from the last live check. They stay in the cart, with the
+   *  problem shown, until removed. */
+  bundleProblems: Readonly<Record<string, CartBundleProblem>>;
+  /** Replaces the 'gone' problems with these bundle ids (the last live check). */
+  markBundlesGone: (bundleIds: readonly string[]) => void;
+  /** Total units across all line items (a bundle of 3 counts 3 per unit). */
   itemCount: number;
   subtotal: number;
 }
@@ -147,10 +181,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [lastVariants, setLastVariants] = useState<Record<string, string | null>>({});
   const [lastRemoved, setLastRemoved] = useState<RemovedCartLine | null>(null);
   const [stockNotice, setStockNotice] = useState<StockChange[] | null>(null);
+  const [bundles, setBundles] = useState<CartBundle[]>(loadCartBundles);
+  const [bundleProblems, setBundleProblems] = useState<Record<string, CartBundleProblem>>({});
   // The cart as last rendered — read (outside any state updater, which
   // StrictMode runs twice) to remember a line just before it's removed.
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const bundlesRef = useRef(bundles);
+  bundlesRef.current = bundles;
   const removalIdRef = useRef(0);
 
   useEffect(() => {
@@ -160,6 +198,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // Non-persistent, but the cart still works for this session.
     }
   }, [items]);
+
+  useEffect(() => {
+    try {
+      if (bundles.length === 0) localStorage.removeItem(BUNDLES_KEY);
+      else localStorage.setItem(BUNDLES_KEY, JSON.stringify(bundles));
+    } catch {
+      // Non-persistent, but the cart still works for this session.
+    }
+  }, [bundles]);
 
   const addItem = useCallback(
     (productId: string, price: number, variant?: CartLineVariant | null, quantity = 1) => {
@@ -226,6 +273,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const undoRemove = useCallback(() => {
     if (!lastRemoved) return;
+    if (lastRemoved.bundle) {
+      const { bundle, index } = lastRemoved;
+      setBundles((prev) => withBundleRestored(prev, bundle, index));
+      setLastRemoved(null);
+      return;
+    }
     const { item, index } = lastRemoved;
     setItems((prev) => {
       // If the same line was added again meanwhile, Undo still restores the
@@ -239,24 +292,97 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const dismissRemoved = useCallback(() => setLastRemoved(null), []);
 
+  /** Remembers a bundle that's about to be removed, for Undo. */
+  const rememberBundleRemoval = useCallback((bundleId: string) => {
+    const index = bundlesRef.current.findIndex((b) => b.bundleId === bundleId);
+    if (index === -1) return;
+    removalIdRef.current += 1;
+    setLastRemoved({ id: removalIdRef.current, bundle: bundlesRef.current[index], index });
+  }, []);
+
+  const addBundle = useCallback((bundle: CartBundle) => {
+    setBundles((prev) => withBundleAdded(prev, bundle));
+  }, []);
+
+  const removeBundle = useCallback(
+    (bundleId: string) => {
+      rememberBundleRemoval(bundleId);
+      setBundles((prev) => withBundleQuantity(prev, bundleId, 0));
+      setBundleProblems((prev) => {
+        if (!(bundleId in prev)) return prev;
+        const next = { ...prev };
+        delete next[bundleId];
+        return next;
+      });
+    },
+    [rememberBundleRemoval]
+  );
+
+  const updateBundleQuantity = useCallback(
+    (bundleId: string, quantity: number) => {
+      if (quantity <= 0) {
+        removeBundle(bundleId);
+        return;
+      }
+      setBundles((prev) => withBundleQuantity(prev, bundleId, quantity));
+    },
+    [removeBundle]
+  );
+
+  const markBundlesGone = useCallback((bundleIds: readonly string[]) => {
+    setBundleProblems((prev) => {
+      const next: Record<string, CartBundleProblem> = {};
+      for (const [id, problem] of Object.entries(prev)) if (problem !== 'gone') next[id] = problem;
+      for (const id of bundleIds) next[id] = 'gone';
+      return next;
+    });
+  }, []);
+
   const clearCart = useCallback(() => {
     setItems([]);
+    setBundles([]);
+    setBundleProblems({});
     setLastRemoved(null);
     setStockNotice(null);
   }, []);
 
-  const applyStockChanges = useCallback((changes: StockChange[]) => {
-    if (changes.length === 0) return;
-    setItems((prev) =>
-      prev
-        .map((item) => {
-          const change = changes.find((c) => sameLine(item, c.productId, c.variantId));
-          return change ? { ...item, quantity: Math.min(item.quantity, change.available) } : item;
+  // Batch 81: bundles too. A bundle the stock covers fewer of is lowered
+  // (named in the "just sold out" message); one it no longer covers at all
+  // stays in the cart as sold out until it is removed.
+  const applyStockChanges = useCallback((changes: StockChange[], bundleChanges: readonly BundleStockChange[] = []) => {
+    if (changes.length === 0 && bundleChanges.length === 0) return;
+    if (changes.length > 0) {
+      setItems((prev) =>
+        prev
+          .map((item) => {
+            const change = changes.find((c) => sameLine(item, c.productId, c.variantId));
+            return change ? { ...item, quantity: Math.min(item.quantity, change.available) } : item;
+          })
+          .filter((item) => item.quantity > 0)
+      );
+    }
+    const lowered = bundleChanges.filter((c) => c.available > 0);
+    if (lowered.length > 0) {
+      setBundles((prev) =>
+        prev.map((b) => {
+          const change = lowered.find((c) => c.bundleId === b.bundleId);
+          return change ? { ...b, quantity: Math.min(b.quantity, change.available) } : b;
         })
-        .filter((item) => item.quantity > 0)
-    );
+      );
+    }
+    if (bundleChanges.length > 0) {
+      setBundleProblems((prev) => {
+        const next = { ...prev };
+        for (const c of bundleChanges) if (c.available === 0 && next[c.bundleId] !== 'gone') next[c.bundleId] = 'sold-out';
+        return next;
+      });
+    }
     setLastRemoved(null);
-    setStockNotice(changes);
+    const notice = [
+      ...changes,
+      ...lowered.map((c): StockChange => ({ productId: `bundle:${c.bundleId}`, variantId: null, name: c.name, label: null, available: c.available })),
+    ];
+    if (notice.length > 0) setStockNotice(notice);
   }, []);
 
   const dismissStockNotice = useCallback(() => setStockNotice(null), []);
@@ -267,12 +393,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const itemCount = useMemo(
-    () => items.reduce((sum, item) => sum + item.quantity, 0),
-    [items]
+    () => items.reduce((sum, item) => sum + item.quantity, 0) + bundlePieces(bundles),
+    [items, bundles]
   );
   const subtotal = useMemo(
-    () => items.reduce((sum, item) => sum + item.quantity * item.priceAtAdd, 0),
-    [items]
+    () => items.reduce((sum, item) => sum + item.quantity * item.priceAtAdd, 0) + bundlesSubtotal(bundles),
+    [items, bundles]
   );
 
   const value = useMemo(
@@ -289,6 +415,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       applyStockChanges,
       stockNotice,
       dismissStockNotice,
+      bundles,
+      addBundle,
+      updateBundleQuantity,
+      removeBundle,
+      bundleProblems,
+      markBundlesGone,
       itemCount,
       subtotal,
     }),
@@ -305,6 +437,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       applyStockChanges,
       stockNotice,
       dismissStockNotice,
+      bundles,
+      addBundle,
+      updateBundleQuantity,
+      removeBundle,
+      bundleProblems,
+      markBundlesGone,
       itemCount,
       subtotal,
     ]

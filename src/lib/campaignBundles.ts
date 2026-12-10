@@ -64,6 +64,14 @@ export async function fetchLiveBundles(): Promise<CampaignBundle[]> {
   return parseBundles(data);
 }
 
+/** Batch 81: the same, but null when the call fails (the check before an
+ *  order is placed must not read "could not ask" as "no bundles"). */
+export async function fetchLiveBundlesOrNull(): Promise<CampaignBundle[] | null> {
+  const { data, error } = await supabase.rpc('live_campaign_bundles');
+  if (error) return null;
+  return parseBundles(data);
+}
+
 export async function fetchAdminBundles(campaignId: string): Promise<CampaignBundle[]> {
   const { data, error } = await supabase.rpc('admin_campaign_bundles', { p_campaign_id: campaignId });
   if (error) throw new Error(error.message);
@@ -71,7 +79,9 @@ export async function fetchAdminBundles(campaignId: string): Promise<CampaignBun
 }
 
 export async function saveAdminBundles(campaignId: string, bundles: readonly CampaignBundle[]): Promise<void> {
+  // Batch 81: the id lets the database keep a saved bundle's id.
   const payload = bundles.map((b) => ({
+    id: b.id,
     name: b.name.trim(),
     bundle_price: b.bundle_price,
     is_live: b.is_live,

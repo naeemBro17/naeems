@@ -392,8 +392,10 @@ test('admin editor at 360 px: Bundles box loads, checks, saves with the campaign
   expect(savedCampaign).toHaveLength(1);
   expect(savedBundles[0].p_campaign_id).toBe(CAMPAIGN_ID);
   expect(savedBundles[0].p_bundles).toEqual([
-    { name: 'Hair Care Bundle', bundle_price: 4199, is_live: false, items: [item(A), item(B), item(C)] },
-    { name: 'Shampoo + Mask', bundle_price: 2799, is_live: false, items: [item(A), item(C)] },
+    // Batch 81: a saved bundle sends its id back (it keeps it); a new one
+    // sends its list key, which never matches a saved bundle.
+    { id: HAIR.id, name: 'Hair Care Bundle', bundle_price: 4199, is_live: false, items: [item(A), item(B), item(C)] },
+    { id: expect.stringMatching(/^bundle-/), name: 'Shampoo + Mask', bundle_price: 2799, is_live: false, items: [item(A), item(C)] },
   ]);
   await expect(page).toHaveURL(/\/admin\?tab=campaigns$/);
 });

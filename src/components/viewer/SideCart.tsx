@@ -15,6 +15,9 @@ import { SideCartRoutine, countCartOpen } from './SideCartRoutine';
 import type { LimitReason } from '../../lib/sellRules';
 import { CartFreeDeliveryCard } from '../campaign/FreeDelivery';
 import type { CartItem } from '../../features/checkout/types';
+import { CartBundleCard } from '../checkout/CartBundleCard';
+import { useCartBundleLimits } from '../../hooks/useCartBundleLimits';
+import { bundlePieces, bundleProblemText } from '../../lib/cartBundles';
 
 /** Pages that never show the side cart: the cart and checkout themselves,
  *  the customer's account pages and the admin. */
@@ -113,8 +116,10 @@ export function SideCart() {
 
 function SideCartPanel({ pathname }: { pathname: string }) {
   const { open, mode, highlightKey, nudge } = useSideCart();
-  const { items, subtotal, updateQuantity, removeItem } = useCheckoutState();
+  const { items, subtotal, updateQuantity, removeItem, bundles, isEmpty, hasBundleProblem, updateBundleQuantity, removeBundle } =
+    useCheckoutState();
   const { limitOf, reasonOf } = useCartLineLimits();
+  const { bundleMax } = useCartBundleLimits();
   const { checkout, loginSheet } = useCartCheckout();
   const navigate = useAppNavigate();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -128,7 +133,7 @@ function SideCartPanel({ pathname }: { pathname: string }) {
   // open the sign-in sheet without the two history steps crossing.
   const afterCloseRef = useRef<(() => void) | null>(null);
 
-  const count = countPieces(items);
+  const count = countPieces(items) + bundlePieces(bundles.map((b) => b.bundle));
   // Batch 72: this browser's side-cart opens (the question shows on every
   // 4th). Counted before the first paint of an open; 0 while closed.
   const [openCount, setOpenCount] = useState(0);
@@ -264,6 +269,12 @@ function SideCartPanel({ pathname }: { pathname: string }) {
   };
 
   const onCheckout = () => {
+    // Batch 81: a sold-out or ended bundle is removed on the cart page first.
+    if (hasBundleProblem) {
+      afterCloseRef.current = () => navigate('/cart');
+      closeSideCart();
+      return;
+    }
     checkout((openSignIn) => {
       afterCloseRef.current = openSignIn;
       closeSideCart();
@@ -403,7 +414,7 @@ function SideCartPanel({ pathname }: { pathname: string }) {
           </div>
 
           <div className="b70-list" data-testid="side-cart-list">
-            {lines.length === 0 ? (
+            {isEmpty ? (
               <p className="b70-empty">Your cart is empty.</p>
             ) : (
               <>
@@ -479,6 +490,17 @@ function SideCartPanel({ pathname }: { pathname: string }) {
                   </div>
                 );
               })}
+              {bundles.map((b) => (
+                <CartBundleCard
+                  key={b.bundle.bundleId}
+                  bundle={b.bundle}
+                  problem={b.problem ? bundleProblemText(b.problem) : null}
+                  maxQuantity={bundleMax(b.bundle)}
+                  onQuantity={(quantity) => updateBundleQuantity(b.bundle.bundleId, quantity)}
+                  onRemove={() => removeBundle(b.bundle.bundleId)}
+                  sale={b.sale}
+                />
+              ))}
               <SideCartRoutine
                 lines={lines}
                 anchorKey={mode === 'added' ? highlightKey : null}
@@ -492,7 +514,7 @@ function SideCartPanel({ pathname }: { pathname: string }) {
             )}
           </div>
 
-          {lines.length > 0 && (
+          {!isEmpty && (
             <>
               <div className="b70-tot">
                 <span>

@@ -12,6 +12,11 @@ interface BundleCardProps {
   separateTotal: number;
   inStock: boolean;
   hiddenFromCustomers: boolean;
+  /** Batch 81: puts the whole bundle in the cart. */
+  onAdd: () => void;
+  /** Batch 81: false for a bundle customers cannot buy (switched off: the
+   *  admin's preview), so it never goes in a cart. */
+  canAdd: boolean;
 }
 
 function formatTaka(n: number): string {
@@ -22,10 +27,10 @@ function formatTaka(n: number): string {
  * Batch 80: one bundle on the campaign page (full width, above the product
  * grid). Up to 3 product photos, the bundle's name, its products, the
  * bundle price with what the same items cost one by one struck through,
- * and the stock line. No SKU, brand or category (the card rule). Batch 81
- * adds the "Add bundle" button in the empty right side of the foot.
+ * and the stock line. No SKU, brand or category (the card rule). Batch 81:
+ * the "Add bundle" button on the right of the foot (neutral, not orange).
  */
-export function BundleCard({ bundle, lines, separateTotal, inStock, hiddenFromCustomers }: BundleCardProps) {
+export function BundleCard({ bundle, lines, separateTotal, inStock, hiddenFromCustomers, onAdd, canAdd }: BundleCardProps) {
   const saving = Math.max(0, Math.round(separateTotal - bundle.bundle_price));
   const shown = lines.slice(0, 3);
   return (
@@ -57,6 +62,16 @@ export function BundleCard({ bundle, lines, separateTotal, inStock, hiddenFromCu
             <span className={`cmpb__dot${inStock ? '' : ' cmpb__dot--out'}`} aria-hidden="true" />
             {inStock ? 'In Stock' : 'Out of stock'}
           </span>
+          {inStock && canAdd ? (
+            <button type="button" className="cmpb__add" onClick={onAdd} data-testid="bundle-add">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="9" cy="20" r="1.5" />
+                <circle cx="18" cy="20" r="1.5" />
+                <path d="M2 3h3l2.5 12h11L21 7H6" />
+              </svg>
+              Add bundle
+            </button>
+          ) : null}
           {inStock ? null : <span className="cmpb__unavail">Unavailable</span>}
         </div>
         {hiddenFromCustomers ? <p className="cmpb__admin">Only you can see this bundle.</p> : null}

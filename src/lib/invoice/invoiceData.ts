@@ -10,6 +10,7 @@ import { amountInWords } from './amountInWords';
 import { lineNameWithUnits, orderItemCount, soldInUnits } from '../orderLines';
 import { sendsByCourier } from '../manualOrders';
 import { WALLET_NAMES, advanceLineLabel, isWalletMethod, orderDiscountParts } from '../advanceDiscount';
+import { groupOrderLines } from '../cartBundles';
 
 /** Steadfast parcels are booked as their standard home delivery. */
 export const STEADFAST_DELIVERY_TYPE = 'Regular';
@@ -129,6 +130,21 @@ function lineOf(name: string, variant: string | null | undefined, listPrice: num
   };
 }
 
+/** Batch 81: a bundle prints as ONE line, "Hair Care Bundle (3 products):
+ *  Shampoo, Conditioner, Hair Mask", at the bundle price; never its
+ *  products with their split prices. */
+function bundleLine(name: string, productNames: readonly string[], quantity: number, total: number): InvoiceLine {
+  const q = Math.max(1, quantity);
+  const count = productNames.length;
+  return {
+    name: `${name} (${count} ${count === 1 ? 'product' : 'products'}): ${productNames.join(', ')}`,
+    unitPrice: round2(total / q),
+    quantity: q,
+    discount: 0,
+    amount: round2(total),
+  };
+}
+
 function codNote(due: number, payLater: boolean): string {
   if (due <= 0) return 'Paid, do not collect';
   if (payLater) return 'Customer pays later';
@@ -213,10 +229,19 @@ export function invoiceFromOrder(order: OrderWithDetails, payments: OrderPayment
       area: areaOf(order.thana, order.district),
     },
     paymentLabel,
-    lines: order.items.map((item) =>
+    lines: groupOrderLines(order.items).map((row) => {
+      if (row.kind === 'bundle') {
+        return bundleLine(
+          row.name,
+          row.lines.map((l) => (l.variant_label ? `${l.product_name} (${l.variant_label})` : l.product_name)),
+          row.quantity,
+          row.total
+        );
+      }
+      const item = row.line;
       // Batch 39: a line sold in loose units prints as one item,
       // "Fish Oil 1000mg — 150 pcs", 1 × the line total.
-      soldInUnits(item)
+      return soldInUnits(item)
         ? lineOf(
             lineNameWithUnits(item.variant_label ? `${item.product_name} (${item.variant_label})` : item.product_name, item),
             null,
@@ -225,8 +250,8 @@ export function invoiceFromOrder(order: OrderWithDetails, payments: OrderPayment
             1,
             Number(item.line_total)
           )
-        : lineOf(item.product_name, item.variant_label, item.list_price, Number(item.unit_price), item.quantity, Number(item.line_total))
-    ),
+        : lineOf(item.product_name, item.variant_label, item.list_price, Number(item.unit_price), item.quantity, Number(item.line_total));
+    }),
     subtotal: Number(order.subtotal),
     deliveryFee: Number(order.delivery_fee),
     discount: orderDiscountParts(order).other,
@@ -270,7 +295,9 @@ export function invoiceFromSnapshot(order: OrderSnapshot): InvoiceData {
     orderNumber: order.orderNumber,
     invoiceNumber: `INV-${order.orderNumber}`,
     date: invoiceDate(order.placedAt),
-    itemCount: order.items.reduce((n, item) => n + item.quantity, 0),
+    itemCount:
+      order.items.reduce((n, item) => n + item.quantity, 0) +
+      (order.bundles ?? []).reduce((n, b) => n + b.quantity * b.lines.length, 0),
     consignmentId: null,
     trackingCode: null,
     deliveryType: STEADFAST_DELIVERY_TYPE,
@@ -281,9 +308,19 @@ export function invoiceFromSnapshot(order: OrderSnapshot): InvoiceData {
       area: areaOf(order.address.thana, order.address.district),
     },
     paymentLabel,
-    lines: order.items.map((item) =>
-      lineOf(item.product.name, item.variantLabel, item.listPrice, item.unitPrice, item.quantity, round2(item.unitPrice * item.quantity))
-    ),
+    lines: [
+      ...order.items.map((item) =>
+        lineOf(item.product.name, item.variantLabel, item.listPrice, item.unitPrice, item.quantity, round2(item.unitPrice * item.quantity))
+      ),
+      ...(order.bundles ?? []).map((b) =>
+        bundleLine(
+          b.name,
+          b.lines.map((l) => (l.label ? `${l.name} (${l.label})` : l.name)),
+          b.quantity,
+          b.priceAtAdd * b.quantity
+        )
+      ),
+    ],
     subtotal: Number(order.subtotal),
     deliveryFee: Number(order.zone.fee),
     discount: Number(order.discount),

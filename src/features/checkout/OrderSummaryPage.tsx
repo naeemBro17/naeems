@@ -54,6 +54,10 @@ import '../../styles/checkoutFinish.css';
 import '../../styles/batch67.css';
 import { CheckIcon, ChevronRightIcon, CopyIcon, PinIcon, TagIcon, WalletIcon } from '../../components/checkout/b67Icons';
 import { countPieces, summaryAddressLine } from '../../lib/cartTotals';
+import { useCart, type CartBundle } from '../../contexts/CartContext';
+import { fetchLiveBundlesOrNull } from '../../lib/campaignBundles';
+import { BUNDLE_COUPON_NOTE, bundlePieces, bundleProblemText, liveBundleProblem } from '../../lib/cartBundles';
+import '../../styles/batch81.css';
 
 type CheckoutPaymentMethod = 'cod' | WalletMethod;
 
@@ -80,6 +84,19 @@ async function salesUnchanged(items: CartItem[]): Promise<boolean> {
   if (!same) setLiveCampaigns(fresh);
   return same;
 }
+
+/** Batch 81: asks the database which bundles are live. The ids of cart
+ *  bundles that ended, were switched off, or changed price or products
+ *  ([] = all fine, or the question could not be asked: the database checks
+ *  again when the order is placed). */
+async function goneBundles(bundles: readonly CartBundle[]): Promise<string[]> {
+  if (bundles.length === 0) return [];
+  const live = await fetchLiveBundlesOrNull();
+  if (live === null) return [];
+  return bundles.filter((b) => liveBundleProblem(b, live) !== null).map((b) => b.bundleId);
+}
+
+const SALE_ENDED = 'Prices changed because a sale ended. Please check your total.';
 
 const WALLET_LOGOS: Record<WalletMethod, string> = {
   bkash: '/payment/bkash.png',
@@ -156,8 +173,13 @@ export function OrderSummaryPage() {
     discount,
     finalizeOrder,
     resetAfterOrder,
+    bundles,
+    isEmpty,
   } = useCheckoutState();
-  const { settings } = useProducts();
+  const { settings, products } = useProducts();
+  const { markBundlesGone } = useCart();
+  const cartBundles = bundles.map((b) => b.bundle);
+  const bundleProblem = bundles.find((b) => b.problem !== null)?.problem ?? null;
   const navigate = useNavigate();
 
   const [promoInput, setPromoInput] = useState('');
@@ -220,8 +242,8 @@ export function OrderSummaryPage() {
     );
   }
 
-  if (items.length === 0 || address.fullName.trim() === '' || address.fullAddress.trim() === '') {
-    return <Navigate to={items.length === 0 ? '/cart' : '/checkout/delivery'} replace />;
+  if (isEmpty || address.fullName.trim() === '' || address.fullAddress.trim() === '') {
+    return <Navigate to={isEmpty ? '/cart' : '/checkout/delivery'} replace />;
   }
 
   const handleApplyPromo = async (e: FormEvent) => {
@@ -275,18 +297,27 @@ export function OrderSummaryPage() {
       }
     }
     setFieldErrors({});
+    // Batch 81: a sold-out or ended bundle has to be removed first.
+    if (bundleProblem) {
+      setPlaceError(bundleProblemText(bundleProblem));
+      return;
+    }
     setIsPlacing(true);
 
     // Batch 66: a sale that ended (or was switched off) since this screen
-    // was drawn would change the total: check before placing.
-    if (!(await salesUnchanged(items))) {
+    // was drawn would change the total: check before placing. Batch 81: the
+    // cart's bundles too (ended, switched off, or a new price).
+    const [salesSame, gone] = await Promise.all([salesUnchanged(items), goneBundles(cartBundles)]);
+    if (gone.length > 0) markBundlesGone(gone);
+    if (!salesSame || gone.length > 0) {
       setIsPlacing(false);
-      setPlaceError('Prices changed because a sale ended. Please check your total.');
+      setPlaceError(SALE_ENDED);
       return;
     }
 
     const result = await placeOrder({
       items,
+      bundles: cartBundles,
       address,
       deliveryZone: zone.id,
       paymentMethod: method,
@@ -295,6 +326,15 @@ export function OrderSummaryPage() {
       promoCode: promo?.code ?? null,
       storeWallet: fromStore,
     });
+
+    // Batch 81: a bundle ended in the moment between the check and the order.
+    if (result.error && /bundle is no longer available/i.test(result.error)) {
+      const ended = await goneBundles(cartBundles);
+      markBundlesGone(ended.length > 0 ? ended : cartBundles.map((b) => b.bundleId));
+      setIsPlacing(false);
+      setPlaceError(SALE_ENDED);
+      return;
+    }
 
     if (result.error && isStockError(result.error)) {
       // Never the database's own words: correct the cart to what is left
@@ -333,7 +373,7 @@ export function OrderSummaryPage() {
   };
 
   const totalLabel = fullyPaid ? 'Left to pay' : method === 'cod' ? PAY_ON_DELIVERY_LABEL : 'Total payment';
-  const pieceCount = countPieces(items);
+  const pieceCount = countPieces(items) + bundlePieces(cartBundles);
   const addressLine = summaryAddressLine(address);
   const copyNumber = () => {
     const number = settings.shop_bkash_number.trim();
@@ -469,6 +509,28 @@ export function OrderSummaryPage() {
                 </li>
               );
             })}
+            {bundles.map(({ bundle, problem }) => {
+              const first = products.find((p) => p.id === bundle.lines[0]?.productId);
+              const image = first ? cardImage(first) : null;
+              return (
+                <li key={bundle.bundleId} className="b67-it" data-testid="summary-bundle">
+                  <span className="b67-it__th">
+                    {image && <img src={image} alt="" width={52} height={52} loading="lazy" decoding="async" />}
+                    <span className="b67-it__q">{bundle.quantity}</span>
+                  </span>
+                  <span className="b81-sum">
+                    <span className="b81-sum__n">{bundle.name}</span>
+                    <span className="b81-sum__list">{bundle.lines.map((l) => (l.label ? `${l.name} ${l.label}` : l.name)).join(', ')}</span>
+                    {problem && (
+                      <span className="b81-sum__list" role="alert" data-testid="summary-bundle-problem">
+                        {bundleProblemText(problem)}
+                      </span>
+                    )}
+                  </span>
+                  <span className="b67-it__p">{formatTaka(bundle.priceAtAdd * bundle.quantity)}</span>
+                </li>
+              );
+            })}
           </ul>
         </section>
 
@@ -519,6 +581,11 @@ export function OrderSummaryPage() {
           {promo && promoBase <= 0 && !promoError && (
             <p className="b67-hint" data-testid="promo-all-on-sale">
               {ALL_ON_SALE}
+            </p>
+          )}
+          {bundles.length > 0 && (
+            <p className="b81-note" data-testid="promo-bundle-note">
+              {BUNDLE_COUPON_NOTE}
             </p>
           )}
           {promo && discount > 0 && savings && (

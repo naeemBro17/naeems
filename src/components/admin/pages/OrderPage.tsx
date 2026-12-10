@@ -801,6 +801,11 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                             item.reason ? ` (${DISCOUNT_REASON_LABELS[item.reason]})` : ''
                           }`}
                       </span>
+                      {item.bundle_name && (
+                        <span className="adm-oitem__sub" data-testid="order-item-bundle">
+                          Bundle: {item.bundle_name}
+                        </span>
+                      )}
                       {canSeeCosts && noPriceItems.includes(item.id) && (
                         <span className="adm-oitem__noprice" data-testid="order-item-no-price">
                           <i aria-hidden="true" />

@@ -678,6 +678,10 @@ export interface OrderItem {
   /** Fix 74.6: which lot(s) this line came from (admin Order page only;
    *  filled after loading, never read from order_items). */
   lotCodes?: readonly string[] | null;
+  /** Batch 81: the bundle this line was bought in (null / missing = none;
+   *  emptied if the bundle is deleted later), and its name then. */
+  bundle_id?: string | null;
+  bundle_name?: string | null;
 }
 
 /** One row of an order's status timeline. */

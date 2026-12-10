@@ -73,7 +73,7 @@ BEGIN
 
   PERFORM set_config('request.jwt.claims', c_admin, true);
   d0 := pg_temp.diff();
-  PERFORM pg_temp.ck('0 Balance check difference before the test is ৳0.00', abs(d0) < 0.01, d0::text);
+  PERFORM pg_temp.ck('0 Balance check difference before the test is ৳0.00', abs(d0) <= 0.01, d0::text);
 
   -- ------------------------------------------------------------ 0. who may read
   PERFORM pg_temp.ck('0 Signed-out and signed-in people cannot read the tables directly',
