@@ -6,6 +6,7 @@ import { AdminIcon } from '../ui/AdminIcon';
 import { MoneyInput } from '../../shared/MoneyInput';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { CampaignCardPreview } from '../../campaign/CampaignCard';
+import { bundlesToEditor, CampaignBundlesBox, editorBundleProblem, editorToBundles, withoutProduct, type EditorBundle } from './CampaignBundlesBox';
 import { countdownLeft } from '../../campaign/useCountdown';
 import { useProducts } from '../../../contexts/ProductContext';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -15,7 +16,9 @@ import type { BelowCostInput } from '../../../lib/smart/belowCost';
 import { moneyText } from '../../../lib/money/format';
 import { productSearchGroups, searchProductGroups, type SellableOption, type SellableProduct } from '../../../lib/manualOrderSearch';
 import { dropBlock, floorPercent, moveBlock, type CampaignMode, type CampaignStyle } from '../../../lib/campaigns';
+import { fetchAdminBundles, saveAdminBundles } from '../../../lib/campaignBundles';
 import '../../../styles/batch78-admin.css';
+import '../../../styles/batch80-admin.css';
 import {
   addBlockOnTop,
   BUTTON_LABEL_MAX,
@@ -39,6 +42,9 @@ import {
 } from '../../../lib/campaignsAdmin';
 
 const NAME_MAX = 40;
+/** Batch 80: asks admin_campaign_bundles() about no campaign, only to learn
+ *  whether migration-080 is run (a new campaign has no id yet). */
+const NO_CAMPAIGN = '00000000-0000-0000-0000-000000000000';
 /** Batch 78: how long a newly added product stays highlighted (ms). */
 const NEW_HIGHLIGHT_MS = 1600;
 
@@ -103,6 +109,14 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
   const [slug, setSlug] = useState<string | null>(null);
   const [batch78Ready, setBatch78Ready] = useState<boolean | null>(null);
   const [newProductId, setNewProductId] = useState<string | null>(null);
+  // Batch 80
+  const [bundles, setBundles] = useState<EditorBundle[]>([]);
+  const [bundleStatus, setBundleStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
+  const [savedBundleCount, setSavedBundleCount] = useState(0);
+  const [showBundleProblems, setShowBundleProblems] = useState(false);
+  /** A new campaign saved while its bundles were not: later saves update it
+   *  instead of making a second campaign. */
+  const [savedId, setSavedId] = useState<string | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
   const dragRef = useRef<{ index: number; pointerId: number } | null>(null);
 
@@ -162,6 +176,28 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
     // makeBlock reads the products, which this waits for (once).
   }, [campaignId, loaded, products.length]);
 
+  // Batch 80: the campaign's bundles, once the campaign (and so its
+  // products) is in the editor. A failed call = migration-080 not run.
+  useEffect(() => {
+    if (campaignId === null || !loaded || notFound) return undefined;
+    let alive = true;
+    fetchAdminBundles(campaignId).then(
+      (saved) => {
+        if (!alive) return;
+        setBundles(bundlesToEditor(saved, blocks));
+        setSavedBundleCount(saved.length);
+        setBundleStatus('ready');
+      },
+      () => {
+        if (alive) setBundleStatus('missing');
+      }
+    );
+    return () => {
+      alive = false;
+    };
+    // blocks are read once, as loaded (later edits never reload the bundles).
+  }, [campaignId, loaded, notFound]);
+
   // A new campaign: the list tells whether migration-078 is run (for the hint).
   useEffect(() => {
     if (campaignId !== null) return undefined;
@@ -169,6 +205,14 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
     void fetchAdminCampaigns().then((result) => {
       if (alive) setBatch78Ready(result.batch78Ready);
     });
+    fetchAdminBundles(NO_CAMPAIGN).then(
+      () => {
+        if (alive) setBundleStatus('ready');
+      },
+      () => {
+        if (alive) setBundleStatus('missing');
+      }
+    );
     return () => {
       alive = false;
     };
@@ -244,6 +288,17 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
     setQuery('');
     setAdding(false);
   };
+  const changeBundles = (next: EditorBundle[]) => {
+    setBundles(next);
+    markDirty();
+  };
+  // Batch 80: a product leaving the campaign leaves its bundles too (the
+  // database refuses a bundle product that is not in the campaign).
+  const removeBlock = (bi: number) => {
+    const productId = blocks[bi].productId;
+    changeBlocks(blocks.filter((_, i) => i !== bi));
+    setBundles((current) => withoutProduct(current, productId));
+  };
   const setRowPrice = (bi: number, ri: number, value: string) =>
     changeBlocks(blocks.map((b, i) => (i === bi ? { ...b, rows: b.rows.map((r, j) => (j === ri ? { ...r, price: value } : r)) } : b)));
 
@@ -302,9 +357,25 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
       showToast(problem);
       return;
     }
+    // Batch 80: a bundle with a problem stops the whole save (nothing is
+    // half saved); the message sits under that bundle.
+    const badBundle = bundles.findIndex((b) => editorBundleProblem(b, blocks, mode, percent) !== null);
+    if (badBundle >= 0) {
+      setShowBundleProblems(true);
+      showToast('Check the bundles.');
+      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.requestAnimationFrame(() =>
+        document
+          .querySelectorAll('[data-testid="campaign-bundle"]')
+          [badBundle]?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+      );
+      return;
+    }
+    setShowBundleProblems(false);
+    const editId = campaignId ?? savedId;
     setSaving(true);
     const result = await saveCampaign({
-      ...(campaignId ? { id: campaignId } : {}),
+      ...(editId ? { id: editId } : {}),
       name: name.trim(),
       style,
       discount_mode: mode,
@@ -316,12 +387,29 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
       free_delivery_from: freeFrom === 'bad' ? null : freeFrom,
       items: blocksToItems(blocks, mode),
     });
-    setSaving(false);
     if (result.error) {
+      setSaving(false);
       setError(result.error);
       showToast(result.error);
       return;
     }
+    // Batch 80: the bundles, once the campaign (and so its id) is saved.
+    // Skipped when there were none and are none, so a shop without the
+    // Batch 80 SQL saves campaigns exactly as before.
+    const savedCampaignId = result.id ?? editId;
+    if (savedCampaignId && (bundles.length > 0 || savedBundleCount > 0)) {
+      try {
+        await saveAdminBundles(savedCampaignId, editorToBundles(bundles, savedCampaignId));
+      } catch (e) {
+        setSaving(false);
+        setSavedId(savedCampaignId);
+        const message = `The campaign is saved, but its bundles are not: ${e instanceof Error ? e.message : 'please try again.'}`;
+        setError(message);
+        showToast(message);
+        return;
+      }
+    }
+    setSaving(false);
     markClean();
     showToast('Campaign saved');
     leave(onDone);
@@ -649,7 +737,7 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
                           <path d="M6 9l6 6 6-6" />
                         </svg>
                       </button>
-                      <button type="button" aria-label={`Remove ${b.name}`} onClick={() => changeBlocks(blocks.filter((_, i) => i !== bi))} data-testid="campaign-remove">
+                      <button type="button" aria-label={`Remove ${b.name}`} onClick={() => removeBlock(bi)} data-testid="campaign-remove">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                           <path d="M6 6l12 12M18 6L6 18" />
                         </svg>
@@ -666,6 +754,16 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
             )}
             <footer className="cmpa-foot adm-only-desktop">{dockLead}</footer>
           </section>
+
+          <CampaignBundlesBox
+            blocks={blocks}
+            mode={mode}
+            percent={percent}
+            bundles={bundles}
+            status={bundleStatus}
+            showProblems={showBundleProblems}
+            onChange={changeBundles}
+          />
 
           {campaignId && (
             <button type="button" className="cmpa-delete" onClick={() => setConfirmDelete(true)} data-testid="campaign-delete">

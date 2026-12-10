@@ -1,0 +1,239 @@
+# Batch 80 Report: Campaign bundles, part 1
+
+Branch: feature/batch-80-campaign-bundles · Version 1.80.0
+Checks: npm run verify:quick (build, all unit tests, e2e/batch-80 + batch-66 + fix-74-5), then the full npm run verify once (result at the end of this report).
+Screenshots at 360 px: reports/batch-80-screens/
+
+## 1. What I did
+
+Task 1: Database. New file supabase/migration-080-batch80-campaign-bundles.sql: two new tables (campaign_bundles, campaign_bundle_items) and three new functions (live_campaign_bundles, admin_campaign_bundles, admin_save_campaign_bundles), exactly as in the spec. Nothing that already existed was changed. Before writing it I checked the live database: campaigns, campaign_items and product_variants exist, and there is exactly one is_admin() function (the one Batch 66 uses). The undo file is supabase/migration-080-batch80-campaign-bundles-undo.sql. I have NOT run the migration on the live shop. The database test runs it inside a transaction that is always undone, and afterwards I checked that nothing was left behind (no tables, no functions, no test products).
+
+Task 2: Helpers. src/lib/campaignBundles.ts holds the bundle types, reading and saving, and the math: the "bought separately" total, the saving, and the four save problems (no name, fewer than 2 products, no price, not cheaper). Unit tests are in src/lib/campaignBundles.test.ts. One small helper is in src/lib/campaignBundleView.ts, with its own tests. It turns a bundle into what the card shows: names (with the size, if one was chosen), photos, stock and the separate total.
+
+Task 3: Admin. The campaign editor has a new "Bundles" box under Products. Each bundle has a name, its products (each with its campaign price and a Remove button), "Add product" (a list of this campaign's products only; a product with sizes shows one line per size, and anything already in the bundle is greyed out), the bundle price, a live line ("Bought separately ৳4,497. Customer saves ৳298." or, in red, "Bundle price must be lower than ৳4,497."), and "Remove bundle". "Add bundle" sits under the cards. All of these buttons are neutral; "Save campaign" stays the only orange button. Bundles are saved with the campaign. A bundle with a problem stops the whole save, and the message appears under that bundle. If you remove a product from the campaign, it is also taken out of any bundle that used it, and that bundle shows the note from the spec.
+
+Task 4: Campaign page. Bundle cards sit between the chip row and the product grid, full width. A "Bundles" chip appears after "All" only when the campaign has at least one bundle. Selecting it shows only the bundles; "All" shows the bundles first, then the grid. The card follows the approved mockup: up to 3 photos, the "Bundle, 3 products" tag, name, product names (2 lines at most), the price in near-black bold (white in dark mode), the struck-through separate total and "Save ৳298" on one line, and "In Stock" (or a faded card with "Out of stock" and "Unavailable"). Colours come from the product card's own colour variables. There is no orange and no animation. If the bundle call fails, or the SQL has not been run yet, the page looks exactly as it did before.
+
+Visibility: customers see nothing new in this batch. Every bundle is saved with is_live = false, and only an admin gets switched-off bundles from the database, shown with the line "Only you can see this bundle."
+
+Tests: e2e/batch-80.spec.ts (6 tests) and e2e/sql/batch-80.sql (25+ database checks, always undone). The screens use made-up products and bundles that exist only inside the test browser. Nothing is written to Supabase, and no real Storage file is downloaded.
+
+## 2. SQL Naeem must run in Supabase
+
+Paste the whole file supabase/migration-080-batch80-campaign-bundles.sql into the Supabase SQL Editor and run it. It is safe to run more than once. Full text:
+
+```sql
+-- Batch 80: campaign bundles (part 1: store and show; buying comes in Batch 81).
+-- Safe to run more than once.
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS campaign_bundles (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  campaign_id   uuid NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+  name          text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 60),
+  bundle_price  numeric(10,2) NOT NULL CHECK (bundle_price > 0),
+  is_live       boolean NOT NULL DEFAULT false,
+  sort_order    integer NOT NULL DEFAULT 0,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS campaign_bundles_campaign ON campaign_bundles (campaign_id);
+
+CREATE TABLE IF NOT EXISTS campaign_bundle_items (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  bundle_id   uuid NOT NULL REFERENCES campaign_bundles(id) ON DELETE CASCADE,
+  product_id  uuid NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  variant_id  uuid REFERENCES product_variants(id) ON DELETE CASCADE,
+  quantity    integer NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 10),
+  sort_order  integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS campaign_bundle_items_bundle ON campaign_bundle_items (bundle_id);
+
+ALTER TABLE campaign_bundles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE campaign_bundle_items ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON campaign_bundles, campaign_bundle_items FROM anon, authenticated;
+GRANT ALL ON campaign_bundles, campaign_bundle_items TO service_role;
+-- Nobody reads or writes these tables directly: only the functions below.
+
+-- Bundles of campaigns that are live right now.
+-- Customers get only bundles with is_live = true. An admin also gets the
+-- ones still switched off, so Naeem can preview them.
+CREATE OR REPLACE FUNCTION live_campaign_bundles()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(jsonb_agg(x.j ORDER BY x.campaign_id, x.sort_order, x.id), '[]'::jsonb)
+  FROM (
+    SELECT b.id, b.campaign_id, b.sort_order,
+           jsonb_build_object(
+             'id', b.id,
+             'campaign_id', b.campaign_id,
+             'name', b.name,
+             'bundle_price', b.bundle_price,
+             'is_live', b.is_live,
+             'items', COALESCE((
+               SELECT jsonb_agg(jsonb_build_object(
+                        'product_id', i.product_id,
+                        'variant_id', i.variant_id,
+                        'quantity', i.quantity)
+                      ORDER BY i.sort_order, i.id)
+               FROM campaign_bundle_items i WHERE i.bundle_id = b.id), '[]'::jsonb)) AS j
+    FROM campaign_bundles b
+    JOIN campaigns c ON c.id = b.campaign_id
+    WHERE c.is_enabled AND c.starts_at <= now() AND now() < c.ends_at
+      AND (b.is_live OR is_admin())
+  ) x;
+$$;
+REVOKE ALL ON FUNCTION live_campaign_bundles() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION live_campaign_bundles() TO anon, authenticated;
+
+-- Admin: every bundle of one campaign (live or not, campaign live or not).
+CREATE OR REPLACE FUNCTION admin_campaign_bundles(p_campaign_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NOT is_admin() THEN
+    RAISE EXCEPTION 'Only the Super Admin can manage campaigns.';
+  END IF;
+  RETURN (
+    SELECT COALESCE(jsonb_agg(x.j ORDER BY x.sort_order, x.id), '[]'::jsonb)
+    FROM (
+      SELECT b.id, b.sort_order,
+             jsonb_build_object(
+               'id', b.id,
+               'campaign_id', b.campaign_id,
+               'name', b.name,
+               'bundle_price', b.bundle_price,
+               'is_live', b.is_live,
+               'items', COALESCE((
+                 SELECT jsonb_agg(jsonb_build_object(
+                          'product_id', i.product_id,
+                          'variant_id', i.variant_id,
+                          'quantity', i.quantity)
+                        ORDER BY i.sort_order, i.id)
+                 FROM campaign_bundle_items i WHERE i.bundle_id = b.id), '[]'::jsonb)) AS j
+      FROM campaign_bundles b
+      WHERE b.campaign_id = p_campaign_id
+    ) x
+  );
+END;
+$$;
+REVOKE ALL ON FUNCTION admin_campaign_bundles(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION admin_campaign_bundles(uuid) TO authenticated;
+
+-- Admin: replace ALL bundles of one campaign in one go (same shape as
+-- what admin_campaign_bundles returns, without the ids).
+-- Rules checked here: at least 2 item rows per bundle, and every product
+-- must already be an item of this campaign.
+CREATE OR REPLACE FUNCTION admin_save_campaign_bundles(p_campaign_id uuid, p_bundles jsonb)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  b jsonb;
+  it jsonb;
+  v_bundle_id uuid;
+  v_order int := 0;
+  v_item_order int;
+  v_count int;
+BEGIN
+  IF NOT is_admin() THEN
+    RAISE EXCEPTION 'Only the Super Admin can manage campaigns.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM campaigns WHERE id = p_campaign_id) THEN
+    RAISE EXCEPTION 'Campaign not found.';
+  END IF;
+  IF jsonb_typeof(p_bundles) <> 'array' THEN
+    RAISE EXCEPTION 'Bundles must be a list.';
+  END IF;
+
+  DELETE FROM campaign_bundles WHERE campaign_id = p_campaign_id;
+
+  FOR b IN SELECT * FROM jsonb_array_elements(p_bundles) LOOP
+    v_count := COALESCE(jsonb_array_length(b->'items'), 0);
+    IF v_count < 2 THEN
+      RAISE EXCEPTION 'A bundle needs at least 2 products.';
+    END IF;
+
+    INSERT INTO campaign_bundles (campaign_id, name, bundle_price, is_live, sort_order)
+    VALUES (p_campaign_id,
+            btrim(b->>'name'),
+            (b->>'bundle_price')::numeric,
+            COALESCE((b->>'is_live')::boolean, false),
+            v_order)
+    RETURNING id INTO v_bundle_id;
+    v_order := v_order + 1;
+
+    v_item_order := 0;
+    FOR it IN SELECT * FROM jsonb_array_elements(b->'items') LOOP
+      IF NOT EXISTS (
+        SELECT 1 FROM campaign_items ci
+        WHERE ci.campaign_id = p_campaign_id AND ci.product_id = (it->>'product_id')::uuid
+      ) THEN
+        RAISE EXCEPTION 'Every bundle product must be part of this campaign.';
+      END IF;
+      INSERT INTO campaign_bundle_items (bundle_id, product_id, variant_id, quantity, sort_order)
+      VALUES (v_bundle_id,
+              (it->>'product_id')::uuid,
+              NULLIF(it->>'variant_id', '')::uuid,
+              COALESCE((it->>'quantity')::int, 1),
+              v_item_order);
+      v_item_order := v_item_order + 1;
+    END LOOP;
+  END LOOP;
+END;
+$$;
+REVOKE ALL ON FUNCTION admin_save_campaign_bundles(uuid, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION admin_save_campaign_bundles(uuid, jsonb) TO authenticated;
+
+COMMIT;
+```
+
+Until it is run: the editor's Bundles box shows "Run the Batch 80 SQL in Supabase first, or bundles cannot be saved." Campaigns still save exactly as before, and the campaign page shows no bundles.
+
+## 3. What I could not finish
+
+Nothing from the spec is left. Buying bundles (cart, checkout, orders, stock) is Batch 81, as planned.
+
+## 4. What I found along the way
+
+- e2e/batch-66.sql check "0 Balance check difference before the test is ৳0.00" fails on the live data because the live Money balance is off by exactly ৳0.01. Batch 79 made the shop treat ৳0.01 as matching, but this older test still requires less than ৳0.01. This is not caused by Batch 80 (no money code was touched). The fix is one character in the test (`< 0.01` to `<= 0.01`). I left it alone because it is outside this batch.
+- Saving a campaign and saving its bundles are two separate database calls. If the campaign saves but the bundles do not (for example, the network drops), the editor says so ("The campaign is saved, but its bundles are not: ...") and stays open. Pressing Save again updates that same campaign and does not make a second one. Making both one transaction would mean changing admin_save_campaign, which the spec said not to touch.
+- The database only checks that a bundle product is in the campaign. It does not check that the chosen size is on sale, or that the bundle price is below the separate total. The editor checks both before saving. Batch 81's place_order must check the price itself, never trust the stored number alone.
+
+Risks for Batch 81:
+- Cart lines: a bundle must be one locked line (or a group of lines with one bundle id) that cannot be split, changed in quantity one product at a time, or partly removed. The cart's "just sold out" re-check removes single lines today. It must remove the whole bundle instead.
+- Stock cutting: with Inventory mode ON, the order_items triggers take units from lots line by line. A bundle must become one order_items row per product (each with its own product_id / variant_id), so lots, order_item_lots and order_item_costs keep working per product. Cancel, return and edit must give back every product of the bundle.
+- Price split: the bundle discount (for example ৳298) must be split across the 3 order lines so their unit prices add up to exactly the bundle price. Use whole taka, and put the rounding leftover on the last line. Profit per product depends on this split.
+- Promo code and advance discount: these already skip campaign lines (promoBase / v_promo_base). Bundle lines must be skipped the same way, or a customer gets the bundle discount plus a code.
+- Free delivery "from" amount: decide whether bundle lines count at the bundle price (they probably should).
+- A product can be in a bundle and also bought on its own. Order limits (the customer limit per product) must count both together.
+- If Naeem changes a product's campaign price after making a bundle, the saving shown to customers changes. Batch 81 could warn in the editor when a bundle stops being cheaper.
+
+## 5. Design decisions
+
+- Bundles are invisible to customers until Batch 81: every bundle saves with is_live = false, and the editor has no switch for it. The editor sends is_live back exactly as the database gave it (tested).
+- The existing "Combos" chip was kept as it is. "Bundles" is a separate chip, placed right after "All", and only shown when the campaign has a bundle.
+- Quantity is fixed at 1 in the editor for now. The same product and size can't be added twice. The same product in two different sizes is allowed.
+- In the editor, the "bought separately" total uses the prices on screen (what the campaign will charge once saved), not the shop's live price. The campaign being edited may not be live yet, or may have unsaved price changes. To do this, bundleSeparateTotal takes an optional pricer. The shop page uses the default (shopPrice), exactly as in the spec.
+- Sizes the admin can pick: in "Own price each" mode, only the sizes that have a sale price; if none has one yet, every size. In "Same %" mode, every size.
+- A bundle with a product (or size) that is no longer in the shop (deleted or switched off) is not shown on the campaign page at all, because a bundle is locked. On load, the editor takes such products out and shows the note.
+- The card's photo boxes have a white background, the same as the product card, because product photos are composited onto white.
+- When fewer than 2 products are in the campaign but bundles still exist (because you removed products), the bundles stay visible with their messages, so nothing hidden can block Save.
+- The bundle code was added to the editor as its own component (CampaignBundlesBox.tsx), so the existing editor code changed as little as possible.
+
+## 6. Industry-level suggestions
+
+1. Bundle pages and sharing (medium): a bundle has no page or link of its own yet. A shareable link ("Hair Care Bundle, save ৳298") would help WhatsApp and Facebook selling, which is how most orders start.
+2. Show "Part of a bundle, save more" on the product page (small): a customer who opens one product does not know a cheaper bundle exists. That is a missed upsell.
+3. Bundle stats (small): Batch 81 could add "bundles sold" and "given off through bundles" to the campaign list, like the existing campaign stats, so Naeem can see whether bundles actually sell.
+4. Bundle photo (small to medium): a single composed photo of the 3 products looks more premium than 3 cropped tiles. An optional "bundle photo" upload would let Naeem use a styled shot.

@@ -81,3 +81,32 @@
 .cmp-ended h1 { margin: 0; font-size: 22px; font-weight: 800; color: var(--color-text-primary); }
 .cmp-ended p { margin: 0; font-size: 14px; color: var(--color-text-secondary); }
 .cmp-ended__icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text-secondary); }
+
+/* Batch 80: bundle cards on the campaign page (full width, above the grid).
+   Colours are the product card's own: surface, border, near-black bold
+   price (white in dark mode), the same stock dots and save pill. No orange,
+   no animation. */
+.cmpb-list { display: flex; flex-direction: column; }
+.cmpb { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 18px; overflow: hidden; margin: 0 0 10px; }
+.cmpb--out { opacity: 0.4; }
+.cmpb__imgs { position: relative; display: grid; gap: 2px; background: var(--color-border); }
+.cmpb__imgs--1 { grid-template-columns: 1fr; }
+.cmpb__imgs--2 { grid-template-columns: 1fr 1fr; }
+.cmpb__imgs--3 { grid-template-columns: 1fr 1fr 1fr; }
+/* Product photos are composited onto white, as on the product card. */
+.cmpb__im { aspect-ratio: 1 / 1.1; background: #FFFFFF; overflow: hidden; }
+.cmpb__im img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cmpb__tag { position: absolute; left: 8px; top: 8px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 11px; padding: 3px 9px; border-radius: 12px; }
+.cmpb__body { padding: 10px 12px 12px; }
+.cmpb__name { font-size: 14px; font-weight: 500; line-height: 1.3; margin: 0; color: var(--color-text-primary); overflow-wrap: break-word; }
+.cmpb__sub { font-size: 12px; color: var(--color-text-muted); margin: 2px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+.cmpb__price { font-family: var(--font-price); font-size: 20px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.15; color: var(--color-text-primary); margin-top: 6px; white-space: nowrap; }
+.cmpb__line { display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: nowrap; min-width: 0; }
+.cmpb__was { font-family: var(--font-price); font-size: 12px; color: var(--color-text-muted); text-decoration: line-through; white-space: nowrap; }
+.cmpb__save { font-size: 11px; font-weight: 700; color: var(--color-text-primary); background: var(--save-pill-bg); border: 1px solid var(--save-pill-border); border-radius: 10px; padding: 2px 8px; white-space: nowrap; }
+.cmpb__foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; min-height: 36px; }
+.cmpb__stock { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-muted); }
+.cmpb__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-stock-in); }
+.cmpb__dot--out { background: var(--color-stock-out); }
+.cmpb__unavail { font-size: 12px; color: var(--color-text-muted); }
+.cmpb__admin { font-size: 11px; color: var(--color-text-muted); margin: 8px 0 0; }
