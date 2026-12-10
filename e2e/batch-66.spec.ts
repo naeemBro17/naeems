@@ -235,6 +235,24 @@ test('Home card ticks and opens the campaign page; products in Naeem\'s order wi
   await expect(page.locator('.product-card', { hasText: B.name }).getByTestId('campaign-tag')).toHaveText('-30%');
   await expect(page.locator('.product-card', { hasText: A.name }).getByTestId('campaign-tag')).toHaveText('-20%');
   expect(await orangeCount(page, '.cmp-page'), 'no orange on the campaign page').toBe(0);
+  // Fix 85: the sorts are chips in the one row; tap on, tap again off
+  // (back to Naeem's order).
+  const az = page.getByTestId('campaign-sort-az');
+  await az.click();
+  await expect(az).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.cmp-page__grid .product-card__name')).toHaveText([A.name, B.name]);
+  await az.click();
+  await expect(az).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.cmp-page__grid .product-card__name')).toHaveText([B.name, A.name]);
+  const discount = page.getByTestId('campaign-sort-discount');
+  await az.click();
+  await discount.click();
+  await expect(discount).toHaveAttribute('aria-pressed', 'true');
+  await expect(az).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.cmp-page__grid .product-card__name')).toHaveText([B.name, A.name]);
+  await discount.click();
+  await expect(discount).toHaveAttribute('aria-pressed', 'false');
+  await page.evaluate(() => window.scrollTo(0, 0));
   await noSideScroll(page);
   for (const scheme of ['light', 'dark'] as const) {
     await setTheme(page, scheme);

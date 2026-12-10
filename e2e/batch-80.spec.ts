@@ -235,8 +235,10 @@ test('campaign page at 360 px: bundle cards above the grid, the Bundles chip, th
   const grid = await page.locator('.cmp-page__grid .product-grid').boundingBox();
   const box = await hair.boundingBox();
   if (!grid || !box) throw new Error('no grid or card');
-  expect(Math.abs(box.width - grid.width), 'the card is as wide as the grid').toBeLessThanOrEqual(1);
-  expect(Math.abs(box.x - grid.x)).toBeLessThanOrEqual(1);
+  // Fix 85: the Bundle deals section has 16 px each side, so the card is
+  // the grid's width less 32 px, centred under it.
+  expect(Math.abs(box.width - (grid.width - 32)), 'the card is as wide as its section').toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x - (grid.x + 16))).toBeLessThanOrEqual(1);
   const line = await hair.locator('.cmpb__line').boundingBox();
   const was = await hair.locator('.cmpb__was').boundingBox();
   const save = await hair.locator('.cmpb__save').boundingBox();
@@ -245,27 +247,36 @@ test('campaign page at 360 px: bundle cards above the grid, the Bundles chip, th
   expect(Math.abs(was.y + was.height / 2 - (save.y + save.height / 2))).toBeLessThanOrEqual(2);
   const overflowing = await hair.evaluate((el) => [...el.querySelectorAll('*')].filter((c) => c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).overflow === 'visible').length);
   expect(overflowing).toBe(0);
-  // The bundles come before the product grid.
-  const bundlesBottom = await page.getByTestId('campaign-bundles').evaluate((el) => el.getBoundingClientRect().bottom);
-  expect(bundlesBottom).toBeLessThanOrEqual(grid.y + 1);
+  // Fix 85: the bundles come after the product grid.
+  const bundlesTop = await page.getByTestId('campaign-bundles').evaluate((el) => el.getBoundingClientRect().top);
+  expect(bundlesTop).toBeGreaterThanOrEqual(grid.y + grid.height - 1);
 
   await noSideScroll(page);
   expect(await orangeCount(page, '[data-testid="campaign-bundles"]'), 'no orange on the bundle cards').toBe(0);
-  expect(await orangeCount(page, '.cmp-page'), 'no orange on the campaign page').toBe(0);
+  // Fix 85: the one orange element on the page is the "Bundle deals" chip.
+  const hotChip = page.getByTestId('campaign-chip-bundles');
+  expect(await hotChip.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 122, 69)');
+  expect(await orangeCount(page, '.cmp-page'), 'one orange on the campaign page: Bundle deals').toBe(1);
   for (const scheme of ['light', 'dark'] as const) {
     await setTheme(page, scheme);
     await page.getByTestId('campaign-chips').scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/campaign-bundles-360-${scheme}.png` });
     await night.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/campaign-bundle-out-360-${scheme}.png` });
-    expect(await orangeCount(page, '.cmp-page'), `no orange (${scheme})`).toBe(0);
+    expect(await orangeCount(page, '.cmp-page'), `one orange: Bundle deals (${scheme})`).toBe(1);
   }
   await setTheme(page, 'light');
 
-  // Chips: All, Bundles (only because there are bundles), then the rest.
+  // Fix 85: one row. All, Bundle deals (only because there are bundles),
+  // Biggest discount, the categories, A to Z last.
+  const row = page.getByTestId('campaign-chips').locator('button');
+  await expect(row.nth(0)).toHaveText('All');
+  await expect(row.nth(1)).toHaveText('Bundle deals');
+  await expect(row.nth(2)).toHaveText('Biggest discount');
+  await expect(row.last()).toHaveText('A to Z');
   const chips = page.getByTestId('campaign-chips').getByRole('tab');
   await expect(chips.nth(0)).toHaveText('All');
-  await expect(chips.nth(1)).toHaveText('Bundles');
+  await expect(chips.nth(1)).toHaveText('Bundle deals');
   await page.getByTestId('campaign-chip-bundles').click();
   await expect(cards).toHaveCount(2);
   await expect(page.locator('.cmp-page__grid .product-grid')).toHaveCount(0);
@@ -286,9 +297,11 @@ test('campaign page with no bundles (or a failed call) looks exactly as before',
   await expect.poll(() => calls.length).toBeGreaterThanOrEqual(1);
   await expect(page.getByTestId('campaign-bundles')).toHaveCount(0);
   await expect(page.getByTestId('campaign-chip-bundles')).toHaveCount(0);
-  // No gap: the grid is the first thing in the page's main area.
-  const first = await page.locator('.cmp-page__grid').evaluate((el) => el.firstElementChild?.className ?? '');
+  // No gap: the grid is the first thing in the page's main area (Fix 85:
+  // inside the Products section, with no heading when there are no bundles).
+  const first = await page.locator('.cmp-page__grid').evaluate((el) => el.firstElementChild?.firstElementChild?.className ?? '');
   expect(first).toContain('product-grid');
+  await expect(page.locator('.cmp-page__grid .f85-heading')).toHaveCount(0);
   await noSideScroll(page);
   await page.screenshot({ path: `${SHOTS}/campaign-no-bundles-360-light.png` });
 

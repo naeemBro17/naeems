@@ -1,0 +1,71 @@
+FIX 85 - Winter campaign page, frost background, one glass chip bar
+Branch: fix/fix-85-campaign-page (from main). Version 1.85.0.
+
+1. WHAT I DID
+- The campaign page (/campaign/<slug>) now has ONE chip row in a glass bar
+  that sticks to the top of the screen. It hides while the customer scrolls
+  down and comes back as soon as they scroll up. Order: All, Bundle deals
+  (orange, flame, soft pulse, only when the campaign has bundles), Biggest
+  discount (tap on / tap off), the categories, A to Z (tap on / tap off).
+  The old separate sort row and the "Combos" chip are gone.
+- Products come first, bundles after them, each with a small heading
+  ("Products", "Bundle deals") when the campaign has bundles. With no
+  bundles there is no heading and the page looks as before.
+- After a chip or sort tap, if the customer had scrolled past what changed,
+  the page scrolls back to it. A sort tapped on "Bundle deals" goes to All.
+- Winter style only: your snowflake picture fills the screen behind the page
+  (does not scroll), with soft snow falling and a navy vignette. Dark mode:
+  stronger vignette, dark glass bar, chips and notes. Plain and Glitter keep
+  today's background.
+- A clearer thin line between a bundle card's photos.
+- The code is exactly what you sent (CampaignPage.tsx, WinterBackdrop.tsx,
+  fix85-campaign.css).
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed.
+
+3. WHAT I COULD NOT FINISH
+Nothing. The full "npm run verify" was not run, as the task asked.
+
+4. WHAT I DID DIFFERENTLY / FOUND ALONG THE WAY
+- The picture: there was no winter-bg.webp in the repo folder or in
+  Downloads. I found "Dreamy Frosted Snowflake Winterscape.png" (1.7 MB) in
+  Downloads (the snowflake picture), and made public/campaign/winter-bg.webp
+  from it myself: 800 px wide, WebP quality 75, 43 KB. If you have a
+  different winter-bg.webp you wanted, just replace the file.
+- Bundle cards now sit 16 px in from each side (the approved CSS gives the
+  Bundle deals section 16 px padding), while the product cards run almost to
+  the screen edge. It looks like a deliberate section, so I kept it. The old
+  Batch 80 test said "bundle card as wide as the grid"; it now checks "as wide
+  as its section, centred under the grid".
+- fetchComboProductIds in src/lib/combos.ts is now not used anywhere (it fed
+  the removed "Combos" chip). Left in place; it can be deleted later.
+
+5. TESTS
+- npm run build: passed, zero errors.
+- npm run verify:quick (batch-66, batch-80, batch-81 + new fix-85):
+  build OK, vitest 1213/1213, e2e 31 passed, 0 skipped. GREEN.
+- Test changes: batch-80 now expects bundles AFTER the grid, the chip order
+  All / Bundle deals / Biggest discount / ... / A to Z, and exactly ONE
+  orange element (the Bundle deals chip). batch-66 now also taps the two
+  sort chips on and off. New e2e/fix-85.spec.ts: frost picture only on
+  Winter, bar hides on scroll down and returns on scroll up, bar sticks to
+  the top, products then bundles, sort from Bundle deals goes back to All,
+  one orange element in light and dark, and with a finger (touch) resting on
+  the chip row the page still scrolls up and down and the row scrolls
+  sideways. Everything is made up in the test browser; nothing written to
+  Supabase.
+
+6. SCREENSHOTS (reports/fix-85-screens/, 360 px, light and dark)
+winter-top, winter-scrolled-down (bar hidden), winter-scrolled-up (bar back),
+winter-bundle-deals, winter-biggest-discount, plain-top. I looked at them:
+picture behind, snow visible, vignette soft, white headings and countdown
+easy to read, cards readable in both modes, one orange element.
+
+7. INDUSTRY-LEVEL SUGGESTIONS
+- The pulsing orange chip never stops. A pulse that runs forever becomes
+  background noise. Pulsing 3 times and then staying still keeps the
+  attention without nagging. Small.
+- The snow canvas redraws every frame while the page is open. On a cheap
+  phone that uses battery. Pausing it once the customer has scrolled past
+  the hero would save power. Small.
