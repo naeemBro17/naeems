@@ -48,6 +48,13 @@ BEGIN
     'amr', json_build_array(json_build_object('method', 'password', 'timestamp', extract(epoch FROM now())::bigint)))::text;
   PERFORM set_config('request.jwt.claims', c_admin, true);
 
+  -- Fix 82: Inventory mode Off before the products are added, so their typed
+  -- stock is kept (while On, a new product's stock comes from its lots).
+  PERFORM set_config('inventory.mode_change', 'on', true);
+  UPDATE app_settings SET value = 'false' WHERE key = 'inventory_mode';
+  PERFORM set_config('inventory.mode_change', '', true);
+  PERFORM set_config('inventory.test_mode', '', true);
+
   INSERT INTO products (sku, slug, name, retail_price, stock_status, stock_quantity, is_active)
   VALUES ('E2E-B551-P-' || v_tag, 'e2e-b551-p-' || v_tag, 'E2E B551 Refill 473ml', 3500, 'in_stock', 5, true) RETURNING id INTO v_pp;
   INSERT INTO products (sku, slug, name, retail_price, stock_status, stock_quantity, is_active)

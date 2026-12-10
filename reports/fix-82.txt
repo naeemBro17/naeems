@@ -1,0 +1,262 @@
+FIX 82 - A NEW PRODUCT (OR NEW SIZE) NEVER GOT ITS STOCK CHECKED
+Branch: fix/fix-82-stock-status-sync    Version: 1.82.0
+Based on the latest main (Fix 81.1 was already merged).
+
+======================================================================
+WHAT NAEEM MUST DO
+======================================================================
+1. Run the SQL in section 2 in Supabase -> SQL Editor (the whole file, in one go).
+   The last result shows one row. On 10 Dec it would have shown (dry run, rolled back):
+     inventory_mode_on = true
+     products_wrong_before = 7,  sizes_wrong_before = 5
+     products_wrong_after  = 0,  sizes_wrong_after  = 0
+   If the "after" numbers are not 0, stop and tell me.
+2. Merge the PR.
+3. What you will see: the 7 products below, and 5 sizes, change to "Out of stock" in the
+   shop until you record a lot for them. From now on, a product or size you add while
+   Inventory mode is On starts "Out of stock" and comes in stock as soon as a lot holds
+   units (or stays buyable if you switch on "Keep selling when out of stock").
+   To undo the triggers: supabase/migration-082-fix82-stock-status-sync-undo.sql
+   (the one-time correction is not undone; it only set rows to what their lots hold).
+
+======================================================================
+1. WHAT I DID
+======================================================================
+The cause (confirmed on the live database). While Inventory mode is On, a product's stock
+number and "In stock / Out of stock" are meant to always come from its lots. The database
+re-checked them after every lot change and whenever someone edited those two fields on an
+existing product, but nothing ran when a product or size was first ADDED. The product editor
+adds a product with an empty stock number and "In stock" (the default), so a product with no
+lot stayed "In stock" for ever. That is exactly the 7 products (Arencia, Cancer Council,
+CeraVe Night Cream, Cosrx Peptide, Plunketts, Purito, Schick). The same gap also hit 5
+sizes added with "Add size": Arencia 10 ml, Cosrx 30 ml, Purito 30 ml, Beauty of Joseon
+Revive Eye Serum 10 ml and Laneige Lip Sleeping Mask 20g. All in stock in the shop with
+nothing behind them.
+
+The fix (migration-082). Two new database triggers run the same stock check the moment a
+product or a size is added. While Inventory mode is Off they do nothing (the check itself
+looks at the mode). Then the migration runs the full check over every product and size once,
+so everything already wrong is corrected the moment you run it: 7 products and 5 sizes
+change (dry run on 10 Dec; the count may differ slightly by the time you run it).
+
+Tests. A new database test (e2e/sql/fix-82.sql, run by e2e/fix-82.spec.ts, always rolled
+back) runs twice: once against the database as it is today (it proves the bug: a new
+product and a new size stay "In stock, empty"), and once with migration-082 in front of it
+(the same steps now give "Out of stock, 0"). Both runs also check: a product and a size get
+a lot, a real order sells it out, both turn "Out of stock, 0" with the sale stock movements
+written; the two "what's wrong" checks from our chat, run on the test products inside the
+transaction, find the wrong rows before and none after the one-time check; adding a product
+writes no extra Activity Log line; and with Inventory mode Off a new product keeps the stock
+number you typed. 18 checks per run, all pass.
+
+Three older tests had to change (test files only, no shop code). batch-39, batch-45 and
+batch-55-1 add made-up products with a typed stock number BEFORE they switch Inventory mode
+Off inside their own transaction. With the new trigger those products correctly start at 0
+(the live shop's mode is On), and the tests then failed ("Only 0 of E2E B45 Mask left").
+They now switch the mode Off first. All three pass both with and without migration-082.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+File: supabase/migration-082-fix82-stock-status-sync.sql (paste all of it):
+
+-- Fix 82: a new product (or a new size) never had its stock checked.
+--
+-- While Inventory mode is On, a product's stock_quantity / stock_status and a
+-- size's stock_quantity / in_stock are always worked out from its lots
+-- (inventory_sync_unit). That ran on every lot change and on an UPDATE of
+-- those columns, but nothing ran on INSERT: a product added in the product
+-- editor (or a size added with "Add size") kept stock_quantity empty and
+-- stock_status 'in_stock' with nothing in any lot, and the shop sold it as
+-- in stock.
+--
+-- 1. Two AFTER INSERT triggers run the same sync for a brand-new product row
+--    and a brand-new size row (inventory_sync_unit itself does nothing while
+--    Inventory mode is Off).
+-- 2. One sync of every product and size, run once here. It also corrects
+--    product rows of products with sizes that the Batch 39 sync (used when
+--    Inventory mode was turned On on 13 Nov) skipped on purpose, and that
+--    Batch 45 started syncing without ever re-running the sync
+--    (e.g. Plunketts Aloe Vera Gel).
+--
+-- Safe to run more than once. The last result shows how many products and
+-- sizes were wrong before and after.
+
+BEGIN;
+
+CREATE TEMP TABLE fix82_before ON COMMIT DROP AS
+SELECT
+  (SELECT count(*) FROM products p
+   WHERE p.stock_quantity IS DISTINCT FROM GREATEST(floor(inventory_units_left(p.id, NULL)::numeric / GREATEST(p.pack_size, 1))::integer, 0)
+      OR (floor(inventory_units_left(p.id, NULL)::numeric / GREATEST(p.pack_size, 1)) <= 0) IS DISTINCT FROM (p.stock_status = 'out_of_stock')) AS products_wrong,
+  (SELECT count(*) FROM product_variants v
+   WHERE v.stock_quantity IS DISTINCT FROM GREATEST(floor(inventory_units_left(v.product_id, v.id)::numeric / GREATEST(v.pack_size, 1))::integer, 0)
+      OR v.in_stock IS DISTINCT FROM (floor(inventory_units_left(v.product_id, v.id)::numeric / GREATEST(v.pack_size, 1)) > 0)) AS sizes_wrong;
+
+CREATE OR REPLACE FUNCTION inventory_sync_new_product()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM inventory_sync_unit(NEW.id, NULL);
+  RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION inventory_sync_new_variant()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM inventory_sync_unit(NEW.product_id, NEW.id);
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION inventory_sync_new_product() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION inventory_sync_new_variant() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS products_inventory_stock_new ON products;
+CREATE TRIGGER products_inventory_stock_new
+  AFTER INSERT ON products
+  FOR EACH ROW EXECUTE FUNCTION inventory_sync_new_product();
+
+DROP TRIGGER IF EXISTS product_variants_inventory_stock_new ON product_variants;
+CREATE TRIGGER product_variants_inventory_stock_new
+  AFTER INSERT ON product_variants
+  FOR EACH ROW EXECUTE FUNCTION inventory_sync_new_variant();
+
+-- One-time correction of every product and size (does nothing while
+-- Inventory mode is Off).
+SELECT inventory_sync_all();
+
+CREATE TEMP TABLE fix82_after ON COMMIT DROP AS
+SELECT
+  (SELECT count(*) FROM products p
+   WHERE p.stock_quantity IS DISTINCT FROM GREATEST(floor(inventory_units_left(p.id, NULL)::numeric / GREATEST(p.pack_size, 1))::integer, 0)
+      OR (floor(inventory_units_left(p.id, NULL)::numeric / GREATEST(p.pack_size, 1)) <= 0) IS DISTINCT FROM (p.stock_status = 'out_of_stock')) AS products_wrong,
+  (SELECT count(*) FROM product_variants v
+   WHERE v.stock_quantity IS DISTINCT FROM GREATEST(floor(inventory_units_left(v.product_id, v.id)::numeric / GREATEST(v.pack_size, 1))::integer, 0)
+      OR v.in_stock IS DISTINCT FROM (floor(inventory_units_left(v.product_id, v.id)::numeric / GREATEST(v.pack_size, 1)) > 0)) AS sizes_wrong;
+
+SELECT inventory_mode_on() AS inventory_mode_on,
+       b.products_wrong AS products_wrong_before, b.sizes_wrong AS sizes_wrong_before,
+       a.products_wrong AS products_wrong_after, a.sizes_wrong AS sizes_wrong_after
+FROM fix82_before b, fix82_after a;
+
+COMMIT;
+
+======================================================================
+3. TEST RESULTS
+======================================================================
+- npm run verify:quick: GREEN. Build OK, unit tests 1213/1213, e2e/fix-82.spec.ts passed.
+- New test, both runs: "before" 18/18 (bug reproduced), "after" 18/18 (bug fixed).
+- Dry run of migration-082 on the live database inside BEGIN ... ROLLBACK: 7 products and
+  5 sizes wrong before, 0 and 0 after. Checked afterwards: no trigger was left behind and
+  Purito is still "in_stock" on live (nothing changed).
+- Every database test (28) run once WITH migration-082 placed in front of it (a temporary
+  change to the test runner, removed afterwards; the runner file is unchanged in this
+  branch), to make sure nothing breaks after you run it:
+    - passed: 21 (after the batch-39 / 45 / 55-1 test fixes above)
+    - failed: 6 - batch-47, batch-54, batch-55, batch-62, batch-65, batch-73. All six fail
+      exactly the same way WITHOUT the migration (checked separately). They check
+      live money numbers (e.g. "balance check difference is 0.00 -> 0.01", "this month is
+      unchanged") on the live database, not stock status. Not caused by this fix.
+- Full npm run verify: NOT COMPLETED. I started it once at the end; Claude Code stopped it
+  during its first steps because this computer ran low on memory (not a test failure). I did
+  not restart it on my own. Please run "npm run verify" once yourself (or ask me to) before
+  merging; everything this fix touches is already covered by the runs above.
+
+======================================================================
+4. WHAT I FOUND ABOUT PURITO
+======================================================================
+Purito was not a second bug in the sale chain. The chain worked:
+- Its only lot ever was L-018 (24 Nov), 1 unit, for the 15 ml size.
+- In the same moment the lot was saved, it filled a waiting "sold without stock" line from
+  order NM-6134: stock_movements shows "purchase +1 (L-018)" then "sale -1 (NM-6134, Sold
+  without stock - filled)", qty_remaining went 1 -> 0, the lot trigger ran, and the 15 ml
+  size is correctly in_stock = false, stock 0 today.
+- What is still wrong is Purito's product row (the base option customers can pick) and its
+  30 ml size. Neither ever had a lot, and both were ADDED on 23 Nov, after Inventory mode
+  was turned On (13 Nov; it has never been switched Off since). Same insert gap as the
+  others. The new trigger and the one-time check fix both.
+
+A second, real gap that I found and fixed: Plunketts. Plunketts was added in July, long
+before Inventory mode, so the "new row" story does not explain it. The cause: the version
+of the stock check that ran when Inventory mode was turned On (Batch 39, 13 Nov) skipped the
+product row of every product that has sizes on purpose ("a product with options keeps its
+stock on the options"). Batch 45 (migration-046) later changed the rule so the product row is
+checked too (the base option can hold its own lots) but never re-ran the check, so
+Plunketts' own row kept its old "In stock, empty". The one-time inventory_sync_all() in
+migration-082 fixes it (no extra trigger needed: every product row is now checked on every
+change). Lesson recorded below.
+
+======================================================================
+5. admin_merge_products - DOES IT HAVE THE SAME ONE-WAY GAP?
+======================================================================
+I think it is NOT a live risk. I did not change it.
+- With Inventory mode On (the live setting): merge does not add numbers at all. It moves the
+  lots, then re-checks the target product and every one of its sizes with the same
+  inventory_sync_unit, which turns stock both On and Off. Merge refuses to run unless every
+  source size maps onto an existing target size, so no size can arrive un-checked.
+- With Inventory mode Off: it adds the source's stock to the target. The database does not
+  allow negative stock (CHECK stock_quantity >= 0), so adding can only make the number
+  bigger; "only ever turns stock back on" is correct there, not a gap.
+- One small Off-mode quirk (not a status bug): if the target's stock number is empty (not
+  tracked), the source's packs are not added anywhere. The merge result records this as
+  "added: false", so it is visible.
+
+======================================================================
+6. WHAT I COULD NOT FINISH
+======================================================================
+Nothing. I did not run the migration on the live database (only the rolled-back dry run):
+you run it.
+
+======================================================================
+7. WHAT I FOUND ALONG THE WAY
+======================================================================
+- Six database tests (batch-47, 54, 55, 62, 65, 73) fail on the live database today, with or
+  without this fix. They compare live money totals: the Money balance check is off by
+  ৳0.01 (batch-62/73) and other "unchanged" checks see live orders arriving during the run.
+  Worth a separate look; not related to stock.
+- e2e/sql/batch-60.sql and e2e/sql/batch-77-suppliers.sql are not run by any spec file, so
+  they are never tested automatically.
+- Several older tests insert products before switching Inventory mode Off. Only three of
+  them depended on the typed stock surviving (fixed above); the others pass either way.
+
+======================================================================
+8. DESIGN DECISIONS
+======================================================================
+- AFTER INSERT triggers calling inventory_sync_unit, as you asked, instead of a BEFORE INSERT
+  trigger that sets the fields directly. Same function as every other path, so there is one
+  rule. Side effect: the product editor's own "save" response still shows the values it sent;
+  the list reloads right after saving (refetch), so you see the corrected status.
+- The trigger also overrides a stock number given for a new product while Inventory mode is
+  On (10 with no lot -> 0), e.g. from a CSV import. The editor already locks that field while
+  On, and this matches the existing rule for edits (an existing product's stock number is
+  already forced to its lots).
+- The migration shows "wrong before / wrong after" counts as its last result, so you can see
+  on your phone that it worked without running a second query.
+- The undo file removes only the triggers. Undoing the one-time correction would put wrong
+  "In stock" values back, so it is deliberately not undone.
+
+======================================================================
+9. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+1. A daily "stock matches lots" self-check (medium). The two read-only checks from this fix
+   (products / sizes whose shop stock differs from their lots) could run every day and show
+   a red line on the admin Home when anything is off. This bug sat unnoticed for 2+ weeks
+   and sold products you did not have. Business impact: overselling = cancelled orders and
+   lost trust.
+2. Re-run the full stock check whenever a migration changes the stock rule (small, process).
+   Plunketts stayed wrong because Batch 45 changed the rule without re-checking existing
+   rows. Every future migration that changes inventory_sync_unit should end with
+   SELECT inventory_sync_all();
+3. Say "Out of stock until you add a lot" when adding a new product (small). While Inventory
+   mode is On the editor already locks the stock fields, but for a NEW product the locked
+   status box still shows "In stock" (the default). After this fix the product really starts
+   Out of stock, so the box should say so, otherwise it looks like the save "lost" the status.
