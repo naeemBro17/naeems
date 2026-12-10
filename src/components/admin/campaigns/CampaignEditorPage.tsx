@@ -19,6 +19,7 @@ import { dropBlock, floorPercent, moveBlock, type CampaignMode, type CampaignSty
 import { fetchAdminBundles, saveAdminBundles } from '../../../lib/campaignBundles';
 import '../../../styles/batch78-admin.css';
 import '../../../styles/batch80-admin.css';
+import '../../../styles/fix83-admin.css';
 import {
   addBlockOnTop,
   BUTTON_LABEL_MAX,
@@ -52,8 +53,10 @@ interface Props {
   /** null = a new campaign. */
   campaignId: string | null;
   onBack: () => void;
-  /** After saving or deleting: back to the list. */
+  /** After deleting: back to the list. */
   onDone: () => void;
+  /** Fix 83: a NEW campaign was saved; open its own edit page. */
+  onSaved?: (id: string) => void;
 }
 
 /** "Same %" headline from the editor's rows (the shop's rule, frozen). */
@@ -76,7 +79,7 @@ function editorHeadline(blocks: readonly EditorBlock[], mode: CampaignMode, perc
  * preview, Same % / Own price) and the products in the order the shop
  * shows them (drag the handle, or ↑ ↓). Below cost never blocks saving.
  */
-export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
+export function CampaignEditorPage({ campaignId, onBack, onDone, onSaved }: Props) {
   const { products, variantsFor } = useProducts();
   const { can } = useAuth();
   const seeCost = can('view_profit_costs');
@@ -314,10 +317,16 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
     const list = listRef.current;
     if (!drag || drag.pointerId !== e.pointerId || !list) return;
     const rows = Array.from(list.children) as HTMLElement[];
+    // Fix 83: on a PC the rows sit in 2 columns (left to right, then down).
+    // A row is "after" the finger when the finger is above its middle, or
+    // in the same band and left of its middle.
+    const twoColumns = rows.length > 1 && Math.abs(rows[0].getBoundingClientRect().top - rows[1].getBoundingClientRect().top) < 2;
     let target = rows.length - 1;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i].getBoundingClientRect();
-      if (e.clientY < r.top + r.height / 2) {
+      const above = e.clientY < r.top + r.height / 2;
+      const leftInBand = twoColumns && e.clientY < r.bottom && e.clientX < r.left + r.width / 2;
+      if (above || leftInBand) {
         target = i;
         break;
       }
@@ -412,7 +421,23 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
     setSaving(false);
     markClean();
     showToast('Campaign saved');
-    leave(onDone);
+    // Fix 83: stay on this page after saving.
+    if (campaignId === null) {
+      // A new campaign: open its own edit page, so a refresh keeps it.
+      if (savedCampaignId && onSaved) leave(() => onSaved(savedCampaignId));
+      return;
+    }
+    // Reload the bundles so each one carries its saved id: the next Save
+    // then updates them instead of making new ones.
+    if (bundles.length > 0 || savedBundleCount > 0) {
+      try {
+        const fresh = await fetchAdminBundles(campaignId);
+        setBundles(bundlesToEditor(fresh, blocks));
+        setSavedBundleCount(fresh.length);
+      } catch {
+        // The save itself worked; the next page load shows the saved bundles.
+      }
+    }
   };
 
   const copyLink = async (link: string) => {
@@ -464,7 +489,7 @@ export function CampaignEditorPage({ campaignId, onBack, onDone }: Props) {
       primary={{ label: 'Save campaign', onClick: () => void save(), busy: saving }}
     >
       <div className="cmpa-grid">
-        <section className="cmpa-box" aria-label="Details">
+        <section className="cmpa-box cmpa-box--details" aria-label="Details">
           <label className="cmpa-field">
             <span className="cmpa-label">
               Name <small>{name.length}/{NAME_MAX}</small>

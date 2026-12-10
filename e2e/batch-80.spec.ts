@@ -397,7 +397,10 @@ test('admin editor at 360 px: Bundles box loads, checks, saves with the campaign
     { id: HAIR.id, name: 'Hair Care Bundle', bundle_price: 4199, is_live: false, items: [item(A), item(B), item(C)] },
     { id: expect.stringMatching(/^bundle-/), name: 'Shampoo + Mask', bundle_price: 2799, is_live: false, items: [item(A), item(C)] },
   ]);
-  await expect(page).toHaveURL(/\/admin\?tab=campaigns$/);
+  // Fix 83: Save stays on the page.
+  await expect(page.locator('.toast-container')).toContainText('Campaign saved');
+  await expect(page).toHaveURL(new RegExp(`/admin/campaigns/${CAMPAIGN_ID}/edit$`));
+  await expect(page.getByTestId('campaign-name')).toHaveValue(NAME);
 });
 
 test('admin editor: a product leaving the campaign leaves its bundle, with a note', async ({ page }) => {
@@ -450,7 +453,9 @@ test('admin editor: a new campaign with fewer than 2 products has no bundle form
   await page.getByRole('button', { name: 'Save campaign' }).filter({ visible: true }).click();
   await expect.poll(() => savedCampaign.length).toBe(1);
   // No bundles before or after: the bundle save is not even called.
-  await expect(page).toHaveURL(/\/admin\?tab=campaigns$/);
+  // Fix 83: a new campaign, once saved, opens its own edit page.
+  await expect(page.locator('.toast-container')).toContainText('Campaign saved');
+  await expect(page).toHaveURL(/\/admin\/campaigns\/b80-new\/edit$/);
   expect(savedBundles).toHaveLength(0);
 
   // Before Naeem runs the Batch 80 SQL: a note instead of the form.
@@ -459,3 +464,184 @@ test('admin editor: a new campaign with fewer than 2 products has no bundle form
   await page.goto(`/admin/campaigns/${CAMPAIGN_ID}/edit`);
   await expect(page.getByTestId('campaign-bundles-missing')).toHaveText('Run the Batch 80 SQL in Supabase first, or bundles cannot be saved.', { timeout: 20_000 });
 });
+
+/* ------------------------------------------------------------- Fix 83 */
+
+const FIX83_SHOTS = 'reports/fix-83-screens';
+
+/** Answers both bundle calls like the database would: a new bundle (its
+ *  list key "bundle-…") gets a new id; a saved one keeps its id. */
+async function fakeBundleStore(page: Page, start: Record<string, unknown>[]) {
+  let store = start;
+  let next = 0;
+  const reads = await mockRpc(page, 'admin_campaign_bundles', (args) => store.filter((b) => b.campaign_id === args.p_campaign_id));
+  const saves = await mockRpc(page, 'admin_save_campaign_bundles', (args) => {
+    const campaignId = args.p_campaign_id as string;
+    const sent = args.p_bundles as Record<string, unknown>[];
+    store = [
+      ...store.filter((b) => b.campaign_id !== campaignId),
+      ...sent.map((b) => {
+        const id = String(b.id).startsWith('bundle-') ? `b83-bundle-${(next += 1)}` : String(b.id);
+        return { ...b, id, campaign_id: campaignId };
+      }),
+    ];
+    return null;
+  });
+  return { reads, saves, rows: () => store };
+}
+
+test('Fix 83: Save stays on the page and a second Save keeps the bundles (same ids, no copies)', async ({ page }) => {
+  test.setTimeout(120_000);
+  admin ??= await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await useSessionInPage(page, admin);
+  await withFakeProducts(page);
+  await mockRpc(page, 'live_campaigns', () => []);
+  await mockRpc(page, 'admin_campaigns', () => adminList());
+  const savedCampaign = await mockRpc(page, 'admin_save_campaign', () => CAMPAIGN_ID);
+  const store = await fakeBundleStore(page, [HAIR]);
+
+  await page.goto(`/admin/campaigns/${CAMPAIGN_ID}/edit`);
+  const bundles = page.getByTestId('campaign-bundle');
+  await expect(bundles).toHaveCount(1, { timeout: 20_000 });
+  // The round + sits in the Bundles header.
+  const add = page.getByTestId('campaign-bundles').locator('.cmpa-box__head').getByTestId('bundle-add');
+  await expect(add).toBeVisible();
+  await add.click();
+  await expect(bundles).toHaveCount(2);
+  const duo = bundles.nth(1);
+  await expect(duo).toBeInViewport();
+  await duo.getByTestId('bundle-name').fill('Shampoo + Mask');
+  await duo.getByTestId('bundle-pick').filter({ hasText: A.name }).click();
+  await duo.getByTestId('bundle-add-product').click();
+  await duo.getByTestId('bundle-pick').filter({ hasText: C.name }).click();
+  await duo.getByTestId('bundle-price').fill('2799');
+
+  const save = page.getByRole('button', { name: 'Save campaign' }).filter({ visible: true });
+  await save.click();
+  await expect.poll(() => store.saves.length).toBe(1);
+  await expect(page.locator('.toast-container')).toContainText('Campaign saved');
+  await expect(page).toHaveURL(new RegExp(`/admin/campaigns/${CAMPAIGN_ID}/edit$`));
+  // The bundles are read again, so each carries its saved id.
+  await expect.poll(() => store.reads.length).toBe(2);
+  await expect(bundles).toHaveCount(2);
+  await expect(bundles.nth(1).getByTestId('bundle-name')).toHaveValue('Shampoo + Mask');
+  const idsAfterFirst = store.rows().map((b) => b.id);
+  expect(idsAfterFirst).toEqual(['b80-hair', 'b83-bundle-1']);
+
+  await save.click();
+  await expect.poll(() => store.saves.length).toBe(2);
+  expect(savedCampaign).toHaveLength(2);
+  expect((store.saves[1].p_bundles as { id: string }[]).map((b) => b.id)).toEqual(idsAfterFirst);
+  expect(store.rows().map((b) => b.id)).toEqual(idsAfterFirst);
+  await expect(page).toHaveURL(new RegExp(`/admin/campaigns/${CAMPAIGN_ID}/edit$`));
+
+  // Nothing unsaved after Save: Back goes straight to the list, no "Discard changes?".
+  await expect.poll(() => store.reads.length).toBe(3);
+  await page.getByRole('button', { name: 'Back to campaigns' }).first().click();
+  await expect(page).toHaveURL(/\/admin\?tab=campaigns$/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Fix 83: a new campaign, once saved, opens its edit page; a refresh shows what was saved', async ({ page }) => {
+  test.setTimeout(120_000);
+  admin ??= await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
+  await page.setViewportSize(PHONE);
+  await useSessionInPage(page, admin);
+  await withFakeProducts(page);
+  await mockRpc(page, 'live_campaigns', () => []);
+  const list: Record<string, unknown>[] = adminList();
+  await mockRpc(page, 'admin_campaigns', () => list);
+  const savedCampaign = await mockRpc(page, 'admin_save_campaign', (args) => {
+    const p = args.p as Record<string, unknown>;
+    const stamp = new Date().toISOString();
+    list.push({ ...campaignJson(), ...p, id: 'b83-new', slug: 'new-b83', is_enabled: true, created_at: stamp, updated_at: stamp, orders: 0, sold: 0, given_off: 0 });
+    return 'b83-new';
+  });
+  const store = await fakeBundleStore(page, []);
+
+  await page.goto('/admin/campaigns/new');
+  await page.getByTestId('campaign-name').fill('New B83', { timeout: 20_000 });
+  await page.getByTestId('campaign-percent').fill('10');
+  for (const f of [A, C]) {
+    await page.getByTestId('campaign-add').click();
+    await page.getByTestId('campaign-search').fill(f.name);
+    await page.getByTestId('manual-product-result').filter({ hasText: f.name }).first().click();
+  }
+  await expect.poll(() => page.getByTestId('campaign-item-name').allTextContents()).toEqual([C.name, A.name]);
+  await page.getByTestId('bundle-add').click();
+  const duo = page.getByTestId('campaign-bundle').nth(0);
+  await duo.getByTestId('bundle-name').fill('Shampoo + Mask');
+  await duo.getByTestId('bundle-pick').filter({ hasText: A.name }).click();
+  await duo.getByTestId('bundle-add-product').click();
+  await duo.getByTestId('bundle-pick').filter({ hasText: C.name }).click();
+  await duo.getByTestId('bundle-price').fill('3000');
+
+  await page.getByRole('button', { name: 'Save campaign' }).filter({ visible: true }).click();
+  await expect.poll(() => store.saves.length).toBe(1);
+  expect(savedCampaign).toHaveLength(1);
+  expect(store.saves[0].p_campaign_id).toBe('b83-new');
+  await expect(page).toHaveURL(/\/admin\/campaigns\/b83-new\/edit$/);
+  await expect(page.getByTestId('campaign-name')).toHaveValue('New B83', { timeout: 20_000 });
+
+  await page.reload();
+  await expect(page).toHaveURL(/\/admin\/campaigns\/b83-new\/edit$/);
+  await expect(page.getByTestId('campaign-name')).toHaveValue('New B83', { timeout: 20_000 });
+  await expect(page.getByTestId('campaign-percent')).toHaveValue('10');
+  await expect.poll(() => page.getByTestId('campaign-item-name').allTextContents()).toEqual([C.name, A.name]);
+  const saved = page.getByTestId('campaign-bundle');
+  await expect(saved).toHaveCount(1);
+  await expect(saved.nth(0).getByTestId('bundle-name')).toHaveValue('Shampoo + Mask');
+  await expect(saved.nth(0).getByTestId('bundle-price')).toHaveValue('3000');
+  await expect(saved.nth(0).getByTestId('bundle-item')).toHaveCount(2);
+});
+
+for (const size of [
+  { label: '1920', width: 1920, height: 1080 },
+  { label: '1366', width: 1366, height: 768 },
+  { label: '360', width: 360, height: 780 },
+]) {
+  test(`Fix 83: editor layout at ${size.label} px (screens)`, async ({ page }) => {
+    test.setTimeout(90_000);
+    admin ??= await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
+    mkdirSync(FIX83_SHOTS, { recursive: true });
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await useSessionInPage(page, admin);
+    await withFakeProducts(page);
+    await mockRpc(page, 'live_campaigns', () => []);
+    await mockRpc(page, 'admin_campaigns', () => adminList());
+    await mockRpc(page, 'admin_campaign_bundles', () => [HAIR, NIGHT, { ...NIGHT, id: 'b83-third', name: 'Conditioner + Mask Duo', items: [item(B), item(C)] }]);
+    await page.goto(`/admin/campaigns/${CAMPAIGN_ID}/edit`);
+    await expect(page.getByTestId('campaign-bundle')).toHaveCount(3, { timeout: 20_000 });
+    await expect(page.getByTestId('campaign-item')).toHaveCount(4);
+    await noSideScroll(page);
+    await expect(page.getByTestId('campaign-bundles').locator('.cmpa-box__head').getByTestId('bundle-add')).toBeVisible();
+
+    const tops = await page.getByTestId('campaign-item').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    if (size.width >= 1920) {
+      // Product rows in 2 columns; the banner on the right of the settings.
+      expect(tops[0]).toBe(tops[1]);
+      const name = await page.getByTestId('campaign-name').boundingBox();
+      const preview = await page.locator('.cmpa-box--details > .cmpa-preview').boundingBox();
+      if (!name || !preview) throw new Error('no settings');
+      expect(preview.x).toBeGreaterThan(name.x + name.width);
+    }
+    if (size.width < 1024) expect(tops[1]).toBeGreaterThan(tops[0]);
+    if (size.width >= 1024) {
+      // The page fills the space beside the sidebar (no big empty area).
+      const body = await page.locator('.cmpa-page .adm-fpage__body').boundingBox();
+      if (!body) throw new Error('no body');
+      expect(size.width - (body.x + body.width)).toBeLessThan(80);
+    }
+    // Bundle names are never cut.
+    const cut = await page
+      .getByTestId('bundle-name')
+      .evaluateAll((els) => els.filter((e) => (e as HTMLInputElement).scrollWidth > (e as HTMLInputElement).clientWidth).length);
+    expect(cut).toBe(0);
+
+    for (const scheme of ['light', 'dark'] as const) {
+      await setTheme(page, scheme);
+      await page.screenshot({ path: `${FIX83_SHOTS}/editor-${size.label}-${scheme}.png`, fullPage: true });
+    }
+  });
+}

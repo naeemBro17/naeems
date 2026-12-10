@@ -1,0 +1,67 @@
+FIX 83 — Edit campaign uses the whole PC screen, and Save stays on the page
+Branch: fix/fix-83-campaign-editor-wide (from main) · Version 1.83.0
+
+1. WHAT I DID
+- On a PC (1024 px and wider) the Edit / New campaign page now fills the
+  space beside the admin sidebar (up to 1680 px). The settings box sits on
+  top with its fields in 2 columns. From 1400 px the banner preview sits big
+  on the right of that box. Products come next, full width, with product
+  rows in 2 columns when there is room (each row at least 560 px; on a
+  1366 px laptop that means 1 column). Bundles come last, as many cards
+  side by side as fit (each at least 440 px: 3 at 1920 px, 2 at 1366 px).
+- The round + "Add bundle" button moved into the Bundles header, on the
+  right (phone too). A new bundle scrolls into view.
+- Save campaign now stays on the page and shows "Campaign saved". After the
+  save the page reads the bundles again, so the next Save updates the same
+  bundles instead of making copies. A NEW campaign, once saved, switches to
+  its own edit page (/admin/campaigns/<id>/edit), so a refresh keeps you
+  there. Back and Delete still go to the list.
+- Dragging a product by its handle works with 2 columns (it reads left to
+  right, then down). The up / down arrows are unchanged.
+- Below 1024 px the page is the same as before, apart from the + moving
+  into the Bundles header.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed.
+
+3. WHAT I COULD NOT FINISH
+Nothing.
+
+4. WHAT I FOUND ALONG THE WAY
+- The prompt asked me to run e2e/batch-78.spec.ts, but that file does not
+  exist. The campaign editor is only covered by batch-66 and batch-80, and
+  I ran both.
+- On a PC the admin sidebar's background stops partway down in full-page
+  screenshots of long pages. It was like this before this fix, and you
+  only see it in screenshots, not on the live screen.
+- If you edit a bundle during the split second while the page re-reads the
+  bundles after Save, that edit is replaced by the saved copy. In practice
+  this is very unlikely.
+
+5. DESIGN DECISIONS
+- I followed the prompt exactly. AdminFormPage puts "cmpa-page" on the
+  same element as "adm-fpage", so the .adm-fpage.cmpa-page selectors work
+  as written.
+- Between 1024 and 1399 px the banner preview spans both columns, capped at
+  560 px wide. That leaves some space to its right, as the prompt's CSS
+  specifies.
+
+6. TESTS
+- npm run build: passed, zero errors.
+- npm run verify:quick -- e2e/batch-66 e2e/batch-80 e2e/batch-81:
+  build OK · vitest 1213/1213 · e2e 28 passed, 0 skipped. QUICK GREEN.
+- batch-66 and batch-80: the "Save goes back to the list" checks now
+  expect the "Campaign saved" toast and the edit page to stay open. A new
+  campaign is expected at /admin/campaigns/<id>/edit.
+- New in e2e/batch-80.spec.ts (made-up data only, all answered in the
+  browser):
+  * Saving twice keeps the same bundle ids with no copies, and Back right
+    after Save goes straight to the list with no "Discard changes?".
+  * A new campaign opens its edit page after saving, and a refresh shows
+    the saved name, %, products and bundle.
+  * Layout at 1920 / 1366 / 360 px: no sideways scroll, + in the Bundles
+    header, product rows in 2 columns and the banner on the right at
+    1920 px, the page filling the width on PC, bundle names not cut.
+- The batch-66 drag test at 1440 px still passes.
+- Screenshots (light and dark): reports/fix-83-screens/editor-{1920,1366,360}-{light,dark}.png
+- No full npm run verify was run, as the prompt asked.
