@@ -7,6 +7,10 @@
 -- profit only on or after the money start date.
 --
 -- Result: the rows (name, ok, detail) of the SELECT before the ROLLBACK.
+--
+-- Fix 84: one snapshot for the whole run, so a real order placed on the
+-- live shop while it runs can't change the "untouched" totals.
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
 DO $test$
 DECLARE
   v_admin    uuid;
@@ -33,15 +37,21 @@ BEGIN
   EXECUTE 'CREATE TEMP TABLE t_res (n serial, name text, ok boolean, detail text)';
   EXECUTE $f$CREATE FUNCTION pg_temp.ck(p_name text, p_ok boolean, p_detail text DEFAULT '') RETURNS void
     LANGUAGE sql AS 'INSERT INTO t_res (name, ok, detail) VALUES (p_name, COALESCE(p_ok, false), COALESCE(p_detail, ''''))'$f$;
-  -- Everything old bills must never change, as one text.
+  -- Everything old bills must never change, as one text. Fix 84: since
+  -- Batch 74 a merge turns the merged bills into Kaarbar orders at once, so
+  -- the made-up customer's own orders (phone 01799954001), their lines and
+  -- payments are left out; everything else must stay exactly the same.
   EXECUTE $f$CREATE FUNCTION pg_temp.snap() RETURNS text LANGUAGE sql AS $s$
+    WITH mine AS (SELECT id FROM orders WHERE customer_phone = '01799954001')
     SELECT concat_ws(' | ',
-      (SELECT count(*) FROM orders), (SELECT count(*) FROM order_items), (SELECT count(*) FROM order_item_lots),
+      (SELECT count(*) FROM orders WHERE id NOT IN (SELECT id FROM mine)),
+      (SELECT count(*) FROM order_items WHERE order_id NOT IN (SELECT id FROM mine)), (SELECT count(*) FROM order_item_lots),
       (SELECT COALESCE(sum(qty_remaining), 0) FROM lot_items), (SELECT count(*) FROM lots),
       (SELECT COALESCE(sum(stock_quantity), 0) FROM products), (SELECT COALESCE(sum(stock_quantity), 0) FROM product_variants),
       (SELECT count(*) || '/' || COALESCE(sum(amount), 0) FROM money_movements),
       (SELECT count(*) FROM customer_due_payments), (SELECT COALESCE(sum(amount), 0) FROM customer_opening_dues),
-      (SELECT count(*) FROM customer_previous_corrections), (SELECT count(*) FROM order_payments))
+      (SELECT count(*) FROM customer_previous_corrections),
+      (SELECT count(*) FROM order_payments WHERE order_id NOT IN (SELECT id FROM mine)))
   $s$$f$;
 
   SELECT id INTO v_admin FROM auth.users WHERE lower(email) = lower('{{ADMIN_EMAIL}}');
@@ -160,16 +170,35 @@ BEGIN
     AND EXISTS (SELECT 1 FROM kaarbar_bills WHERE bill_no = 'E2E54-2' AND paid_amount = 0 AND due_amount = 800 AND note IS NULL));
   PERFORM pg_temp.ck('One "merge" import row for this customer',
     EXISTS (SELECT 1 FROM kaarbar_imports WHERE id = (v_json ->> 'import_id')::uuid AND kind = 'merge' AND customer_key = v_key AND row_count = 2));
-  PERFORM pg_temp.ck('History only: orders, stock, lots, money, dues and previous balances are untouched', pg_temp.snap() = v_snap0, pg_temp.snap() || ' vs ' || v_snap0);
-  PERFORM pg_temp.ck('… every customer''s due is the same (the merged due is NOT added)',
-    (SELECT string_agg(customer_key || '=' || order_due || '/' || previous_left, ',' ORDER BY customer_key) FROM money_customer_dues()) IS NOT DISTINCT FROM v_dues0);
+  -- Fix 84: Batch 74 — the two merged bills are Kaarbar orders now (no stock moves).
+  PERFORM pg_temp.ck('Merge: the 2 bills became 2 Delivered Kaarbar orders of this customer (Batch 74)',
+    (SELECT count(*) FROM orders o JOIN kaarbar_bills b ON b.order_id = o.id
+     WHERE b.bill_no LIKE 'E2E54-%' AND o.source = 'kaarbar' AND o.status = 'delivered' AND o.customer_phone = v_pk) = 2);
+  PERFORM pg_temp.ck('History only: other orders, stock, lots, money, dues and previous balances are untouched', pg_temp.snap() = v_snap0, pg_temp.snap() || ' vs ' || v_snap0);
+  PERFORM pg_temp.ck('… every other customer''s due is the same; this customer''s total due is unchanged (the merged due is NOT added twice)',
+    (SELECT string_agg(customer_key || '=' || order_due || '/' || previous_left, ',' ORDER BY customer_key) FROM money_customer_dues() WHERE customer_key <> v_key)
+      IS NOT DISTINCT FROM (SELECT string_agg(x, ',' ORDER BY x) FROM unnest(string_to_array(v_dues0, ',')) x WHERE x NOT LIKE v_key || '=%')
+    AND COALESCE((SELECT order_due + previous_left FROM money_customer_dues() WHERE customer_key = v_key), 0)
+      = COALESCE((SELECT split_part(split_part(x, '=', 2), '/', 1)::numeric + split_part(x, '/', 2)::numeric
+                  FROM unnest(string_to_array(v_dues0, ',')) x WHERE x LIKE v_key || '=%'), 0));
+  -- Batch 73: profit has no start date (old bills count by bill date);
+  -- Batch 74: a converted bill counts as its order. So May–Sep profit grows
+  -- by exactly the two bills (৳3,730 + ৳800 = ৳4,530 sales and delivery)
+  -- and nothing else.
   v_parts1 := money_profit_parts('2026-05-01', '2026-09-30');
-  PERFORM pg_temp.ck('… before the money start date: money_profit_parts (Money page, Dashboard, Profit & loss) is unchanged', v_parts1 = v_parts0);
+  PERFORM pg_temp.ck('… money_profit_parts (Money page, Dashboard, Profit & loss) grows by exactly the 2 bills, as orders',
+    (v_parts1 ->> 'orders')::int = (v_parts0 ->> 'orders')::int + 2
+    AND (v_parts1 ->> 'sales')::numeric + (v_parts1 ->> 'delivery')::numeric
+      = (v_parts0 ->> 'sales')::numeric + (v_parts0 ->> 'delivery')::numeric + 4530
+    AND (v_parts1 ->> 'old_bills')::int = (v_parts0 ->> 'old_bills')::int
+    AND (v_parts1 ->> 'expenses')::numeric = (v_parts0 ->> 'expenses')::numeric
+    AND (v_parts1 ->> 'write_offs')::numeric = (v_parts0 ->> 'write_offs')::numeric,
+    v_parts0::text || ' vs ' || v_parts1::text);
   UPDATE money_books SET start_date = DATE '2026-05-01' WHERE id = 1;
-  PERFORM pg_temp.ck('… with the start date on / before them, Profit & loss counts both as old sales',
-    (SELECT count(DISTINCT l.bill_id) FROM kaarbar_old_lines('2026-05-01', '2026-09-30') l
-     JOIN kaarbar_bills b ON b.id = l.bill_id WHERE b.bill_no LIKE 'E2E54-%') = 2
-    AND (money_profit_parts('2026-05-01', '2026-09-30') ->> 'old_bills')::int >= 2);
+  PERFORM pg_temp.ck('… with the start date on / before them, Profit & loss counts both once, as orders (never again as old bills)',
+    NOT EXISTS (SELECT 1 FROM kaarbar_old_lines('2026-05-01', '2026-09-30') l
+                JOIN kaarbar_bills b ON b.id = l.bill_id WHERE b.bill_no LIKE 'E2E54-%')
+    AND (money_profit_parts('2026-05-01', '2026-09-30') ->> 'orders')::int = (v_parts0 ->> 'orders')::int + 2);
   UPDATE money_books SET start_date = DATE '2026-10-01' WHERE id = 1;
 
   v_json := kaarbar_customer_old_bills(v_key, v_pk);

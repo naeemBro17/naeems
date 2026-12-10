@@ -1,18 +1,20 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, select, useSessionInPage, type TestSession } from './helpers/api';
 import { signInAsTestCustomer } from './helpers/auth';
 import { openProfileRow } from './helpers/customerProfile';
+import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
 
 // Batch 60: My Wallet. Every wallet answer is mocked in the browser, so
 // nothing is saved to Supabase and the screens show known numbers: the
 // Account card, (the story moved to e2e/batch-62.spec.ts in Batch 62),
 // Add money (errors, Submit, "Almost there!" with the WhatsApp message),
 // checkout (part from the wallet, fully paid) and the admin WALLET card.
-// The money rules themselves are tested in e2e/sql/batch-60.sql (rolled
-// back). No real Storage file is downloaded (./fixtures).
+// The money rules themselves are tested in e2e/sql/batch-60.sql (one
+// transaction, always rolled back; run here since Fix 84). No real Storage
+// file is downloaded (./fixtures).
 
 test.describe.configure({ mode: 'serial' });
 test.skip(!E2E_ADMIN_EMAIL || !E2E_ADMIN_PASSWORD || !E2E_EMAIL || !E2E_PASSWORD, 'Needs the test accounts in .env.e2e.');
@@ -102,6 +104,20 @@ async function orangeOutsidePrimary(page: Page, root: string): Promise<string[]>
     return out;
   }, root);
 }
+
+/* ------------------------------------------------------------- database */
+
+test('database: wallet requests, confirm / reject, orders paid from the wallet, advance, refunds, security, balance check after every step (one rolled-back transaction)', async () => {
+  test.setTimeout(240_000);
+  test.skip(supabaseCli() === null, 'The Supabase command line is not on this computer.');
+  // The script starts its own transaction (BEGIN … ROLLBACK).
+  const output = await runSql(readFileSync('e2e/sql/batch-60.sql', 'utf8'));
+  const results = rowResult<{ name: string; ok: boolean; detail: string }[]>(output);
+  expect(results, sqlError(output) ?? 'no result').not.toBeNull();
+  const failed = (results ?? []).filter((r) => !r.ok).map((r) => `${r.name} → ${r.detail}`);
+  expect(failed).toEqual([]);
+  expect((results ?? []).length).toBeGreaterThanOrEqual(90);
+});
 
 /* ------------------------------------------------------------ Account card */
 

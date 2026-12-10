@@ -10,8 +10,10 @@
 -- migration in front of this file in the same transaction (drop the
 -- migration's COMMIT and this file's BEGIN).
 --
--- Run:  supabase db query --linked -f e2e/sql/batch-60.sql
--- Result: one row, a JSON list of { step, check, hand, site, ok, detail }.
+-- Run by e2e/batch-60.spec.ts (Fix 84) through the Supabase command line.
+-- Result: the row (tag TEST_RESULT, results = JSON list of
+-- { name, ok, detail }) of the SELECT before the ROLLBACK; name is
+-- "step — check", detail says what was expected and what the site gave.
 -- After EVERY step the balance check (money_position) must still show the
 -- same difference as before the test (৳0.00 on the live books).
 BEGIN;
@@ -92,7 +94,9 @@ BEGIN
     'SELECT GREATEST(o.total - order_payment_net(o.id), 0) FROM orders o WHERE o.id = p_order'$f$;
 
   d0 := pg_temp.diff();
-  PERFORM pg_temp.ck('0 Start', 'Balance check difference before the test (live books)', 0, d0);
+  -- Fix 79: a difference of ৳0.01 or less is balanced (rounding).
+  INSERT INTO t_w (step, chk, hand, site, ok, detail)
+  VALUES ('0 Start', 'Balance check difference before the test (live books)', 0, d0, abs(d0) <= 0.01, '');
   v_c0 := pg_temp.bal(v_cash);
   v_k0 := pg_temp.bal(v_bkash);
   v_wall0 := COALESCE((SELECT sum(amount) FROM store_wallet_entries), 0);
@@ -543,6 +547,8 @@ BEGIN
 END
 $rls$;
 
-SELECT json_agg(json_build_object('step', step, 'check', chk, 'hand', hand, 'site', site, 'ok', ok, 'detail', detail) ORDER BY n)::text AS wallet
+SELECT 'TEST_RESULT' AS tag,
+       json_agg(json_build_object('name', step || ' — ' || chk, 'ok', ok,
+                                  'detail', concat_ws(' ', 'expected ' || hand, 'got ' || COALESCE(site::text, 'nothing'), NULLIF(detail, ''))) ORDER BY n)::text AS results
 FROM t_w;
 ROLLBACK;
