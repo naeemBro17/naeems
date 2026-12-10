@@ -255,3 +255,13 @@ button.glass-cart {
 @media (prefers-reduced-motion: reduce) {
   .pdp-texts--late { animation: none; }
 }
+
+/* Fix 88: the bubble fades in where it belongs (opacity only). */
+@keyframes f88-cart-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+button.glass-cart { animation: f88-cart-in 250ms cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  button.glass-cart { animation: none; }
+}

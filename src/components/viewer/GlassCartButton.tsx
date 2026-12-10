@@ -169,6 +169,8 @@ export function GlassCartButton() {
   const pressRef = useRef<Press | null>(null);
   const frameRef = useRef(0);
   const suppressClickRef = useRef(false);
+  /** Fix 88: the button element that has had its first spot. */
+  const firstPlacedRef = useRef<HTMLButtonElement | null>(null);
   const shown = itemCount > 0 && onThisPage;
 
   const applyPlace = useCallback(() => {
@@ -183,10 +185,23 @@ export function GlassCartButton() {
     const el = buttonRef.current;
     if (!el || pressRef.current?.dragging) return undefined;
     if (!place) {
+      // Already at its CSS default spot, so the first drag's snap still slides.
+      firstPlacedRef.current = el;
       el.style.transform = '';
       return undefined;
     }
-    applyPlace();
+    if (firstPlacedRef.current !== el) {
+      // Fix 88: measuring the screen makes the browser style the new bubble at
+      // its top-left base first, so the snap transition would slide it from
+      // the corner. The first spot is set with the transition off.
+      firstPlacedRef.current = el;
+      el.style.transition = 'none';
+      applyPlace();
+      void el.offsetWidth;
+      el.style.transition = '';
+    } else {
+      applyPlace();
+    }
     window.addEventListener('resize', applyPlace);
     return () => window.removeEventListener('resize', applyPlace);
   }, [place, applyPlace, shown]);
