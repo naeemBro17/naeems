@@ -237,3 +237,11 @@ Risks for Batch 81:
 2. Show "Part of a bundle, save more" on the product page (small): a customer who opens one product does not know a cheaper bundle exists. That is a missed upsell.
 3. Bundle stats (small): Batch 81 could add "bundles sold" and "given off through bundles" to the campaign list, like the existing campaign stats, so Naeem can see whether bundles actually sell.
 4. Bundle photo (small to medium): a single composed photo of the 3 products looks more premium than 3 cropped tiles. An optional "bundle photo" upload would let Naeem use a styled shot.
+
+## Full verify result (10 Dec 2026)
+
+Quick check: build OK, vitest 1182/1182, e2e/batch-80 6 passed.
+
+Full npm run verify: build OK, vitest 1182/1182. The browser part was stopped part-way by Claude Code because the computer ran low on memory, so it is NOT a complete run. Parallel part: 381 passed, 15 failed, 111 skipped, 41 did not run. The serial part did not run. None of the 15 failures are in Batch 80's tests (batch-80 passed in both runs). All 15 are in files Batch 80 did not touch:
+- Database tests comparing live numbers (batch-47, 54, 55, 65, 66, 73): live Money balance is off by ৳0.01 (the batch-66 / batch-73 check is the one already noted in part 4), and live orders/stock changed while the test ran (for example 377 vs 380 orders), which these tests read as a change.
+- Screen tests: batch-29 (3), batch-41, batch-71 (2), batch-74 (Tamanna Bhuiyan's page), fix-72-7, fix-74-4. These look like live-data or timing differences, not Batch 80 changes, but they were not re-run. Per the testing rule they should be re-run one file at a time (3 times each), not the whole suite, on a day with Supabase egress to spare and with less memory pressure.
