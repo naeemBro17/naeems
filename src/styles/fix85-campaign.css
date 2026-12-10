@@ -1,0 +1,104 @@
+/* Fix 85: the customer campaign page.
+   All styles: one chip row (All, Bundle deals, Biggest discount, the
+   categories, A to Z) in a glass bar that sticks to the top, hides while
+   scrolling down and comes back on scrolling up. Products first, bundles
+   after them. Winter style only: the frost picture behind the page, snow
+   falling, white headings, and the bar and notes as frosted glass. */
+
+.f85-bar {
+  position: sticky; top: 0; z-index: 30;
+  margin: 10px 8px 0; border-radius: 0 0 20px 20px;
+  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--color-border); border-top: 0;
+  transition: transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.f85-bar--hidden { transform: translateY(calc(-100% - 2px)); }
+.f85-bar .f85-chips { margin: 0; padding: 10px 12px; touch-action: pan-x pan-y; }
+.f85-chips .chip { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.f85-sort { font-weight: 700; }
+
+/* "Bundle deals": the page's one orange element, with a soft pulse. */
+.f85-chips .chip.f85-hot { background: #FF7A45; border-color: #FF7A45; color: #fff; font-weight: 800; animation: f85-pulse 2.4s ease-in-out infinite; }
+.f85-chips .chip.f85-hot.chip--active { background: #e8642f; border-color: #e8642f; }
+@keyframes f85-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 122, 69, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(255, 122, 69, 0); }
+}
+
+.f85-section { display: block; }
+.f85-section + .f85-section { margin-top: 18px; }
+.f85-heading { margin: 4px 16px 10px; font-size: 16px; font-weight: 800; color: var(--color-text-primary); }
+.cmpb-list.f85-section { padding: 0 16px; }
+.cmpb-list.f85-section .f85-heading { margin-left: 0; margin-right: 0; }
+
+/* A thin, clear line between a bundle's photos. */
+.cmpb__imgs { gap: 2px; background: #d3dae3; }
+
+/* ---------------------------------------------------------- Winter */
+.f85-winter { position: relative; background: transparent; isolation: isolate; }
+.f85-backdrop {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: #7fa6d4 url('/campaign/winter-bg.webp') center / cover no-repeat;
+}
+.f85-snow { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* A soft navy vignette: the middle stays bright, the edges and the top
+   darken a little, so white text stands out. Navy, not black, to keep the
+   winter colour. Stronger in dark mode, so the page reads as a winter
+   night and dark cards sit calmly on it. */
+.f85-backdrop::after {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 85% 75% at 50% 45%, rgba(5, 20, 45, 0) 35%, rgba(5, 20, 45, 0.38) 75%, rgba(5, 20, 45, 0.62) 100%),
+    linear-gradient(180deg, rgba(5, 20, 45, 0.28) 0%, rgba(5, 20, 45, 0) 30%);
+}
+:root[data-theme='dark'] .f85-backdrop::after {
+  background:
+    radial-gradient(ellipse 85% 75% at 50% 45%, rgba(4, 14, 34, 0.45) 30%, rgba(4, 14, 34, 0.72) 80%, rgba(4, 14, 34, 0.85) 100%),
+    linear-gradient(180deg, rgba(4, 14, 34, 0.35), rgba(4, 14, 34, 0.1) 40%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .f85-backdrop::after {
+    background:
+      radial-gradient(ellipse 85% 75% at 50% 45%, rgba(4, 14, 34, 0.45) 30%, rgba(4, 14, 34, 0.72) 80%, rgba(4, 14, 34, 0.85) 100%),
+      linear-gradient(180deg, rgba(4, 14, 34, 0.35), rgba(4, 14, 34, 0.1) 40%);
+  }
+}
+.f85-snow { z-index: 1; }
+
+.f85-winter .f85-bar {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 6px 20px rgba(20, 50, 100, 0.15);
+}
+.f85-winter .f85-chips .chip:not(.chip--active):not(.f85-hot) {
+  background: rgba(255, 255, 255, 0.6); border-color: rgba(255, 255, 255, 0.7); color: #1a2a3a;
+}
+.f85-winter .f85-heading { color: #fff; text-shadow: 0 1px 6px rgba(20, 50, 100, 0.4); }
+.f85-winter .b78-truck,
+.f85-winter .cmp-note {
+  background: rgba(255, 255, 255, 0.92); border-color: rgba(255, 255, 255, 0.7); color: #1a1a1a;
+}
+.f85-winter .b78-truck { margin-left: 12px; margin-right: 12px; padding: 10px 14px; border-radius: 14px; }
+.f85-winter .cmp-note { color: #444; }
+
+/* Winter, dark mode: the bar, chips and notes turn to dark glass. Product
+   and bundle cards already follow the shop's dark theme (photos stay on
+   white, as everywhere in the shop). */
+:root[data-theme='dark'] .f85-winter .f85-bar { background: rgba(20, 24, 32, 0.45); border-color: rgba(255, 255, 255, 0.18); }
+:root[data-theme='dark'] .f85-winter .f85-chips .chip:not(.chip--active):not(.f85-hot) { background: rgba(40, 44, 52, 0.7); border-color: rgba(255, 255, 255, 0.18); color: #e8e8e8; }
+:root[data-theme='dark'] .f85-winter .b78-truck,
+:root[data-theme='dark'] .f85-winter .cmp-note { background: rgba(28, 31, 36, 0.92); border-color: rgba(255, 255, 255, 0.12); color: #f2f2f2; }
+:root[data-theme='dark'] .f85-winter .cmp-note { color: #c8c8c8; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .f85-winter .f85-bar { background: rgba(20, 24, 32, 0.45); border-color: rgba(255, 255, 255, 0.18); }
+  :root:not([data-theme='light']) .f85-winter .f85-chips .chip:not(.chip--active):not(.f85-hot) { background: rgba(40, 44, 52, 0.7); border-color: rgba(255, 255, 255, 0.18); color: #e8e8e8; }
+  :root:not([data-theme='light']) .f85-winter .b78-truck,
+  :root:not([data-theme='light']) .f85-winter .cmp-note { background: rgba(28, 31, 36, 0.92); border-color: rgba(255, 255, 255, 0.12); color: #f2f2f2; }
+  :root:not([data-theme='light']) .f85-winter .cmp-note { color: #c8c8c8; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .f85-bar { transition: none; }
+  .f85-chips .chip.f85-hot { animation: none; }
+}

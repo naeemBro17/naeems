@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useProducts } from '../contexts/ProductContext';
 import { useLiveCampaigns } from '../contexts/CampaignContext';
@@ -10,7 +10,6 @@ import { BUNDLE_ADDED_TEXT, bundleRoom, type CartBundle } from '../lib/cartBundl
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { navigateBack } from '../lib/viewTransition';
 import {
-  CAMPAIGN_SORTS,
   campaignHeadline,
   campaignProductIds,
   campaignsLoaded,
@@ -21,7 +20,6 @@ import {
 import { overText } from '../lib/freeDelivery';
 import { dhakaShort } from '../lib/campaignsAdmin';
 import { supabase } from '../lib/supabase';
-import { fetchComboProductIds } from '../lib/combos';
 import { fetchLiveBundles, type CampaignBundle } from '../lib/campaignBundles';
 import { bundleView, type BundleView } from '../lib/campaignBundleView';
 import { inCategory, productCategoryIds } from '../lib/categoryFilter';
@@ -30,10 +28,10 @@ import { CampaignCard } from '../components/campaign/CampaignCard';
 import { BundleCard } from '../components/campaign/BundleCard';
 import { ProductGrid } from '../components/viewer/ProductGrid';
 import { BackButton } from '../components/shared/BackButton';
+import { WinterBackdrop } from '../components/campaign/WinterBackdrop';
+import '../styles/fix85-campaign.css';
 import type { Category, ProductListItem } from '../types';
 
-/** Batch 79: the chip key for "only products that are in a combo". */
-const COMBOS_KEY = '__combos__';
 /** Batch 80: the chip key for "only this campaign's bundles". */
 const BUNDLES_KEY = '__bundles__';
 
@@ -47,25 +45,45 @@ function InfoIcon() {
   );
 }
 
-/** Batch 79: All, Combos (when any shown product is in a combo), then one
- *  chip per category the campaign's products are in. Batch 80: Bundles
- *  after All, only when the campaign has a bundle. */
+function FlameIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2C10 7 7 8.5 7 13a5 5 0 0010 0c0-2.5-1-4-2-5.5C14 10 13 11 13 13a1 1 0 01-2 0c0-3 2-5 1-11z" />
+    </svg>
+  );
+}
+
+function PercentIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+      <path d="M19 5L5 19" />
+      <circle cx="7" cy="7" r="2.2" />
+      <circle cx="17" cy="17" r="2.2" />
+    </svg>
+  );
+}
+
+/** Fix 85: one row. All, "Bundle deals" (the page's one orange element,
+ *  only when the campaign has a bundle), "Biggest discount" (a sort that
+ *  turns on and off), one chip per category, then "A to Z" (also a sort).
+ *  With neither sort on, products are in Naeem's order (Featured). */
 function CampaignChips({
   categories,
   selected,
-  hasCombo,
   hasBundles,
+  sort,
   onSelect,
+  onSort,
 }: {
   categories: Category[];
   selected: string | null;
-  hasCombo: boolean;
   hasBundles: boolean;
+  sort: CampaignSort;
   onSelect: (key: string | null) => void;
+  onSort: (sort: CampaignSort) => void;
 }) {
-  if (categories.length === 0 && !hasCombo && !hasBundles) return null;
   return (
-    <div className="category-chips cmp-chips" role="tablist" aria-label="Filter campaign products" data-testid="campaign-chips">
+    <div className="category-chips cmp-chips f85-chips" role="toolbar" aria-label="Filter and sort the sale" data-testid="campaign-chips">
       <button
         type="button"
         role="tab"
@@ -80,28 +98,24 @@ function CampaignChips({
           type="button"
           role="tab"
           aria-selected={selected === BUNDLES_KEY}
-          className={`chip${selected === BUNDLES_KEY ? ' chip--active' : ''}`}
+          className={`chip f85-hot${selected === BUNDLES_KEY ? ' chip--active' : ''}`}
           onClick={() => onSelect(BUNDLES_KEY)}
           data-testid="campaign-chip-bundles"
         >
-          Bundles
+          <FlameIcon />
+          Bundle deals
         </button>
       )}
-      {hasCombo && (
-        <button
-          type="button"
-          role="tab"
-          aria-selected={selected === COMBOS_KEY}
-          className={`chip cmp-chip--combo${selected === COMBOS_KEY ? ' chip--active' : ''}`}
-          onClick={() => onSelect(COMBOS_KEY)}
-          data-testid="campaign-chip-combos"
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 2C10 7 7 8.5 7 13a5 5 0 0010 0c0-2.5-1-4-2-5.5C14 10 13 11 13 13a1 1 0 01-2 0c0-3 2-5 1-11z" />
-          </svg>
-          Combos
-        </button>
-      )}
+      <button
+        type="button"
+        aria-pressed={sort === 'discount'}
+        className={`chip f85-sort${sort === 'discount' ? ' chip--active' : ''}`}
+        onClick={() => onSort(sort === 'discount' ? 'featured' : 'discount')}
+        data-testid="campaign-sort-discount"
+      >
+        <PercentIcon />
+        Biggest discount
+      </button>
       {categories.map((cat) => (
         <button
           key={cat.id}
@@ -114,8 +128,35 @@ function CampaignChips({
           {cat.name}
         </button>
       ))}
+      <button
+        type="button"
+        aria-pressed={sort === 'az'}
+        className={`chip f85-sort${sort === 'az' ? ' chip--active' : ''}`}
+        onClick={() => onSort(sort === 'az' ? 'featured' : 'az')}
+        data-testid="campaign-sort-az"
+      >
+        A to Z
+      </button>
     </div>
   );
+}
+
+/** Fix 85: the chip bar hides while the customer scrolls down and comes
+ *  back as soon as they scroll up (only transform moves). */
+function useHideOnScrollDown(): boolean {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y > last + 6 && y > 240) setHidden(true);
+      else if (y < last - 6) setHidden(false);
+      last = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return hidden;
 }
 
 interface LinkPreview {
@@ -175,16 +216,6 @@ export function CampaignPage() {
 
   // Batch 79: the chip row (null = All).
   const [chipFilter, setChipFilter] = useState<string | null>(null);
-  const [comboProductIds, setComboProductIds] = useState<Set<string> | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void fetchComboProductIds().then((ids) => {
-      if (alive) setComboProductIds(ids ?? new Set());
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
   const campaignId = campaign?.id;
   useEffect(() => {
     setChipFilter(null);
@@ -263,14 +294,41 @@ export function CampaignPage() {
     const catIds = new Set(shown.flatMap((p) => productCategoryIds(p)));
     return categories.filter((c) => catIds.has(c.id));
   }, [shown, categories]);
-  const hasCombo = comboProductIds !== null && shown.some((p) => comboProductIds.has(p.id));
 
   const filteredShown = useMemo(() => {
     if (chipFilter === null) return shown;
     if (chipFilter === BUNDLES_KEY) return [];
-    if (chipFilter === COMBOS_KEY) return comboProductIds ? shown.filter((p) => comboProductIds.has(p.id)) : [];
     return shown.filter((p) => inCategory(p, chipFilter));
-  }, [shown, chipFilter, comboProductIds]);
+  }, [shown, chipFilter]);
+
+  // Fix 85: the sticky chip bar, and after a chip or sort is tapped, the
+  // top of what it changed is brought into view (only when the customer
+  // has scrolled past it), so the change is always seen.
+  const barHidden = useHideOnScrollDown();
+  const barRef = useRef<HTMLDivElement>(null);
+  const productsRef = useRef<HTMLElement>(null);
+  const bundlesRef = useRef<HTMLElement>(null);
+  const jumpTo = (target: 'products' | 'bundles') => {
+    window.requestAnimationFrame(() => {
+      const el = target === 'bundles' ? bundlesRef.current : productsRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY - (barRef.current?.offsetHeight ?? 0) - 8;
+      if (window.scrollY > top) {
+        const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
+      }
+    });
+  };
+  const selectChip = (key: string | null) => {
+    setChipFilter(key);
+    jumpTo(key === BUNDLES_KEY ? 'bundles' : 'products');
+  };
+  const selectSort = (next: CampaignSort) => {
+    setSort(next);
+    // A sort is about products: from "Bundle deals" it goes back to All.
+    setChipFilter((current) => (current === BUNDLES_KEY ? null : current));
+    jumpTo('products');
+  };
 
   if (!campaign) {
     if (!campaignsLoaded()) {
@@ -315,8 +373,10 @@ export function CampaignPage() {
     </button>
   );
 
+  const winter = campaign.style === 'winter';
   return (
-    <div className="viewer-shell cmp-page" data-testid="campaign-page">
+    <div className={`viewer-shell cmp-page${winter ? ' f85-winter' : ''}`} data-testid="campaign-page">
+      {winter && <WinterBackdrop />}
       <CampaignCard campaign={campaign} headline={campaignHeadline(campaign, products, variantsFor)} variant="hero" heroBack={back} />
       {campaign.free_delivery_from !== null && (
         <p className="b78-truck" data-testid="campaign-free-delivery">
@@ -328,25 +388,35 @@ export function CampaignPage() {
         <InfoIcon />
         Sale prices are already applied. Coupons can&apos;t be used on these items.
       </p>
-      <div className="b78-chips" role="radiogroup" aria-label="Sort" data-testid="campaign-sort">
-        {CAMPAIGN_SORTS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            role="radio"
-            aria-checked={sort === s.id}
-            className={`b78-chip${sort === s.id ? ' b78-chip--on' : ''}`}
-            onClick={() => setSort(s.id)}
-            data-testid={`campaign-sort-${s.id}`}
-          >
-            {s.label}
-          </button>
-        ))}
+      <div ref={barRef} className={`f85-bar${barHidden ? ' f85-bar--hidden' : ''}`} data-testid="campaign-bar">
+        <CampaignChips
+          categories={campaignCategories}
+          selected={chipFilter}
+          hasBundles={hasBundles}
+          sort={sort}
+          onSelect={selectChip}
+          onSort={selectSort}
+        />
       </div>
-      <CampaignChips categories={campaignCategories} selected={chipFilter} hasCombo={hasCombo} hasBundles={hasBundles} onSelect={setChipFilter} />
       <main className="cmp-page__grid">
+        {chipFilter !== BUNDLES_KEY && (
+          <section ref={productsRef} className="f85-section" aria-label="Products">
+            {hasBundles && <h2 className="f85-heading">Products</h2>}
+            <ProductGrid
+              products={filteredShown}
+              isLoading={isLoading && shown.length === 0}
+              searchQuery=""
+              selectedCategoryId={null}
+              onClearSearch={() => {}}
+              activeFilterCount={0}
+              onClearFilters={() => {}}
+              campaignTag={campaign.id}
+            />
+          </section>
+        )}
         {showBundles && (
-          <section className="cmpb-list" aria-label="Bundles" data-testid="campaign-bundles">
+          <section ref={bundlesRef} className="cmpb-list f85-section" aria-label="Bundle deals" data-testid="campaign-bundles">
+            <h2 className="f85-heading">Bundle deals</h2>
             {bundleViews.map((v) => (
               <BundleCard
                 key={v.bundle.id}
@@ -360,18 +430,6 @@ export function CampaignPage() {
               />
             ))}
           </section>
-        )}
-        {chipFilter !== BUNDLES_KEY && (
-          <ProductGrid
-            products={filteredShown}
-            isLoading={isLoading && shown.length === 0}
-            searchQuery=""
-            selectedCategoryId={null}
-            onClearSearch={() => {}}
-            activeFilterCount={0}
-            onClearFilters={() => {}}
-            campaignTag={campaign.id}
-          />
         )}
       </main>
     </div>
