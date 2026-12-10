@@ -1,0 +1,344 @@
+FIX 86 - Leftover "E2E Test Customer" orders on the live shop (LOOK ONLY)
+
+No data was changed. No test was run. Every database read used the
+Supabase CLI's --read-only mode: it only accepts SELECT, and the database
+user it signs in as (supabase_read_only_user) cannot write at all.
+
+======================================================================
+1. WHAT I DID
+======================================================================
+SUMMARY (phone version)
+- 5 test orders are left: NM-9603, NM-9604, NM-9605, NM-9606, NM-9608.
+  No older ones. NM-9607 was a test order too, but it was deleted
+  correctly, so it's not in your list.
+- Made by ONE test file, e2e/batch-35.spec.ts, at 21:01 on 10 Dec (in the
+  last 10 minutes of the Fix 84 full verify).
+- Real stock: NOT affected. They are for a made-up test product (already
+  deleted). Zero units were taken from any lot.
+- Money numbers: YES, a little. Sales, "To receive" and profit-by-order-date
+  each show about ৳5,350 too much (profit about ৳5,000) until they are
+  removed.
+- Steadfast: NOTHING was booked. The "consignment" IDs (E2E-B35-...) are
+  fake and were only written into our own database. Steadfast was never
+  asked to book anything.
+
+A. THE TEST ORDERS (all: customer "E2E Test Customer", 01712345678,
+   "123 Test Road (e2e)", Dhaka, source web, COD, unpaid, 1 line,
+   total ৳1,070 = ৳1,000 product + ৳70 delivery, no promo code)
+
+  Order    Time (Dhaka)   Status                    Steadfast columns
+  NM-9603  21:01:04       Confirmed                 none
+  NM-9604  21:01:09       Shipped ("In transit")    E2E-B35-1796914871410 / E2EB35
+  NM-9605  21:01:13       Shipped ("In transit")    E2E-B35-1796914875385 / E2EB35
+  NM-9606  21:01:19       Shipped ("In transit")    E2E-B35-1796914881000 / E2EB35
+  NM-9608  21:01:26       Shipped ("In transit")    E2E-B35-1796914888399 / E2EB35
+
+  Per status: 1 Confirmed, 4 Shipped. Per day: all 5 on 10 Dec 2026.
+  First 21:01:04, last 21:01:26 (22 seconds). None is cancelled.
+  Orders have no "deleted" or "archived" flag; stock_released = false.
+  How I searched: name like E2E / Test, all 130 phone numbers in the e2e
+  folder, address "(e2e)", notes, the test customer's account id, and
+  "e2e" in the consignment id. Only these 5 came back as test orders.
+  The test tools worked from 18:08 to 21:11. The full verify was the last
+  88 minutes of that, and it finished at 21:11 with the final clean-up.
+  So yes, these orders come from the Fix 84 full verify. No test orders
+  are older than today: older test runs were all cleaned up.
+
+B. WHICH TEST, AND WHY THEY WERE NOT REMOVED
+  Only one file makes these: e2e/batch-35.spec.ts (order tracking
+  screens). Every order test uses the helper placeTestOrder
+  (e2e/helpers/api.ts), with this same name and phone. 26 spec files place
+  real orders on the live shop. On 10 Dec they made about 70 test orders;
+  all except these 5 were deleted.
+
+  What happened, step by step (from the activity log and Supabase logs):
+  1. batch-35 placed NM-9602 to NM-9611 (21:00:56 to 21:01:42).
+  2. In the test "Part 3: the one main action follows the status" it clicked
+     "Confirm order" on NM-9611 and waited 15 s for "Confirmed". That never
+     came. This is the "batch-35 (step label)" failure in the Fix 84 report.
+  3. At that minute (about 21:01:50 to 21:02:30) the live database was
+     overloaded. Even a tiny internal query took 13 seconds, and Postgres
+     cancelled 6 statements with "statement timeout". (The scheduled
+     Steadfast payout sync had run at 21:00. It may have added to the load,
+     but I can't prove that.)
+  4. batch-35's clean-up (afterAll) DID run. It signed in at 21:02:02 and
+     called "open delete lock" and "delete orders". Both came back with an
+     HTTP 500 error, because they were cancelled by the same timeout.
+  5. The clean-up code never checks the answer. So the error was ignored,
+     and no test reported it.
+  6. The final clean-up for the whole run (e2e/global-teardown.ts) only
+     deletes Pending orders and Cancelled orders that were never booked. So
+     at 21:11 it removed NM-9602, 9607, 9609, 9610 and 9611. It left the 1
+     Confirmed and 4 "In transit" orders on purpose.
+  The cause was a short database overload plus clean-up that hides its
+  errors. It was not the memory problem, and the test was not killed.
+
+  How "In transit" happened: batch-35's helper bookedOrder() confirms the
+  order, then calls the database function admin_record_steadfast_shipment
+  with a made-up consignment id. That function sets the status to
+  "shipped" (shown as "In transit") and fills the Steadfast columns. It
+  only writes to our database and never contacts Steadfast. In the browser
+  the Steadfast function is always mocked (e2e/helpers/steadfastMock.ts).
+  In the whole test window only 2 calls reached the real steadfast
+  function (20:51). Both came from batch-31, which checks that a customer
+  and a visitor are REFUSED a fraud check. The function refuses them
+  before it contacts Steadfast.
+
+  Connected Fix 84 failures: batch-35 (step label) is the one that
+  started this. batch-37 ("2 order rows instead of 1") ran 2 minutes later
+  while the leftovers existed. It searches by full order number, so it is
+  probably not connected, but I can't prove that without running it
+  (not allowed here).
+
+C. STOCK (Inventory mode is ON)
+  - order_item_lots for these 5 orders: 0 rows. No unit was taken from any
+    lot. Each line is "E2E Order Product 14855658-660", a hidden made-up
+    product with no lots and "keep selling" on. The final clean-up deleted
+    it at 21:11, so the lines now point to no product.
+  - No real product's stock_quantity or In stock / Out of stock is wrong
+    because of these orders.
+  - Each order DID make 1 open "stock shortfall" (sold without stock).
+    That's 5 of the 8 open shortfalls on the live shop.
+    Effect: Inventory → Buying list shows "E2E Order Product 14855658-660,
+    need 5" (it lists open shortfalls of Pending / Confirmed / Shipped
+    orders). The Money dashboard's shortfall count shows 8 instead of 3.
+  - How stock comes back today:
+    Cancel: admin_set_order_status → cancel_order → marks the order
+      "stock released" → trigger inventory_order_released gives every
+      line back to its lots (inventory_give_back) and closes shortfalls.
+      Return works the same way.
+    Delete: admin_delete_orders adds the plain stock number back for
+      orders that were not cancelled. Then it deletes the lines, and the
+      BEFORE DELETE trigger on order_items (inventory_order_item_changed)
+      gives units back to the lots through the same inventory_give_back.
+      Shortfall and cost rows are then removed automatically with the line.
+    So cancel and delete both give units back correctly. The difference:
+    cancel keeps the order (it still shows in lists as Cancelled), delete
+    removes it fully. For these 5 there are no lot units to give back
+    either way.
+
+D. MONEY AND OTHER SIDE EFFECTS (total of the 5: ৳5,350 = ৳5,000 goods
+   + ৳350 delivery; nothing paid)
+  Counts them (until removed):
+  - Admin dashboard: today's / this month's orders +5, sales +৳5,350,
+    "On the way" 5 instead of 1 (4 of the 5 are these test orders).
+  - Last-7-days sales chart: +৳5,350.
+  - Reports → Sales (10 Dec): +5 entries, +৳5,350, all shown as "due".
+  - Profit by order date (Batch 73, profit_order_parts_for): counts them.
+    Sale +৳5,000, delivery charged +৳350, product cost ৳0 (cost is
+    "missing", so profit will also say "5 orders have no cost"), minus an
+    estimated courier charge (about ৳70 each). Net effect: profit about
+    ৳5,000 too high. I could not get the exact figure: the read-only
+    connection is not allowed to run that function.
+  - Money page position: "customers owe you" and "open orders" +৳5,350
+    (unpaid orders that are not cancelled). Shortfall count +5 (see C).
+  - The test customer account's due total: +৳5,350.
+  Does NOT count them: cash profit on the Money page (delivered or returned
+  only), product / line sales reports, customer report, units sold, the
+  Money books (money_movements: 0 rows), order_item_costs (5 rows, all
+  "missing", ৳0).
+  Other leftover rows: 14 status-history rows, 5 cost rows, 5 shortfall
+  rows. Nothing else. No payments, money movements, wallet entries, courier
+  bills, courier costs, invoice prints, write-offs, due reminders or
+  Kaarbar rows. No promo code. No new customer or address (they belong to
+  the existing test customer account).
+  Notifications: the Telegram notifier always skips orders whose name
+  starts with "E2E" (_shared/testOrders.ts). WhatsApp is never sent
+  automatically. Steadfast: nothing booked (see B).
+  One ongoing effect: the scheduled Steadfast status sync (every 3 hours)
+  asks Steadfast for the status of every "In transit" order that has a
+  consignment id. Until these are removed, it will ask about the 4 fake
+  IDs. That's a read and it can't book anything. It will just get "not
+  found" each time.
+
+E. OTHER TEST LEFTOVERS ON THE LIVE SHOP (counts only)
+  Products / sizes / categories / brands / campaigns / bundles / combos /
+  promo codes / lots / suppliers / money movements / money categories /
+  reviews: 0 each.
+  Kept on purpose (test accounts the tests need, not junk): 2 test logins
+  (test customer + e2e.admin), 1 staff row (e2e.admin), 1 customer record
+  (a test phone 01799990032), 1 customer note for the test customer (empty),
+  1 store-wallet access row and 48 store-wallet entries for the test
+  customer. Those 48 add up to ৳0.00.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+None needed. This task changed nothing.
+(The cleanup SQL below in section 5 is a DRAFT. Do not run it until you
+have read the plan and said yes.)
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+- The exact profit figure in Taka. The read-only connection may not run
+  the profit functions ("permission denied"). The estimate (about ৳5,000)
+  comes from the stored order numbers.
+- Whether batch-37's failure is linked. Proving it needs a test run,
+  which this task does not allow.
+- Exactly why the database was overloaded at 21:01:50. The logs show the
+  timeouts but not what used up the database at that moment.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY (not fixed)
+======================================================================
+- Clean-up hides its errors. Every afterAll that calls admin_delete_orders
+  ignores the answer. Any slow minute on Supabase can leave orders behind
+  silently. The final clean-up never removes Confirmed or "In transit"
+  test orders. So any batch-35 / batch-37 / Fix-style failure leaves
+  shipped test orders on the live shop.
+- Tests make the live database slow for real customers. The overload at
+  21:01 also hit real visitors of the shop at that minute.
+- Two REAL customers' phone numbers and an address are written inside test
+  files (batch-36, batch-36-screens, fix-74-1: "Rume ... 01638820872" and
+  01956486686). These customers are real. Their orders must never be
+  touched, and their data shouldn't sit in the code.
+- Open shortfalls stay "open" after the made-up product is deleted. The
+  Buying list then shows a product that no longer exists.
+
+======================================================================
+5. DESIGN DECISIONS - CLEANUP PLAN (DRAFT, NOT RUN)
+======================================================================
+Are any of the 5 real? No. All 5 have the fixed test name, the fixed test
+phone 01712345678, the address "123 Test Road (e2e)", the test account,
+and a made-up product. All were made in 22 seconds by the test admin.
+I am sure they are test orders. Do NOT touch the real customers Rume
+(01638820872) or Farhana Srabony (01956486686). Their numbers appear in
+test files, but their orders are real.
+
+Steadfast: nothing to do in the Steadfast panel. No consignment was ever
+created there.
+
+Order of steps (simple version, recommended):
+ 1. Admin → Safety Locks → turn on "Allow deleting orders at any stage".
+ 2. Admin → Orders → tick NM-9603, NM-9604, NM-9605, NM-9606, NM-9608 →
+    Delete. This is the same admin_delete_orders the app always uses. Its
+    triggers give back any stock (none here) and remove the cost and
+    shortfall rows.
+ 3. Turn the Safety Lock back on.
+ 4. Check the numbers below.
+ You don't need to cancel first. Delete does the same give-back.
+
+SQL version (for a later task or if the screen refuses). NOT RUN.
+Paste it all into the SQL Editor as it is. It ends with ROLLBACK, so the
+first run is a safe dry run: it shows the before/after numbers and then
+undoes everything. Only if the numbers are as expected, change the last
+line to COMMIT and run it again.
+
+-- ============ FIX 86 CLEANUP - DRAFT, NOT RUN ============
+BEGIN;
+
+-- Act as the test Super Admin (e2e.admin, no authenticator app), with a
+-- password sign-in "just now", so the app's own functions accept it.
+SELECT set_config('request.jwt.claims', json_build_object(
+  'sub', '7fee0cd9-1b20-4de7-a79a-1495bcfbeeee',
+  'role', 'authenticated', 'aal', 'aal1',
+  'amr', json_build_array(json_build_object('method', 'password',
+         'timestamp', extract(epoch FROM now())::bigint)))::text, true);
+
+-- Safety check: exactly these 5, and all of them test orders.
+DO $$
+BEGIN
+  IF NOT is_admin() THEN RAISE EXCEPTION 'not acting as an admin'; END IF;
+  IF (SELECT count(*) FROM orders
+      WHERE order_number IN ('NM-9603','NM-9604','NM-9605','NM-9606','NM-9608')
+        AND customer_name = 'E2E Test Customer'
+        AND customer_phone = '01712345678'
+        AND address_line = '123 Test Road (e2e)') <> 5
+  THEN RAISE EXCEPTION 'expected exactly 5 test orders - stopping';
+  END IF;
+END $$;
+
+CREATE TEMP TABLE _fix86 (step text, test_orders bigint, all_orders bigint,
+  not_cancelled_total numeric, open_shortfalls bigint, lot_units numeric,
+  product_stock bigint, variant_stock bigint, lot_takes bigint,
+  money_rows bigint, in_transit_booked bigint) ON COMMIT DROP;
+
+INSERT INTO _fix86 SELECT 'before',
+  (SELECT count(*) FROM orders WHERE customer_name = 'E2E Test Customer'),
+  (SELECT count(*) FROM orders),
+  (SELECT sum(total) FROM orders WHERE status <> 'cancelled'),
+  (SELECT count(*) FROM stock_shortfalls WHERE status = 'open'),
+  (SELECT sum(qty_remaining) FROM lot_items),
+  (SELECT sum(stock_quantity) FROM products),
+  (SELECT coalesce(sum(stock_quantity), 0) FROM product_variants),
+  (SELECT count(*) FROM order_item_lots),
+  (SELECT count(*) FROM money_movements),
+  (SELECT count(*) FROM orders WHERE status = 'shipped' AND steadfast_consignment_id IS NOT NULL);
+
+-- The app's own path: open the lock, delete, close the lock.
+SELECT admin_open_delete_lock(60);
+SELECT * FROM admin_delete_orders(ARRAY(
+  SELECT id FROM orders
+  WHERE order_number IN ('NM-9603','NM-9604','NM-9605','NM-9606','NM-9608')
+    AND customer_name = 'E2E Test Customer'));
+SELECT admin_close_delete_lock();
+
+INSERT INTO _fix86 SELECT 'after',
+  (SELECT count(*) FROM orders WHERE customer_name = 'E2E Test Customer'),
+  (SELECT count(*) FROM orders),
+  (SELECT sum(total) FROM orders WHERE status <> 'cancelled'),
+  (SELECT count(*) FROM stock_shortfalls WHERE status = 'open'),
+  (SELECT sum(qty_remaining) FROM lot_items),
+  (SELECT sum(stock_quantity) FROM products),
+  (SELECT coalesce(sum(stock_quantity), 0) FROM product_variants),
+  (SELECT count(*) FROM order_item_lots),
+  (SELECT count(*) FROM money_movements),
+  (SELECT count(*) FROM orders WHERE status = 'shipped' AND steadfast_consignment_id IS NOT NULL);
+
+SELECT * FROM _fix86 ORDER BY step DESC;
+
+ROLLBACK;   -- dry run. Change to COMMIT only when the numbers match below.
+-- ============ END DRAFT ============
+
+What the check should show (numbers as of 10 Dec, 22:xx; real orders may
+change some "before" values, but the DIFFERENCE must be exactly this):
+  test_orders          5 → 0
+  all_orders           387 → 382          (−5)
+  not_cancelled_total  1,226,455 → 1,221,105  (−5,350)
+  open_shortfalls      8 → 3              (−5)
+  in_transit_booked    5 → 1              (−4)
+  lot_units 2220, product_stock 151, variant_stock 1, lot_takes 59,
+  money_rows 120: NO CHANGE. If any of these moves, do not COMMIT.
+After COMMIT, look at: Dashboard (On the way = 1), Inventory → Buying list
+(no "E2E Order Product"), Reports → Sales for 10 Dec (5 fewer entries),
+Money page (To receive ৳5,350 lower).
+The activity log will show 5 "Deleted order" lines by e2e.admin. That's
+correct and gives you a history of the clean-up.
+
+How to stop this happening again (plan only, not built):
+ 1. Clean-up must check its answer, and retry. If admin_delete_orders
+    returns an error or "not deleted", wait a few seconds and try again
+    (3 times). If it still fails, fail the run loudly with the order
+    numbers. (small)
+ 2. A "leftover checker" as the very last step of npm run verify: list
+    every order of the test customer still on the shop, any status. Delete
+    them with the lock (like batch-35 does). Print what it could not
+    delete in red. (small)
+ 3. The final clean-up should also remove Confirmed and "In transit" test
+    orders, not only Pending ones. It's safe because the test name, phone
+    and account are fixed. (small)
+ 4. Make status-only tests (like batch-35's tracking screens) answer the
+    order from a mock in the browser instead of creating real "In transit"
+    orders. (medium)
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (highest impact first)
+======================================================================
+1. Tests must not write to the live shop at all. A second, free Supabase
+   project (a "test copy" with the same tables and no real customers)
+   fixes this whole class of problems. That includes leftover orders,
+   slowing the shop for real buyers, using up the live 5 GB monthly
+   bandwidth, and real customer data in tests. Professional shops never
+   test against the live database. Size: large (one-time setup + a script
+   that copies the schema).
+2. Watch the database's health. There was a real 1-minute slowdown on
+   10 Dec that nobody noticed. A small alert (Supabase "Reports" or a
+   daily check of statement timeouts) shows when customers are getting
+   slow pages. Size: small.
+3. Keep real customer details out of the code. Replace the real names,
+   phones and addresses in batch-36 / fix-74-1 with made-up ones. Size:
+   small.
+4. Mark test data clearly in the database (an "is_test" flag on orders
+   made by test accounts) so every report can leave it out automatically,
+   even if clean-up fails. Size: medium.
