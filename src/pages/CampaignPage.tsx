@@ -17,15 +17,20 @@ import { overText } from '../lib/freeDelivery';
 import { dhakaShort } from '../lib/campaignsAdmin';
 import { supabase } from '../lib/supabase';
 import { fetchComboProductIds } from '../lib/combos';
+import { fetchLiveBundles, type CampaignBundle } from '../lib/campaignBundles';
+import { bundleView, type BundleView } from '../lib/campaignBundleView';
 import { inCategory, productCategoryIds } from '../lib/categoryFilter';
 import { TruckIcon } from '../components/campaign/CampaignBits';
 import { CampaignCard } from '../components/campaign/CampaignCard';
+import { BundleCard } from '../components/campaign/BundleCard';
 import { ProductGrid } from '../components/viewer/ProductGrid';
 import { BackButton } from '../components/shared/BackButton';
 import type { Category, ProductListItem } from '../types';
 
 /** Batch 79: the chip key for "only products that are in a combo". */
 const COMBOS_KEY = '__combos__';
+/** Batch 80: the chip key for "only this campaign's bundles". */
+const BUNDLES_KEY = '__bundles__';
 
 function InfoIcon() {
   return (
@@ -38,19 +43,22 @@ function InfoIcon() {
 }
 
 /** Batch 79: All, Combos (when any shown product is in a combo), then one
- *  chip per category the campaign's products are in. */
+ *  chip per category the campaign's products are in. Batch 80: Bundles
+ *  after All, only when the campaign has a bundle. */
 function CampaignChips({
   categories,
   selected,
   hasCombo,
+  hasBundles,
   onSelect,
 }: {
   categories: Category[];
   selected: string | null;
   hasCombo: boolean;
+  hasBundles: boolean;
   onSelect: (key: string | null) => void;
 }) {
-  if (categories.length === 0 && !hasCombo) return null;
+  if (categories.length === 0 && !hasCombo && !hasBundles) return null;
   return (
     <div className="category-chips cmp-chips" role="tablist" aria-label="Filter campaign products" data-testid="campaign-chips">
       <button
@@ -62,6 +70,18 @@ function CampaignChips({
       >
         All
       </button>
+      {hasBundles && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selected === BUNDLES_KEY}
+          className={`chip${selected === BUNDLES_KEY ? ' chip--active' : ''}`}
+          onClick={() => onSelect(BUNDLES_KEY)}
+          data-testid="campaign-chip-bundles"
+        >
+          Bundles
+        </button>
+      )}
       {hasCombo && (
         <button
           type="button"
@@ -165,6 +185,34 @@ export function CampaignPage() {
     setChipFilter(null);
   }, [campaignId]);
 
+  // Batch 80: this campaign's bundles, once per visit. A failed call (or
+  // migration-080 not run) is simply no bundles.
+  const [bundles, setBundles] = useState<CampaignBundle[]>([]);
+  useEffect(() => {
+    setBundles([]);
+    if (!campaignId) return undefined;
+    let alive = true;
+    void fetchLiveBundles().then((all) => {
+      if (alive) setBundles(all.filter((b) => b.campaign_id === campaignId));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [campaignId]);
+  const bundleViews = useMemo(
+    () =>
+      bundles.flatMap((b): BundleView[] => {
+        const view = bundleView(b, products, variantsFor);
+        return view ? [view] : [];
+      }),
+    [bundles, products, variantsFor]
+  );
+  const hasBundles = bundleViews.length > 0;
+  useEffect(() => {
+    if (!hasBundles) setChipFilter((current) => (current === BUNDLES_KEY ? null : current));
+  }, [hasBundles]);
+  const showBundles = hasBundles && (chipFilter === null || chipFilter === BUNDLES_KEY);
+
   const campaignCategories = useMemo(() => {
     const catIds = new Set(shown.flatMap((p) => productCategoryIds(p)));
     return categories.filter((c) => catIds.has(c.id));
@@ -173,6 +221,7 @@ export function CampaignPage() {
 
   const filteredShown = useMemo(() => {
     if (chipFilter === null) return shown;
+    if (chipFilter === BUNDLES_KEY) return [];
     if (chipFilter === COMBOS_KEY) return comboProductIds ? shown.filter((p) => comboProductIds.has(p.id)) : [];
     return shown.filter((p) => inCategory(p, chipFilter));
   }, [shown, chipFilter, comboProductIds]);
@@ -248,18 +297,34 @@ export function CampaignPage() {
           </button>
         ))}
       </div>
-      <CampaignChips categories={campaignCategories} selected={chipFilter} hasCombo={hasCombo} onSelect={setChipFilter} />
+      <CampaignChips categories={campaignCategories} selected={chipFilter} hasCombo={hasCombo} hasBundles={hasBundles} onSelect={setChipFilter} />
       <main className="cmp-page__grid">
-        <ProductGrid
-          products={filteredShown}
-          isLoading={isLoading && shown.length === 0}
-          searchQuery=""
-          selectedCategoryId={null}
-          onClearSearch={() => {}}
-          activeFilterCount={0}
-          onClearFilters={() => {}}
-          campaignTag={campaign.id}
-        />
+        {showBundles && (
+          <section className="cmpb-list" aria-label="Bundles" data-testid="campaign-bundles">
+            {bundleViews.map((v) => (
+              <BundleCard
+                key={v.bundle.id}
+                bundle={v.bundle}
+                lines={v.lines}
+                separateTotal={v.separateTotal}
+                inStock={v.inStock}
+                hiddenFromCustomers={!v.bundle.is_live}
+              />
+            ))}
+          </section>
+        )}
+        {chipFilter !== BUNDLES_KEY && (
+          <ProductGrid
+            products={filteredShown}
+            isLoading={isLoading && shown.length === 0}
+            searchQuery=""
+            selectedCategoryId={null}
+            onClearSearch={() => {}}
+            activeFilterCount={0}
+            onClearFilters={() => {}}
+            campaignTag={campaign.id}
+          />
+        )}
       </main>
     </div>
   );
