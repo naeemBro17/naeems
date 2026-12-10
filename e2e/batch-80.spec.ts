@@ -504,8 +504,8 @@ test('Fix 83: Save stays on the page and a second Save keeps the bundles (same i
   await page.goto(`/admin/campaigns/${CAMPAIGN_ID}/edit`);
   const bundles = page.getByTestId('campaign-bundle');
   await expect(bundles).toHaveCount(1, { timeout: 20_000 });
-  // The round + sits in the Bundles header.
-  const add = page.getByTestId('campaign-bundles').locator('.cmpa-box__head').getByTestId('bundle-add');
+  // Fix 83.1: the round + sits in the list, right after the last bundle.
+  const add = page.locator('.b80-list > li:last-child').getByTestId('bundle-add');
   await expect(add).toBeVisible();
   await add.click();
   await expect(bundles).toHaveCount(2);
@@ -615,7 +615,15 @@ for (const size of [
     await expect(page.getByTestId('campaign-bundle')).toHaveCount(3, { timeout: 20_000 });
     await expect(page.getByTestId('campaign-item')).toHaveCount(4);
     await noSideScroll(page);
-    await expect(page.getByTestId('campaign-bundles').locator('.cmpa-box__head').getByTestId('bundle-add')).toBeVisible();
+    // Fix 83.1: the round + is in the list, right after the last bundle (nothing in the header).
+    await expect(page.locator('.b80-list > li:last-child').getByTestId('bundle-add')).toBeVisible();
+    await expect(page.getByTestId('campaign-bundles').locator('.cmpa-box__head').getByTestId('bundle-add')).toHaveCount(0);
+    const lastCard = await page.getByTestId('campaign-bundle').last().boundingBox();
+    const cell = await page.locator('.b80-add-cell').boundingBox();
+    const plus = await page.getByTestId('bundle-add').boundingBox();
+    if (!lastCard || !cell || !plus) throw new Error('no + cell');
+    expect(cell.y >= lastCard.y + lastCard.height - 1 || cell.x >= lastCard.x + lastCard.width - 1, 'the + comes after the last card').toBe(true);
+    expect(Math.abs(plus.x + plus.width / 2 - (cell.x + cell.width / 2))).toBeLessThan(2);
 
     const tops = await page.getByTestId('campaign-item').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     if (size.width >= 1920) {

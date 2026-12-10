@@ -182,26 +182,6 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
     <section className="cmpa-box" aria-label="Bundles" data-testid="campaign-bundles">
       <div className="cmpa-box__head">
         <h2>Bundles</h2>
-        {status !== 'loading' && status !== 'missing' && blocks.length >= 2 && (
-          <button
-            type="button"
-            className="adm-btn adm-btn--ghost b80-add-round"
-            onClick={() => {
-              const next = emptyBundle();
-              onChange([...bundles, next]);
-              setPicking(next.key);
-              const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-              window.requestAnimationFrame(() => {
-                const cards = document.querySelectorAll('[data-testid="campaign-bundle"]');
-                cards[cards.length - 1]?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
-              });
-            }}
-            aria-label="Add bundle"
-            data-testid="bundle-add"
-          >
-            <AdminIcon name="plus" className="adm-icon--sm" />
-          </button>
-        )}
       </div>
       <p className="cmpa-hint b80-intro">Group campaign products into one bundle with an extra discount. Customers buy the whole bundle together.</p>
 
@@ -218,7 +198,7 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
               Add at least 2 products above to make a bundle.
             </p>
           )}
-          {bundles.length > 0 && (
+          {(bundles.length > 0 || blocks.length >= 2) && (
             <ol className="b80-list">
               {bundles.map((b, bi) => {
                 const total = editorSeparateTotal(b, blocks, mode, percent);
@@ -387,6 +367,28 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
                   </li>
                 );
               })}
+              {blocks.length >= 2 && (
+                <li className="b80-add-cell">
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn--ghost b80-add-round"
+                    onClick={() => {
+                      const next = emptyBundle();
+                      onChange([...bundles, next]);
+                      setPicking(next.key);
+                      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                      window.requestAnimationFrame(() => {
+                        const cards = document.querySelectorAll('[data-testid="campaign-bundle"]');
+                        cards[cards.length - 1]?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+                      });
+                    }}
+                    aria-label="Add bundle"
+                    data-testid="bundle-add"
+                  >
+                    <AdminIcon name="plus" className="adm-icon--sm" />
+                  </button>
+                </li>
+              )}
             </ol>
           )}
         </>

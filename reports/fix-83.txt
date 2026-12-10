@@ -65,3 +65,7 @@ Nothing.
 - The batch-66 drag test at 1440 px still passes.
 - Screenshots (light and dark): reports/fix-83-screens/editor-{1920,1366,360}-{light,dark}.png
 - No full npm run verify was run, as the prompt asked.
+
+FIX 83.1 (version 1.83.1)
+- The round + left the Bundles header. It now sits centred in the empty grid cell after the last bundle: the first cell of a new row when the row is full (1920 px), next to the last card at 1366 px, and centred under the last card on a phone.
+- Build passed with zero errors, and e2e/batch-80.spec.ts passed 11 of 11 (the layout test now checks the + is after the last card, centred, and not in the header). New screenshots are in reports/fix-83-screens/.
