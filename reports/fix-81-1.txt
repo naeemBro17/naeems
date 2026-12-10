@@ -1,0 +1,75 @@
+FIX 81.1 — Bundles box: tighter layout and colour
+Branch: fix/fix-81-1-bundles-ui (from main)   Version: 1.81.1
+
+1. WHAT I DID
+Changed only how the campaign editor's Bundles box looks. Nothing about how
+bundles are saved, checked or shown to customers changed. Every data-testid
+is the same.
+
+- Two bundles side by side on a computer screen, one per row on a phone.
+- Each bundle has a grey header bar: a numbered circle, the name box and a
+  muted-red "Remove bundle" button. The small "0/40" letter count above the
+  name is gone (the box still stops at 40 letters).
+- Each product's "Remove" text button is now a small muted-red x button.
+  Screen readers still hear "Remove <product> from the bundle".
+- "Add product" is white.
+- "Customer saves X" in the summary line has a muted green background. The
+  words are the same as before.
+- "Add bundle" is now one round dark + button after the bundle cards.
+  Screen readers still hear "Add bundle".
+- The "Show to customers" switch is untouched, in the same place in every card.
+
+Two changes beyond the brief, both needed to make it look as asked:
+a) The new button colours did not show up at first. The admin's shared
+   "ghost button" style loads after this box's styles and was replacing the
+   new red, white and dark fills. I made these button rules slightly more
+   specific (".adm-btn.b80-remove" and so on) so they win. No other screen
+   is affected.
+b) The header bar can wrap. On a phone the card header is only about 292px
+   wide. On a computer each of the two side-by-side cards is narrower
+   still, about 264px, because the editor sits in a narrow centre column.
+   "Remove bundle" needs 123px. Forcing one row left the name box about 85px
+   wide, showing only "Hair Ca". So the name keeps at least 120px. When it
+   does not fit, "Remove bundle" moves to its own line under the name,
+   aligned right. Today that happens on phone and computer alike.
+
+Test results
+- npm run build: passed, zero errors.
+- Unit tests (vitest): 1213 passed.
+- e2e/batch-80.spec.ts: 6 passed. I ran it twice: once after the brief's
+  changes and once after the colour and wrap fixes above, because this file
+  tests this exact box.
+- e2e/batch-81.spec.ts: 8 passed, run once. Its tests are on the customer
+  pages and the cart, which the later CSS-only fixes do not touch.
+- Screenshots (light mode): reports/fix-81-1-screens/bundles-360-light.png
+  and bundles-1280-light.png. I checked both: two cards side by side on the
+  wide one and one per row on the phone; header with number, name and
+  "Remove bundle"; red x per product; white "Add product"; green "Customer
+  saves"; the switch in each card; one round + button.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed.
+
+3. WHAT I COULD NOT FINISH
+Nothing. The only difference from the brief is the wrapping header (1b above).
+
+4. WHAT I FOUND ALONG THE WAY
+- The two-column layout gives each bundle less room on a computer than on a
+  phone, because the editor page is a narrow column. If the editor column
+  is ever made wider on computers, the header will fit on one row by itself
+  (no code change needed).
+- Playwright tests run against the last "npm run build", not the source
+  files. If you change CSS and re-run a test without building first, the
+  test sees the old look.
+
+5. DESIGN DECISIONS
+- Wrapping header instead of a squashed name (see 1b). The name is the
+  thing Naeem reads and edits. The remove button is used rarely.
+- Hover states keep the same muted colours (very slightly darker), so the
+  red and dark buttons do not turn grey on hover.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+- "Remove bundle" and the product x delete at once, with no undo. Saving is
+  still needed to make it permanent, but one mis-tap on a phone loses the
+  bundle's products and price from the form. A short "Bundle removed — Undo"
+  bar would prevent that. Small.

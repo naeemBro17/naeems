@@ -209,20 +209,27 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
                 const open = picking === b.key;
                 return (
                   <li key={b.key} className="b80-bundle" data-testid="campaign-bundle">
-                    <label className="cmpa-field">
-                      <span className="cmpa-label">
-                        Bundle name <small>{b.name.length}/{BUNDLE_NAME_MAX}</small>
-                      </span>
+                    <div className="b80-bundle__head">
+                      <span className="b80-bundle__num" aria-hidden="true">{bi + 1}</span>
                       <input
-                        className="cmpa-input"
+                        className="cmpa-input b80-bundle__name"
                         value={b.name}
                         maxLength={BUNDLE_NAME_MAX}
                         onChange={(e) => update(b.key, (x) => ({ ...x, name: e.target.value }))}
                         placeholder="e.g. Hair Care Bundle"
+                        aria-label="Bundle name"
                         data-testid="bundle-name"
                       />
-                    </label>
-
+                      <button
+                        type="button"
+                        className="adm-btn adm-btn--ghost b80-remove"
+                        onClick={() => onChange(bundles.filter((_, i) => i !== bi))}
+                        data-testid="bundle-remove"
+                      >
+                        Remove bundle
+                      </button>
+                    </div>
+                    <div className="b80-bundle__body">
                     {b.note && (
                       <p className="cmpa-hint b80-note" role="note" data-testid="bundle-note">
                         {b.note}
@@ -247,7 +254,7 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
                                 <b className="b80-item__price">{moneyText(editorRowPrice(found.row, mode, percent))}</b>
                                 <button
                                   type="button"
-                                  className="adm-btn adm-btn--ghost b80-small"
+                                  className="adm-btn adm-btn--ghost b80-item-remove"
                                   onClick={() =>
                                     update(b.key, (x) => ({
                                       ...x,
@@ -257,7 +264,7 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
                                   aria-label={`Remove ${found.block.name}${found.row.label ? ` ${found.row.label}` : ''} from the bundle`}
                                   data-testid="bundle-item-remove"
                                 >
-                                  Remove
+                                  <span aria-hidden="true">×</span>
                                 </button>
                               </li>
                             );
@@ -323,7 +330,12 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
                       ) : (
                         <p className="b80-sum" data-testid="bundle-sum">
                           Bought separately {moneyText(total)}.
-                          {priced ? ` Customer saves ${moneyText(bundleSaving(total, price))}.` : ''}
+                          {priced ? (
+                            <>
+                              {' '}
+                              <span className="b80-sum__save">Customer saves {moneyText(bundleSaving(total, price))}.</span>
+                            </>
+                          ) : ''}
                         </p>
                       ))}
 
@@ -351,34 +363,28 @@ export function CampaignBundlesBox({ blocks, mode, percent, bundles, status, sho
                         {problem}
                       </p>
                     )}
-
-                    <button
-                      type="button"
-                      className="adm-btn adm-btn--ghost b80-remove"
-                      onClick={() => onChange(bundles.filter((_, i) => i !== bi))}
-                      data-testid="bundle-remove"
-                    >
-                      Remove bundle
-                    </button>
+                    </div>
                   </li>
                 );
               })}
             </ol>
           )}
           {blocks.length >= 2 && (
-            <button
-              type="button"
-              className="adm-btn adm-btn--ghost b80-add"
-              onClick={() => {
-                const next = emptyBundle();
-                onChange([...bundles, next]);
-                setPicking(next.key);
-              }}
-              data-testid="bundle-add"
-            >
-              <AdminIcon name="plus" className="adm-icon--sm" />
-              Add bundle
-            </button>
+            <div className="b80-add-cell">
+              <button
+                type="button"
+                className="adm-btn adm-btn--ghost b80-add-round"
+                onClick={() => {
+                  const next = emptyBundle();
+                  onChange([...bundles, next]);
+                  setPicking(next.key);
+                }}
+                aria-label="Add bundle"
+                data-testid="bundle-add"
+              >
+                <AdminIcon name="plus" className="adm-icon--sm" />
+              </button>
+            </div>
           )}
         </>
       )}
