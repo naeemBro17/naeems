@@ -6,8 +6,8 @@
 -- "B62 …", made-up phones 0179997xxxx); the settings a check needs
 -- (Inventory mode, order limit) are changed inside the transaction only.
 --
--- Before Naeem has run migration-061 the spec puts the migration in front
--- of this file (same transaction, without its BEGIN / COMMIT).
+-- Runs against today's live functions (migration-061 is on the live
+-- database). Fix 89: the spec no longer replays the migration first.
 --
 -- Result: the row (tag TEST_RESULT, results = JSON list of
 -- { name, ok, detail }) of the SELECT before the ROLLBACK.
@@ -59,9 +59,13 @@ BEGIN
   PERFORM pg_temp.ck('0 Balance check difference before the test is ৳0.00', abs(d0) <= 0.01, d0::text);
 
   -- ---------------------------------------------------------- 1. WALLET
-  PERFORM pg_temp.ck('1 Migration: every customer with a wallet entry or request has an open wallet',
-    NOT EXISTS (SELECT 1 FROM (SELECT customer_key FROM store_wallet_entries UNION SELECT customer_key FROM store_wallet_requests) k
-                WHERE NOT store_wallet_is_open(k.customer_key)));
+  -- Fix 89: migration-061's one-time backfill (everyone with wallet money
+  -- then got an open wallet) is history: staff may close an empty wallet
+  -- since. What must hold now is that a new entry opens the wallet: the
+  -- trigger is on here, and "Add to wallet opened it" below proves it.
+  PERFORM pg_temp.ck('1 A new wallet entry opens the wallet (trigger on)',
+    EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'store_wallet_entry_opens'
+            AND tgrelid = 'store_wallet_entries'::regclass AND tgenabled <> 'D'));
 
   -- The test customer starts closed (this transaction only).
   IF store_wallet_balance(k_cust) <> 0 THEN

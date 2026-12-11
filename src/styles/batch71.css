@@ -60,7 +60,7 @@
 .b71-nav a svg { width: 21px; height: 21px; flex: none; transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .b71-nav a[aria-current='page'] { flex-basis: 120px; padding: 0 14px; color: var(--b71-pill-ink); }
 .b71-nav a[aria-current='page'] svg { transform: scale(1.08); }
-.b71-nav a[aria-current='page'] span { animation: b71-label-in 0.22s 0.12s ease-out both; }
+.b71-nav a[aria-current='page'] span.b71-nav__label--in { animation: b71-label-in 0.22s 0.12s ease-out both; }
 @keyframes b71-label-in { from { opacity: 0; } to { opacity: 1; } }
 :root {
   --b71-glass: rgba(242, 242, 245, 0.78); --b71-glass-line: rgba(255, 255, 255, 0.9);
@@ -78,7 +78,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .b71-nav, .b71-nav a, .b71-nav a svg { transition: none; }
-  .b71-nav a[aria-current='page'] span { animation: none; }
+  .b71-nav a[aria-current='page'] span.b71-nav__label--in { animation: none; }
 }
 
 /* ---------- Home (exact) ---------- */

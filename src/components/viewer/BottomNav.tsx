@@ -79,6 +79,12 @@ export function BottomNav({ activeTab, onTop, onAccount }: BottomNavProps) {
   const pillRef = useRef<HTMLSpanElement>(null);
   /** Where the pill and each tab were last time (for the slide and FLIP). */
   const lastRef = useRef<{ left: number; width: number; tabs: Map<string, number> } | null>(null);
+  /** Fix 89: the label fades in only after a tab switch in this bar, like the
+   *  pill slide. A bar that appears already on its tab (a Back from a page
+   *  without the bar) shows its label at once. */
+  const firstTab = useRef(activeTab).current;
+  const switchedRef = useRef(false);
+  if (activeTab !== firstTab) switchedRef.current = true;
 
   const placePill = useCallback((animate: boolean) => {
     const nav = navRef.current;
@@ -195,7 +201,7 @@ export function BottomNav({ activeTab, onTop, onAccount }: BottomNavProps) {
             data-tab={tab.id}
           >
             {tab.icon}
-            {active && <span>{tab.label}</span>}
+            {active && <span className={switchedRef.current ? 'b71-nav__label--in' : undefined}>{tab.label}</span>}
           </ActionLink>
         );
         return i === 2 && campaign ? [<FlameButton key="campaign" campaign={campaign} />, link] : [link];

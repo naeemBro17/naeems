@@ -3,6 +3,7 @@ import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from './helpers/env';
 import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
+import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 74: old Kaarbar bills are orders (source 'kaarbar').
 //
@@ -229,10 +230,13 @@ test("Tamanna Bhuiyan's page: old orders in ORDERS, Paid; no frozen copies of th
   for (const w of WIDTHS) {
     await page.setViewportSize({ width: w.width, height: w.height });
     await page.goto(`/admin/customers/${encodeURIComponent(TAMANNA)}`);
-    await expect(page.getByText('SS1105').first()).toBeVisible();
+    // A cold admin page plus the real orders answer: 20 s like the other admin pages.
+    await expect(page.getByText('SS1105').first()).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: `${SHOTS}/tamanna-customer-${w.name}.png`, fullPage: true });
     // Fix 74.1: OLD PURCHASES is on the profile page.
     await page.goto(`/admin/customers/${encodeURIComponent(TAMANNA)}/profile`);
+    // Fix 74.3: under its Kaarbar import row.
+    await openProfileRow(page, 'kaarbar');
     await expect(page.getByTestId('merge-as-orders')).toContainText('All of them are in ORDERS on the customer page');
     await expect(page.getByTestId('merge-receipt')).toHaveCount(0);
   }

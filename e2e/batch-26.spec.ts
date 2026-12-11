@@ -654,7 +654,9 @@ test('customer notes and tags: save, chips, filter; private from the customer; e
   // Batch 32 Part 3: the customer is a page; Back returns to the list.
   await page.getByRole('button', { name: 'Back to customer' }).click();
   await page.getByRole('button', { name: 'Back to customers' }).click();
-  await expect(row.locator('[data-testid="customer-tags"]')).toHaveText(`${TAG_VIP}${TAG_FAMILY}`);
+  // Fix 74.1: the list row shows the first tag and "+1" (both are checked in the database below).
+  await expect(row.locator('[data-testid="customer-tags"]')).toHaveText(TAG_VIP);
+  await expect(row.locator('.adm-ctag', { hasText: '+1' })).toBeVisible();
 
   // Tag filter: only customers with that tag.
   await page.goto('/admin?tab=customers');

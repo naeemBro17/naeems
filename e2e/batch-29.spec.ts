@@ -59,6 +59,23 @@ async function multiPhotoProduct(): Promise<LiveProduct> {
   return found as LiveProduct;
 }
 
+/** Fix 89: like multiPhotoProduct, but the one with the longest description,
+ *  so its page is long enough to scroll the in-page Add to Cart away (the
+ *  buy bar shows only then, Batch 70). The first by name may have no text. */
+async function longPageProduct(): Promise<LiveProduct> {
+  const res = await select<(LiveProduct & { region: string | null; size: string | null; description: string | null })[]>(
+    null,
+    'products_view?select=id,slug,name,retail_price,offer_price,image_urls,region,size,description&is_active=eq.true&stock_status=eq.in_stock&order=name.asc'
+  );
+  const variants = await select<{ product_id: string }[]>(null, 'product_variants_view?select=product_id');
+  const withOptions = new Set((variants.data ?? []).map((v) => v.product_id));
+  const found = (res.data ?? [])
+    .filter((p) => (p.image_urls ?? []).length >= 2 && !p.region && !p.size && !withOptions.has(p.id))
+    .sort((a, b) => (b.description ?? '').length - (a.description ?? '').length)[0];
+  expect(found, 'a live product with 2+ photos').toBeTruthy();
+  return found as LiveProduct;
+}
+
 /** Any live in-stock product without options (for cart lines). */
 async function plainProducts(count: number): Promise<LiveProduct[]> {
   const res = await select<LiveProduct[]>(
@@ -218,7 +235,7 @@ test.describe('Part 3 — floating cart on the product page', () => {
   // (over the photo, not over the options) and stays there with or without
   // the bar; it never overlaps the bar or the top buttons.
   test('right edge under Share; stays put while the bar comes and goes; never overlaps', async ({ page }) => {
-    const product = await multiPhotoProduct();
+    const product = await longPageProduct();
     await openWith(page, `/product/${product.slug}`);
     await page.getByTestId('add-to-cart').click();
     const glass = page.getByTestId('glass-cart');
@@ -325,7 +342,7 @@ test.describe('Part 4 — Removed · Undo', () => {
   });
 
   test('buy bar: − at 1 removes; Undo restores the stepper; all counters agree', async ({ page }) => {
-    const product = await multiPhotoProduct();
+    const product = await longPageProduct();
     await openWith(page, `/product/${product.slug}`, { cart: [lineFor(product, 1)] });
     await expect(page.getByTestId('buy-bar-qty')).toHaveText('1', { timeout: 15_000 });
     // Fix 72.1: the in-page stepper is gone; the buy bar's own −.

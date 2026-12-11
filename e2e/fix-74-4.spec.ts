@@ -110,7 +110,8 @@ test('computer 1440: the list stays on the left, the chosen customer opens on th
       titleTop: Math.round(top('.cx-otitle')),
       searchTop: Math.round(top('.cx-split__detail .cx-search')),
       cardHeights: cards.map((c) => Math.round(c.getBoundingClientRect().height)),
-      amtLefts: cards.map((c) => Math.round(c.querySelector('.cx-order__amt')?.getBoundingClientRect().left ?? -1)),
+      // Fix 89: right-aligned in their column (justify-self: end), so the right edges line up.
+      amtRights: cards.map((c) => Math.round(c.querySelector('.cx-order__amt')?.getBoundingClientRect().right ?? -1)),
       actionTops: Array.from(document.querySelectorAll('.cx-split__detail .cx-actions__btn')).map((b) => Math.round(b.getBoundingClientRect().top)),
     };
   });
@@ -118,7 +119,7 @@ test('computer 1440: the list stays on the left, the chosen customer opens on th
   expect.soft(layout.pageScroll, 'the page itself does not scroll').toBeLessThanOrEqual(1);
   expect.soft(Math.abs(layout.titleTop - layout.searchTop), '"Orders" and the search on one line').toBeLessThan(20);
   expect.soft(new Set(layout.actionTops).size, 'the action buttons on one line').toBe(1);
-  expect.soft(new Set(layout.amtLefts).size, 'amounts in the same column').toBe(1);
+  expect.soft(new Set(layout.amtRights).size, 'amounts in the same column').toBe(1);
   await page.screenshot({ path: `${SHOTS}/customers-pc.png` });
 
   // Another customer: the list stays (same search), the highlight moves.
