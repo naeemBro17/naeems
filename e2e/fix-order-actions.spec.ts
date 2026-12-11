@@ -4,6 +4,7 @@ import type { Download, Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, makeTestProduct, placeTestOrder, rpc, select, useSessionInPage, type TestSession } from './helpers/api';
+import { deleteTestOrders } from './helpers/orderCleanup';
 import { pdfPageCount } from './helpers/invoicePdf';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
 
@@ -96,9 +97,8 @@ test.afterAll(async () => {
   if (!hasAccounts || createdOrderIds.length === 0) return;
   test.setTimeout(120_000);
   admin = await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
-  await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-  await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-  await rpc(admin.accessToken, 'admin_close_delete_lock');
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  await deleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
 });
 
 /* ------------------------------------------------------- Careful actions */

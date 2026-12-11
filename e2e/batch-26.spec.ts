@@ -17,6 +17,7 @@ import {
   useSessionInPage,
   type TestSession,
 } from './helpers/api';
+import { tryDeleteTestOrders } from './helpers/orderCleanup';
 
 // Batch 26: brands (Home row, /brands, /brand/<slug>, admin Brands tab,
 // who may change them) and the three admin extras (Restock, the 7-day
@@ -187,10 +188,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   test.setTimeout(120_000);
   admin = await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
-  if (orderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: orderIds });
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  const ordersLeft = await tryDeleteTestOrders(admin.accessToken, orderIds);
   await cleanUp();
+  if (ordersLeft) throw ordersLeft;
 });
 
 /* ---------------- Shop ---------------- */

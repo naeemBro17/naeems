@@ -11,6 +11,7 @@ import {
   useSessionInPage,
   type TestSession,
 } from './helpers/api';
+import { tryDeleteTestOrders } from './helpers/orderCleanup';
 
 // Batch 25: the admin redesign. Navigation (5 tabs, More groups, sidebar
 // order, no sideways scroll), roles (limited access, server refusals, a
@@ -126,12 +127,10 @@ test.afterAll(async () => {
   admin = await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
   // Some test orders were confirmed, so the Safety Lock is opened for a
   // minute (fresh password sign-in) to remove them, then closed again.
-  if (createdOrderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-    await rpc(admin.accessToken, 'admin_close_delete_lock');
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  const ordersLeft = await tryDeleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
   await cleanUp();
+  if (ordersLeft) throw ordersLeft;
 });
 
 test.describe('phone, 360px', () => {

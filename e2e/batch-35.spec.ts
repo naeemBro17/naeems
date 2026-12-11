@@ -14,6 +14,7 @@ import {
   useSessionInPage,
   type TestSession,
 } from './helpers/api';
+import { deleteTestOrders } from './helpers/orderCleanup';
 import { STEADFAST_FUNCTION, mockSteadfast, type MockTracking } from './helpers/steadfastMock';
 
 /** Fix 72.2: which photo is on screen (1-based), from the "2 / 9" glass
@@ -119,11 +120,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   test.setTimeout(120_000);
   await freshAdmin();
-  if (createdOrderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-    await rpc(admin.accessToken, 'admin_close_delete_lock');
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  await deleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
 });
 
 /* ---------------------------------------------------------------- Part 2 */

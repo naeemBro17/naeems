@@ -1,5 +1,6 @@
 // npm run verify   — build + unit tests (vitest) + browser tests (Playwright),
-//                    printing ONE short summary line when everything passes.
+//                    printing ONE short summary line when everything passes,
+//                    then (Fix 87) checks no test order is left on the live shop.
 // (Batch 40: the old `verify:3`, three full runs in a row, was removed —
 // each run downloads from the live Supabase project; see CLAUDE.md.)
 // npm run verify:quick [-- e2e/x.spec.ts ...]
@@ -112,6 +113,12 @@ async function playwright(round, files = []) {
     }
     const report = JSON.parse(readFileSync(jsonFile, 'utf8'));
     reports.push(report);
+    // Fix 87: errors outside any test (e.g. the end-of-run clean-up in
+    // e2e/global-teardown.ts could not delete test orders) fail the run too.
+    for (const err of report.errors ?? []) {
+      exitOk = false;
+      extraFailures.push(`  [${project}] outside the tests (global set-up / clean-up)\n${firstLines(err.message ?? String(err), 12)}`);
+    }
     const alone = playwrightSummary([report], null);
     if (res.code === 0 && alone.ok) rmSync(htmlDir, { recursive: true, force: true });
     else exitOk = exitOk && alone.ok;
@@ -149,6 +156,11 @@ for (let round = 1; round <= RUNS; round += 1) {
   console.log(runOutput(RUNS > 1 ? `run ${round}/${RUNS}: ` : '', b.line, v, e));
   allOk = allOk && v.ok && e.ok;
 }
+// Fix 87: the very last step: no test order may be left on the live shop
+// (scripts/leftover-test-orders.ts; only here, never in verify:quick).
+const leftover = await run('npx vite-node scripts/leftover-test-orders.ts', join(OUT, 'leftover-test-orders.log'));
+console.log(leftover.output.trim() || `leftover test orders: the check printed nothing (exit ${leftover.code})`);
+allOk = allOk && leftover.code === 0;
 const minutes = ((Date.now() - started) / 60000).toFixed(1);
 console.log(allOk ? `ALL GREEN (${minutes} min)` : `FAILED (${minutes} min)`);
 process.exit(allOk ? 0 : 1);

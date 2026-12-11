@@ -14,6 +14,7 @@ import {
   useSessionInPage,
   type TestSession,
 } from './helpers/api';
+import { tryDeleteTestOrders } from './helpers/orderCleanup';
 import { rowResult, runSql, sqlError, sqlSteps, supabaseCli, testResult } from './helpers/sqlRunner';
 import { OPENING_COLUMNS } from '../src/lib/inventory/opening';
 
@@ -102,21 +103,25 @@ async function cleanUp(): Promise<void> {
       : { data: [] as { lot_id: string }[] };
   const withTestItems = new Set((items.data ?? []).map((i) => i.lot_id));
   const mine = (lots.data ?? []).filter((l) => l.kind === 'purchase' && (l.supplier.startsWith(SUPPLIER) || withTestItems.has(l.id)));
-  if (mine.length > 0 || orderIds.length > 0) {
-    await withLock(async () => {
-      if (orderIds.length > 0) await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: orderIds });
-      for (const lot of mine) {
-        const res = await rpc(admin.accessToken, 'inventory_delete_lot', { p_lot_id: lot.id });
-        expect(res.ok, res.error ?? '').toBe(true);
-      }
-    });
-  }
+  const ordersLeft =
+    mine.length > 0 || orderIds.length > 0
+      ? await withLock(async () => {
+          // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+          const left = await tryDeleteTestOrders(admin.accessToken, orderIds);
+          for (const lot of mine) {
+            const res = await rpc(admin.accessToken, 'inventory_delete_lot', { p_lot_id: lot.id });
+            expect(res.ok, res.error ?? '').toBe(true);
+          }
+          return left;
+        })
+      : null;
   orderIds.length = 0;
   await remove(admin.accessToken, `products?sku=like.${SKU_PREFIX}*`);
   const suppliers = await select<{ id: string; name: string }[]>(admin.accessToken, 'suppliers?select=id,name');
   for (const s of suppliers.data ?? []) {
     if (s.name.startsWith(SUPPLIER)) await rpc(admin.accessToken, 'inventory_delete_supplier', { p_id: s.id });
   }
+  if (ordersLeft) throw ordersLeft;
 }
 
 test.beforeAll(async () => {

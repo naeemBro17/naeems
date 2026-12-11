@@ -7,11 +7,11 @@ import {
   passwordSession,
   placeTestOrder,
   removeTestProducts,
-  rpc,
   useSessionInPage,
   withTestProductsShown,
   type TestSession,
 } from './helpers/api';
+import { deleteTestOrders } from './helpers/orderCleanup';
 import { signInAsTestCustomer } from './helpers/auth';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
 
@@ -52,10 +52,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   test.setTimeout(120_000);
-  if (order) {
-    const res = await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: [order.id] });
-    expect(res.ok, res.error ?? '').toBe(true);
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  if (order) await deleteTestOrders(admin.accessToken, [order.id]);
   if (productId) await removeTestProducts(admin.accessToken);
 });
 

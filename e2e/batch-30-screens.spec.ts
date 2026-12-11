@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, makeTestProduct, placeTestOrder, rpc, useSessionInPage, type TestSession } from './helpers/api';
+import { deleteTestOrders } from './helpers/orderCleanup';
 import { STEADFAST_FUNCTION, mockSteadfast } from './helpers/steadfastMock';
 
 // Batch 30: screenshots for reports/batch-30-screens/ — admin at 390 px and
@@ -46,9 +47,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   admin = await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
-  await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-  await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: [orderId] });
-  await rpc(admin.accessToken, 'admin_close_delete_lock');
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  await deleteTestOrders(admin.accessToken, [orderId], { lock: true });
 });
 
 /** The order as migration-033 will return it: Steadfast was booked with

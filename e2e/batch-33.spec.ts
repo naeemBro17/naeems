@@ -7,11 +7,11 @@ import {
   insert,
   passwordSession,
   remove,
-  rpc,
   select,
   useSessionInPage,
   type TestSession,
 } from './helpers/api';
+import { tryDeleteTestOrders } from './helpers/orderCleanup';
 import { signInAsTestCustomer } from './helpers/auth';
 import { shopDataChanged, useLiveShopReads } from './helpers/shopReadCache';
 
@@ -107,12 +107,9 @@ function storagePath(url: string | null): string | null {
 }
 
 async function cleanUp(): Promise<void> {
-  if (createdOrderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-    await rpc(admin.accessToken, 'admin_close_delete_lock');
-    createdOrderIds.length = 0;
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  const ordersLeft = await tryDeleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
+  createdOrderIds.length = 0;
   const rows = await select<{ id: string; image_urls: string[] | null; image_urls_thumb: string[] | null }[]>(
     admin.accessToken,
     `products?select=id,image_urls,image_urls_thumb&name=like.${encodeURIComponent(PREFIX)}*`
@@ -132,6 +129,7 @@ async function cleanUp(): Promise<void> {
       body: JSON.stringify({ prefixes: paths }),
     });
   }
+  if (ordersLeft) throw ordersLeft;
 }
 
 test.beforeAll(async () => {
