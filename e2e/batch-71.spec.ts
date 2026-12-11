@@ -103,6 +103,9 @@ async function scrollLeftOf(page: Page): Promise<number> {
 /* ------------------------------------------------------------- Home */
 
 test('Home: the sections in order; the three optional rows hidden by default', async ({ page }) => {
+  // Fix 89: the live shop may have rows switched on; this browser is told
+  // the three switches were never set (the default).
+  await homeSettings(page, { home_show_skin_types: '', home_show_concerns: '', home_show_combos: '' });
   await openHome(page);
   await expect(page.locator('.b71-mark')).toHaveText("NAEEM'S");
   await expect(page.getByTestId('home-skin-types')).toHaveCount(0);
@@ -329,7 +332,8 @@ test('Bottom bar: hides on a scroll down, comes back on a scroll up; Shop tab on
 
 test('Bottom bar with reduced motion: no transition', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
+  // Fix 89: let Home load first; ending mid-load raced the Storage guard's photo answers.
+  await openHome(page);
   const duration = await page.getByTestId('bottom-nav').evaluate((el) => getComputedStyle(el).transitionDuration);
   expect(duration.split(',').every((d) => parseFloat(d) === 0)).toBe(true);
 });

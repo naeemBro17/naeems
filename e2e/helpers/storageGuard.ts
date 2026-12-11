@@ -82,16 +82,24 @@ export async function guardStorage(context: BrowserContext): Promise<void> {
     if (!isFileRead(request)) return route.fallback();
     if (guard.allowed.includes(withoutQuery(request.url()))) return route.fallback();
     const video = VIDEO.test(request.url());
-    return route.fulfill({
-      status: 200,
-      contentType: video ? 'video/mp4' : 'image/png',
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'no-store',
-        [PLACEHOLDER_HEADER]: '1',
-      },
-      body: request.method() === 'HEAD' ? '' : video ? PLACEHOLDER_MP4 : PLACEHOLDER_PNG,
-    });
+    return route
+      .fulfill({
+        status: 200,
+        contentType: video ? 'video/mp4' : 'image/png',
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store',
+          [PLACEHOLDER_HEADER]: '1',
+        },
+        body: request.method() === 'HEAD' ? '' : video ? PLACEHOLDER_MP4 : PLACEHOLDER_PNG,
+      })
+      .catch((err: unknown) => {
+        // Fix 89: a test's unrouteAll at its end can hand over a photo
+        // request that was already answered. Nothing was downloaded (a real
+        // download is still caught by the 'response' check below).
+        if (err instanceof Error && err.message.includes('Route is already handled')) return;
+        throw err;
+      });
   });
 
   // A route answer has no server address; a file that came from Supabase

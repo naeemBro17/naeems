@@ -267,7 +267,9 @@ test('screen 1 at 390 px (light): add an extra number (right label), remove it; 
   const card = page.getByTestId('customer-numbers');
   await expect(card.getByTestId('customer-number')).toHaveCount(1);
   await expect(card.getByTestId('customer-number').first()).toContainText('01799 955301');
-  await expect(card.getByTestId('customer-number').first()).toContainText('Main number · used for delivery');
+  // Fix 74.1: 'Main number' with Delivery / WhatsApp chips (was 'Main number · used for delivery').
+  await expect(card.getByTestId('customer-number').first()).toContainText('Main number');
+  await expect(card.getByTestId('customer-number').first().getByTestId('customer-number-delivery')).toBeVisible();
   await expect(card.getByTestId('customer-number').first()).toContainText('Main');
   await expect(card).toContainText('Orders, dues and Kaarbar bills on any of these numbers belong to this customer.');
   // The phone line moved into the card; email / "(alternative)" / joined lines stay.

@@ -375,7 +375,8 @@ test('Customers: "To receive" — largest due first, the total at the top', asyn
   ]);
   await adminAt(page, '/admin?tab=customers&cshow=due');
   await expect(page.getByTestId('customers-to-receive-total')).toContainText('৳4,200', { timeout: 20_000 });
-  const names = await page.locator('.adm-orow2__name').allInnerTexts();
+  // Fix 74.4: the Customers list rows show the name in customer-row-name.
+  const names = await page.getByTestId('customer-row-name').allInnerTexts();
   expect(names.map((n) => n.trim()).slice(0, 3)).toEqual(['E2E B41 Big', 'E2E B41 Previous only', 'E2E B41 Small']);
   await shot(page, '08-customers-to-receive.png');
 });

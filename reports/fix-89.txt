@@ -1,0 +1,226 @@
+FIX 89 - Repair the out-of-date tests, and the two "real bugs" they reported
+Branch: fix/fix-89-old-tests-cleanup    Version: 1.85.3
+
+FINAL RESULT, IN PLAIN WORDS
+  npm run build: PASSED.
+  Full npm run verify (run once, 11 Dec 2026): build OK, unit tests 1213 of
+  1213 passed, browser tests 691 passed, 159 skipped, 6 failed (59 min).
+  Before this batch the same run had 14 failures.
+  - All 14 failures from the Fix 87 run now pass.
+  - The 6 that failed this time are all in files this batch did NOT touch.
+    I re-ran each failing test 3 times on its own:
+      batch-52 "menus and rows are real links"     3 of 3 passed
+      batch-27 "tapping a card opens it; Back"     3 of 3 passed
+      batch-34 "Part 5: admin - every field"       3 of 3 passed
+      batch-35 "Show rider's phone is Off"         3 of 3 passed
+      batch-40 "no broken images"                  3 of 3 passed
+      batch-36 "Steadfast paid ... or not paid"    2 of 3 passed (1 failed)
+    So 5 are timing flakes that only fail under the long full run. batch-36
+    is genuinely flaky; see section 4.
+  "no leftover test orders" was printed at the end, so the live shop is clean.
+
+Only one tiny piece of shop code changed (the bottom tab bar's label, Bug A
+below). Everything else is test files.
+
+
+1. WHAT I DID
+
+First I took the exact list from the last full run (Fix 87, 11 Dec): 14
+failures. 12 were old failures, and 2 (batch-24 "Safety Lock" and batch-35
+"greeting") were timing flakes that Fix 87 had already re-run and passed.
+Here is every test on that list:
+
+batch-29 "right edge under Share..." and "buy bar: - at 1 removes..." (2 tests)
+  Outdated test, updated. The bottom buy bar on a product page appears only
+  once the big Add to Cart button has scrolled off the screen (Batch 70
+  design). The test picks "the first product by name with 2+ photos". Today
+  that is an Avene mist with no description, so its page is too short to
+  scroll the button away, and the bar correctly never appears. The two
+  tests now pick the qualifying product with the longest description.
+
+batch-41 "Customers: To receive - largest due first"
+  Outdated test, updated. It read the names using an old class name
+  (adm-orow2__name). The Customers list was redesigned in Fix 74.4; the
+  name is now in "customer-row-name". The order and total are unchanged.
+
+batch-55 "screen 1 at 390 px: add an extra number..."
+  Outdated test, updated. Fix 74.1 deliberately changed the main number's
+  line from "Main number · used for delivery" to "Main number" with
+  Delivery / WhatsApp chips. The test now checks "Main number" and that
+  the Delivery chip is shown.
+
+batch-71 "Home: the sections in order; the three optional rows hidden by default"
+  Outdated test, updated. You have since switched "Shop by skin type" ON
+  on the live shop, and the test read the live setting. It now tells its
+  own test browser that the three switches were never set (the real
+  "default"), using the same method the next test uses to switch them on.
+
+batch-74 "Tamanna Bhuiyan's page: old orders in ORDERS..."
+  Outdated test, updated. Fix 74.3 folded "Old purchases" under a
+  "Kaarbar import" row on the profile page. The test now opens that row
+  first. It also waited only 5 seconds for the first admin page to load;
+  it now waits 20 seconds, like the other admin tests in these files.
+
+fix-72-7 "Admin: Complete your routine stacks on a phone..."
+  Outdated test, updated. You have since uploaded a photo for the first
+  "Shop by concern" card, so its button says "Change image", not "Upload
+  image". The test now accepts either; it is checking that each card has
+  a photo picker. (The "panel not found" in the full run was slowness
+  under load; on its own the panel opens fine.)
+
+fix-74-4 "computer 1440: the list stays on the left..."
+  Outdated test, updated. On a computer the order amounts are lined up on
+  their RIGHT edge (right-aligned, like numbers in a table). The test
+  measured their LEFT edges, which only matched when every amount had
+  the same number of digits. It now measures the right edges.
+
+batch-26 "customer notes and tags..."
+  Outdated test, updated. Since Fix 74.1, a customer row in the list shows
+  only the first tag plus "+1". The test expected both tags written out.
+  It now expects "E2E VIP" and "+1". Both tags are still checked in the
+  database later in the same test.
+
+batch-37 "bulk print: 3 ticked orders -> one PDF..."
+  Outdated test, updated. Searching for one test order number (e.g.
+  NM-9876) can also list real orders (the search matches digits in phone
+  numbers too), so "the only checkbox on screen" matched 3 or even 8
+  rows. The test now ticks, and checks, each test order's own checkbox
+  by its name ("Select order NM-9876 to print").
+
+back-known-good "Expert -> Home: no slide, nothing afterwards"  (Bug A)
+  Was a real bug, fixed, but a different bug from the one described in
+  the task. The task said "the slide does not play". In fact the test wants
+  NO animation on this Back, and the problem was that one small animation
+  DID play: the word "Home" in the bottom tab bar faded in. Why: the
+  Expert page has no bottom bar, so on Back the bar is built fresh, and
+  the label's "fade in" (meant for when you switch tabs) ran on a bar that
+  was simply appearing. The sliding pill already skipped its slide in that
+  case; the label did not. Fix: the label now fades in only after a real
+  tab switch in that bar. I checked with frame captures: switching Home ->
+  Shop still fades "Shop" in (caught mid-animation); Back from Expert
+  shows "Home" fully at 100 ms with no animation. The page-transition
+  system itself was not touched.
+
+batch-62 "Admin WALLET card: ... Back does not ask Discard changes?"  (Bug B)
+  NOT a real bug: outdated test, updated. The task said Back should ask
+  "Discard changes?". The test (and the app) says the opposite, on purpose:
+  the wallet's switch and "Add to wallet" save immediately, so there is
+  nothing unsaved and Back should leave straight away. That already works.
+  The test was stuck because Fix 74.3 moved the Wallet card to the
+  customer's PROFILE page, whose back button is "Back to customer" (to
+  that customer's page), not "Back to customers" (the list). The test now
+  presses "Back to customer", checks no "Discard changes?" appears, and
+  checks it lands on the customer page. Passed.
+
+batch-24 "Safety Lock" and batch-35 "greeting -> Good evening"
+  Flaky, left as is. Both passed in this batch's full run.
+
+batch-62 no longer replays migration-061 (Step 3)
+  Done; see section 5.
+
+One extra fix, found by this batch's own test run:
+  e2e/helpers/storageGuard.ts (the "tests never download real photos"
+  safety net). Two batch-71 tests failed now and then with "Route is
+  already handled". At the end of a test, the tidy-up step can hand back a
+  photo request that has already been answered, and the safety net then
+  tried to answer it a second time and crashed. This shows up now because
+  your Home has started showing real Storage photos (the concern cards).
+  The safety net now ignores only that exact error, which means "already
+  answered, nothing downloaded". The check that catches a real download is
+  separate and unchanged. After this, batch-71 passed 3 of 3 runs (20 of
+  20 tests each). The safety net's own test file (batch-40) passes,
+  except the "no broken images" test, which also timed out with my change
+  removed, so it is not caused by this.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+None needed. The changed e2e/sql/batch-62.sql is a test-only script: it
+runs inside one transaction that always ends with ROLLBACK, so it never
+changes the live shop.
+
+
+3. WHAT I COULD NOT FINISH
+
+- The quick check during the batch (npm run verify:quick) was cut off by
+  a time limit I set too short, partway through its serial part. Before
+  that, it passed the build, the unit tests and the parallel browser
+  tests (except the batch-71 race I then fixed). Every changed serial test
+  had already passed when run on its own, so I went straight to the one
+  full run rather than run the long tests twice in one day.
+- batch-36 "Steadfast paid" is flaky (2 of 3 passed). I did not dig into
+  it: it is in a file this batch did not touch, and the task says not to
+  touch Steadfast logic.
+
+
+4. WHAT I FOUND ALONG THE WAY
+
+- Both "real bugs" in the task description were slightly wrong. Bug A was
+  an extra fade, not a missing slide; Bug B was a renamed button on a
+  moved screen, not a missing question. Worth knowing when future task
+  descriptions are written from test names alone.
+- Live data: one real customer's wallet (key starting p:f0...) has wallet
+  history but is closed now. This is allowed (an empty wallet can be
+  closed). It is only mentioned because it is why the old migration check
+  failed (see section 5).
+- Several tests quietly depend on "the first product by name" or on live
+  settings and photos you are free to change (batch-29, batch-71,
+  fix-72-7). Any of these can break again when you edit the shop. I only
+  fixed the ones that were failing.
+- batch-36 "order page shows Steadfast paid ৳X on 8 Oct": failed once in 3
+  runs with "element not found". It is worth a look in a future batch.
+- Bandwidth: this was the second full test run on 11 Dec (Fix 87 also ran
+  one), plus the re-runs above. Worth a look at Supabase Usage -> Egress
+  this cycle.
+
+
+5. DESIGN DECISIONS
+
+How batch-62 got rid of the migration-061 replay:
+- What the replay set up: new database pieces (14 wallet / order
+  functions, the store_wallet_access table, the is_visible column on
+  sizes, a trigger, an access rule, 3 pack checks) and one one-time data
+  step (on the day the migration ran, everyone with wallet money got an
+  open wallet).
+- I checked the live database (read-only): all 14 functions, the table,
+  the column, the view column, the trigger, the access rule and the 3
+  checks are there. So the replay was not needed for the structure, and
+  it was harmful: like batch-65/73 before (Fix 84), it put older copies of
+  functions back over newer ones inside the test.
+- Every row the test checks (the made-up customer, wallet, products,
+  orders) is already created by e2e/sql/batch-62.sql itself, so there was
+  no other state to re-create. I followed Fix 84's pattern exactly: the
+  spec now runs only "BEGIN; <batch-62.sql>" against today's real
+  functions, and never opens the migration file.
+- One check, "every customer with a wallet entry or request has an open
+  wallet", only passed because the replay re-ran the one-time data step
+  inside the test. On the live shop it is no longer a rule (an empty
+  wallet may be closed later), so it would fail for that one real
+  customer. I replaced it with the rule that must hold today: "a new
+  wallet entry opens the wallet". The test now checks that the trigger
+  that does this exists and is switched on. Its own made-up customer
+  then proves it works ("Add to wallet opened it": Add to wallet does not
+  open the wallet itself, the trigger does). The number of checks is
+  unchanged, and the full set passed.
+
+Bug A: I copied how the sliding pill already behaves: animate only when
+the tab changed while the bar was on screen. That keeps the change to the
+bar itself (8 lines) and leaves the page-transition system alone.
+
+Test fixes: wherever a test broke because of live data you are allowed to
+change, I made the test choose or mock its own data rather than expect a
+particular live value.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS (short)
+
+- Test data (medium): many browser tests read the live shop's products and
+  settings, so normal shop edits break tests. A small fixed set of "E2E"
+  products and settings, used only by tests, would stop this whole class
+  of failure and cut bandwidth.
+- Flaky tests (small): keep a short list of known-flaky tests (now:
+  batch-36 Steadfast paid) and fix one per batch, so the full run's
+  failures always mean something.
+- Test descriptions (small): when a batch is written from a failing test's
+  name, include the test's actual error. Both "real bugs" here would have
+  been described correctly.

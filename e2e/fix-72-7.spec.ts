@@ -298,7 +298,8 @@ test('Admin: "Complete your routine" stacks on a phone; My skin concerns switche
   await page.goto('/admin?tab=design&dset=home-concerns');
   const concerns = page.getByTestId('home-concerns-panel');
   await expect(concerns).toBeVisible({ timeout: 30_000 });
-  await expect(concerns.getByTestId('home-concern-photo').first()).toContainText('Upload image');
+  // Fix 89: the live first card may already have a photo (Change image).
+  await expect(concerns.getByTestId('home-concern-photo').first()).toContainText(/Upload image|Change image/);
   await shoot(page, 'home-concerns-admin');
   expect(blocked).toEqual([]);
 });

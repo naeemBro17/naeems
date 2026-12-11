@@ -123,13 +123,14 @@ async function productWithSizes(): Promise<{ id: string; slug: string; name: str
 test('database: wallet open / closed, hidden size, tab word, Keep selling reopen, payout lines, balance check ৳0.00 (one rolled-back transaction)', async () => {
   test.setTimeout(240_000);
   test.skip(supabaseCli() === null, 'The Supabase command line is not on this computer.');
-  // The migration runs first in the same transaction (safe to run more
-  // than once), so this works before and after Naeem has run it.
-  const migration = readFileSync('supabase/migration-061-batch62.sql', 'utf8').replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, '');
+  // Fix 89: against today's live functions (migration-061 is on the live
+  // database, checked 11 Dec 2026). Replaying it put back older copies of
+  // functions later batches rewrote (place_order_core, admin_reopen_order).
+  // e2e/sql/batch-62.sql makes every row it checks itself.
   const script = readFileSync('e2e/sql/batch-62.sql', 'utf8')
     .replaceAll('{{ADMIN_EMAIL}}', E2E_ADMIN_EMAIL)
     .replaceAll('{{CUSTOMER_EMAIL}}', E2E_EMAIL);
-  const output = await runSql(`BEGIN;\n${migration}\n${script}`);
+  const output = await runSql(`BEGIN;\n${script}`);
   const results = rowResult<{ name: string; ok: boolean; detail: string }[]>(output);
   expect(results, sqlError(output) ?? 'no result').not.toBeNull();
   const failed = (results ?? []).filter((r) => !r.ok).map((r) => `${r.name} → ${r.detail}`);
@@ -351,10 +352,11 @@ test('Admin WALLET card: Wallet open switch; after Add to wallet and the switch,
   await expect(page.getByTestId('confirm-sheet')).toHaveCount(0, { timeout: 10_000 });
   await page.getByTestId('customer-wallet-card').screenshot({ path: `${SHOTS}/admin-wallet-open-switch-390.png` });
 
-  // Back: straight to the list, no "Discard changes?".
-  await page.getByRole('button', { name: 'Back to customers' }).click();
+  // Back: straight to the customer page, no "Discard changes?" (Fix 74.3
+  // put the card on the Profile page, whose Back goes to the customer).
+  await page.getByRole('button', { name: 'Back to customer', exact: true }).click();
   await expect(page.getByText('Discard changes?')).toHaveCount(0);
-  await expect(page).toHaveURL(/\/admin(\?tab=customers|\/customers$|\?.*customers)/, { timeout: 10_000 });
+  await expect(page).toHaveURL(/\/admin\/customers\/ph%3A01799960062$/, { timeout: 10_000 });
 });
 
 test('Admin WALLET card: closing a wallet with money shows the database refusal', async ({ page }) => {

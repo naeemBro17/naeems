@@ -174,15 +174,16 @@ test('bulk print: 3 ticked orders → one PDF of 3 pages in order-number order; 
   const search = page.getByRole('searchbox').first();
   for (const o of orders) {
     await search.fill(o.orderNumber);
-    await expect(page.getByTestId('order-row')).toHaveCount(1);
-    await expect(page.getByTestId('print-check')).toBeChecked();
+    // Fix 89: the search can also list real orders, so look at this order's own box.
+    await expect(page.getByRole('checkbox', { name: `Select order ${o.orderNumber} to print` })).toBeChecked();
   }
 
   // Now exactly these three: clear, then tick each.
   await page.getByRole('button', { name: 'Clear selection' }).click();
   for (const o of [...orders].reverse()) {
     await search.fill(o.orderNumber);
-    await page.getByTestId('print-check').check();
+    // Fix 89: the search can also list real orders (digits in a phone), so tick this order's own box.
+    await page.getByRole('checkbox', { name: `Select order ${o.orderNumber} to print` }).check();
   }
   await search.fill('');
   await expect(page.getByTestId('print-selected')).toBeVisible();
@@ -202,7 +203,7 @@ test('bulk print: 3 ticked orders → one PDF of 3 pages in order-number order; 
   test.skip(!printsReady, 'migration-039 not run yet: printing works, the Printed mark needs the database addition.');
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await search.fill(orders[0].orderNumber);
-  await expect(page.getByTestId('order-printed-mark')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('order-row').filter({ hasText: orders[0].orderNumber }).getByTestId('order-printed-mark')).toBeVisible({ timeout: 15_000 });
   const prints = await select<{ order_id: string }[]>(
     admin.accessToken,
     `order_invoice_prints?select=order_id&order_id=in.(${orders.map((o) => o.id).join(',')})`
@@ -215,7 +216,7 @@ test('bulk print: 3 ticked orders → one PDF of 3 pages in order-number order; 
   await page.getByTestId('print-booked-today').click();
   for (const o of orders) {
     await search.fill(o.orderNumber);
-    await expect(page.getByTestId('print-check')).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: `Select order ${o.orderNumber} to print` })).not.toBeChecked();
   }
 
   // History shows the print.
