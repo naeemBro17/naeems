@@ -14,6 +14,7 @@ import {
   useSessionInPage,
   type TestSession,
 } from './helpers/api';
+import { tryDeleteTestOrders } from './helpers/orderCleanup';
 import { CORS, DAY, OLD_PLAIN, mockPayouts, restAnswer, withRichProduct } from './helpers/batch36';
 
 /** Fix 72.2: which photo is on screen (1-based), from the "2 / 9" glass
@@ -110,12 +111,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   test.setTimeout(120_000);
   await freshAdmin();
-  if (createdOrderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-    await rpc(admin.accessToken, 'admin_close_delete_lock');
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  const ordersLeft = await tryDeleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
   await deleteStaffAndRole();
+  if (ordersLeft) throw ordersLeft;
 });
 
 /* ------------------------------------------------------------ helpers */
@@ -366,7 +365,7 @@ test('Part 2: editor toolbar makes the allowed formatting; paste is cleaned; lea
 
 /* ---------------------------------------------------------------- Part 3 */
 
-const MESSAGE = 'Rume\nYousuf traders dhan dokaner pisone basha,uttar bazar,poroshuram, Feni\n01638820872';
+const MESSAGE = 'Rina\nKarim traders dhan dokaner pisone basha,uttar bazar,poroshuram, Feni\n01700000087';
 
 /** Samples the orb and the flower every frame: the most both were ever
  *  visible at the same moment. */
@@ -410,10 +409,10 @@ test('Part 3: Smart paste — reading 2–3 s (orb and flower never together), t
   expect(reading).toBeGreaterThanOrEqual(2000);
   expect(reading).toBeLessThanOrEqual(3300);
 
-  await expect(page.locator('#manual-order-name')).toHaveValue('Rume');
-  await expect(page.locator('#manual-order-phone')).toHaveValue('01638820872');
+  await expect(page.locator('#manual-order-name')).toHaveValue('Rina');
+  await expect(page.locator('#manual-order-phone')).toHaveValue('01700000087');
   await expect(page.locator('#manual-order-address')).toHaveValue(
-    'Yousuf traders dhan dokaner pisone basha, uttar bazar, poroshuram, Feni'
+    'Karim traders dhan dokaner pisone basha, uttar bazar, poroshuram, Feni'
   );
   await expect(page.locator('#manual-order-thana')).toHaveText('Parshuram');
   await expect(page.locator('#manual-order-district')).toHaveText('Feni');
@@ -436,7 +435,7 @@ test('Part 3: Smart paste — reading 2–3 s (orb and flower never together), t
   await expect(page.locator('.smart-thana__chip.is-on')).toHaveText('Parshuram');
 
   // Typing in a guessed field confirms it.
-  await page.locator('#manual-order-name').fill('Rume Akter');
+  await page.locator('#manual-order-name').fill('Rina Akter');
   await expect(guess).not.toHaveAttribute('data-guess-name', '');
   await expect(guess).toHaveAttribute('data-guess-address', '');
 
@@ -453,17 +452,17 @@ test('Part 3: a saved customer with the pasted phone is offered; one tap fills f
   await page.route(/\/rest\/v1\/rpc\/admin_find_customers_v2/, (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     const query = String((route.request().postDataJSON() as { p_query?: string } | null)?.p_query ?? '');
-    const rows = query.includes('1638820872')
+    const rows = query.includes('1700000087')
       ? [{
-          customer_key: 'ph:01638820872',
+          customer_key: 'ph:01700000087',
           profile_id: null,
-          full_name: 'Rume Akter',
-          phone: '01638820872',
+          full_name: 'Rina Akter',
+          phone: '01700000087',
           alt_phone: null,
           division: 'Chattagram',
           district: 'Feni',
           thana: 'Parshuram',
-          address_line: 'Uttar Bazar, Yousuf traders',
+          address_line: 'Uttar Bazar, Karim traders',
           order_count: 2,
           total_due: 0,
         }]
@@ -476,10 +475,10 @@ test('Part 3: a saved customer with the pasted phone is offered; one tap fills f
   await page.getByTestId('smart-paste-text').fill(MESSAGE);
   await page.getByTestId('smart-paste-fill').click();
   const saved = page.getByTestId('smart-paste-saved');
-  await expect(saved).toContainText('Saved customer: Rume Akter, Parshuram, Feni', { timeout: 6000 });
+  await expect(saved).toContainText('Saved customer: Rina Akter, Parshuram, Feni', { timeout: 6000 });
   await saved.getByRole('button', { name: 'Use saved details' }).click();
-  await expect(page.locator('#manual-order-name')).toHaveValue('Rume Akter');
-  await expect(page.locator('#manual-order-address')).toHaveValue('Uttar Bazar, Yousuf traders');
+  await expect(page.locator('#manual-order-name')).toHaveValue('Rina Akter');
+  await expect(page.locator('#manual-order-address')).toHaveValue('Uttar Bazar, Karim traders');
   await expect(page.locator('.smart-guess')).not.toHaveAttribute('data-guess-name', '');
 });
 

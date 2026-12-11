@@ -13,6 +13,7 @@ import {
   withTestProductsShown,
   type TestSession,
 } from './helpers/api';
+import { tryDeleteTestOrders } from './helpers/orderCleanup';
 import { STEADFAST_FUNCTION, mockSteadfast } from './helpers/steadfastMock';
 import { playwrightSummary, runOutput, vitestSummary } from '../scripts/verifyReport.mjs';
 
@@ -121,12 +122,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   test.setTimeout(120_000);
   await freshAdmin();
-  if (createdOrderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-    await rpc(admin.accessToken, 'admin_close_delete_lock');
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  const ordersLeft = await tryDeleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
   if (migrationReady) await deleteStaffAndRole();
+  if (ordersLeft) throw ordersLeft;
 });
 
 /* ---------------------------------------------------------------- Part 1 */

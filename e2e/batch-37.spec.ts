@@ -3,6 +3,7 @@ import type { Download, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, makeTestProduct, placeTestOrder, rpc, select, useSessionInPage, type TestSession } from './helpers/api';
+import { deleteTestOrders } from './helpers/orderCleanup';
 import { BARCODE_REGION, QR_REGION, decodeRegion, pdfPageCount, pdfPageText, renderPdfPage } from './helpers/invoicePdf';
 import { invoiceShop } from '../src/lib/invoice/invoiceShop';
 import type { AppSettings } from '../src/types';
@@ -98,11 +99,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   test.setTimeout(120_000);
   admin = await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
-  if (createdOrderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-    await rpc(admin.accessToken, 'admin_close_delete_lock');
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  await deleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
 });
 
 test('order page → Invoice: A4 PDF, barcode scans to the consignment ID, QR to the group link, label = billed-to', async ({ page }) => {

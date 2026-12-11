@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_MOD_PASSWORD, E2E_PASSWORD, SUPABASE_ANON_KEY } from './helpers/env';
 import { callFunction, passwordSession, makeTestProduct, placeTestOrder, rpc, select, useSessionInPage, type TestSession } from './helpers/api';
+import { tryDeleteTestOrders } from './helpers/orderCleanup';
 import { mockSteadfast, type MockFraudResult } from './helpers/steadfastMock';
 
 // Batch 31 (reports/batch-31.txt). Steadfast is always mocked (e2e/
@@ -72,12 +73,10 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   test.setTimeout(120_000);
   await freshAdmin();
-  if (createdOrderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-    await rpc(admin.accessToken, 'admin_close_delete_lock');
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  const ordersLeft = await tryDeleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
   await deleteStaffAndRole();
+  if (ordersLeft) throw ordersLeft;
 });
 
 /* ---------------------------------------------------------------- Part 1 */

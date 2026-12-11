@@ -2,6 +2,7 @@ import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, makeTestProduct, shopProduct, placeTestOrder, rpc, select, useSessionInPage, type TestSession } from './helpers/api';
+import { deleteTestOrders } from './helpers/orderCleanup';
 import { DAY, mockPayouts, restAnswer, withRichProduct } from './helpers/batch36';
 
 // Batch 36: screenshots for reports/batch-36-screens/ — 390 px and
@@ -19,7 +20,7 @@ const SIZES = [
   { label: '1280', width: 1280, height: 900 },
 ] as const;
 const THEMES = ['light', 'dark'] as const;
-const MESSAGE = 'Rume\nYousuf traders dhan dokaner pisone basha,uttar bazar,poroshuram, Feni\n01638820872';
+const MESSAGE = 'Rina\nKarim traders dhan dokaner pisone basha,uttar bazar,poroshuram, Feni\n01700000087';
 
 let admin: TestSession;
 let product: { id: string; name: string };
@@ -52,9 +53,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (!order) return;
   admin = await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);
-  await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-  await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: [order.id] });
-  await rpc(admin.accessToken, 'admin_close_delete_lock');
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  await deleteTestOrders(admin.accessToken, [order.id], { lock: true });
 });
 
 async function setup(page: Page, width: number, height: number, theme: string): Promise<void> {

@@ -14,6 +14,7 @@ import {
   useSessionInPage,
   type TestSession,
 } from './helpers/api';
+import { tryDeleteTestOrders } from './helpers/orderCleanup';
 
 // Batch 24: admin team, activity log, order number format, deleting orders
 // with the Safety Lock, price edits, the customer's delivery status and the
@@ -123,11 +124,8 @@ test.afterAll(async () => {
   await freshAdmin();
   // Any order left (late-stage ones need the Safety Lock, opened for a
   // minute with a fresh password sign-in, then closed again).
-  if (createdOrderIds.length > 0) {
-    await rpc(admin.accessToken, 'admin_open_delete_lock', { p_seconds: 60 });
-    await rpc(admin.accessToken, 'admin_delete_orders', { p_order_ids: createdOrderIds });
-    await rpc(admin.accessToken, 'admin_close_delete_lock');
-  }
+  // Fix 87: the answer is checked and tried again (helpers/orderCleanup).
+  const ordersLeft = await tryDeleteTestOrders(admin.accessToken, createdOrderIds, { lock: true });
   if (moderatorId) {
     await callFunction(admin.accessToken, 'admin-team', { action: 'delete', userId: moderatorId });
   }
@@ -145,6 +143,7 @@ test.afterAll(async () => {
     value: originalTexts.find((t) => t.key === key)?.value ?? '',
   }));
   await upsertSettings(admin.accessToken, restore);
+  if (ordersLeft) throw ordersLeft;
 });
 
 test('Super Admin adds a moderator with only "View orders"', async ({ page }) => {

@@ -1,0 +1,230 @@
+FIX 87 - Tests can no longer leave an order behind on the live shop silently
+Branch: fix/fix-87-test-order-cleanup    Version: 1.85.2
+
+Only test files and the test scripts were changed. No admin screen, no
+customer screen and no shop logic was touched.
+
+1. WHAT I DID
+
+Task 1 - every clean-up now checks its answer and tries again.
+Every place in e2e/ that deletes test orders (18 spec files plus the
+end-of-run clean-up) used to call the database function
+admin_delete_orders and never look at what came back. That is exactly how
+the 5 orders of 10 Dec were left: the database said "error 500" and nobody
+listened. Now they all go through ONE new helper,
+e2e/helpers/orderCleanup.ts (deleteTestOrders). It:
+  - reads the answer: both the "did the call work" code and, per order,
+    the function's own "deleted: yes / no" answer (the function can say
+    "no" for one order even when the call itself works, for example when
+    the Safety Lock is closed);
+  - waits 1.5 seconds and tries again, up to 3 tries in total, only for
+    the orders that are still there;
+  - counts an order that is already gone as done (another clean-up got it);
+  - after 3 failed tries, throws an error that starts with
+    "TEST ORDERS LEFT ON THE LIVE SHOP" and lists the order numbers
+    (for example NM-9603, NM-9604), so the test run turns red and you
+    see the numbers in the output.
+What gets deleted and when is unchanged in a passing run: the same orders,
+the same moment, the same "open the delete lock, delete, close the lock"
+where the spec used it before. In spec files whose clean-up does more after
+deleting orders (removing a test staff login, putting settings back), the
+rest of the clean-up still runs first and the error is raised at the end,
+so one failed delete cannot leave other test leftovers behind.
+
+Task 2 - the end-of-run clean-up (e2e/global-teardown.ts) is wider and safer.
+  - Before: it deleted only Pending orders and Cancelled-never-booked
+    orders of the test account, and quietly skipped anything else. That is
+    why the Confirmed and "In transit" orders of 10 Dec stayed.
+  - Now: first the same Pending / Cancelled step as before. Then it looks
+    for test orders in ANY status (Confirmed, Shipped / In transit,
+    Delivered, Returned...) and deletes them the way the admin panel does
+    (admin_delete_orders with the delete lock, with the retry above).
+  - The safety check (see section 5) needs ALL of: the test account, the
+    exact name, the exact phone and the exact address. A real customer's
+    order cannot match.
+  - An order with a Steadfast consignment id that the tests never use is
+    NOT deleted (it might be a real parcel); it is reported instead.
+  - At the end it prints one line: "e2e clean-up: no leftover test
+    orders." or "found N leftover test order(s)..., removed N".
+  - If anything could not be deleted, the clean-up fails with the order
+    numbers, and it does NOT delete the made-up test products that run.
+    (Deleting the product while its order is still there is what caused
+    the "need 5" line for a product that no longer exists - see Task 5.)
+
+Task 3 - a last "leftover checker" at the very end of npm run verify.
+New file scripts/leftover-test-orders.ts, run by scripts/verify.mjs as the
+last step of the FULL verify only (verify:quick does not run it). It:
+  - looks for any test order still on the live shop, any status;
+  - none: prints "no leftover test orders" in green;
+  - some: tries once more to delete them (same safety check, same 3 tries);
+    if that works it prints how many it cleaned up; if not it prints the
+    order numbers in red and npm run verify ends as FAILED.
+I also made verify notice an error thrown by the end-of-run clean-up
+itself. Before, its summary only counted failed tests, so a failing
+clean-up could still end "ALL GREEN".
+
+Task 4 - real customers' details removed from the test files.
+  - Rume's phone 01638820872, name and her address ("Yousuf traders...")
+    were the sample WhatsApp message in the Smart paste tests
+    (e2e/batch-36.spec.ts, e2e/batch-36-screens.spec.ts) and in the Smart
+    paste unit test (src/lib/batch36.smartpaste.test.ts - a test file, not
+    shop code, but the same real data, so I changed it too). They are now
+    "Rina", "Karim traders..." and 01700000087. That number follows the
+    pattern the tests already use for made-up phones (01700000000-099,
+    one per batch). I checked the live database first: 01700000087 is not
+    on any order, customer, profile, phone list, opening due or Kaarbar bill.
+    The place names (Uttar Bazar, Parshuram, Feni) stay: they are towns, not
+    a person, and the test is about recognising them.
+  - Farhana Srabony's number 01956486686 was in e2e/fix-74-1.spec.ts. That
+    test is different: it OPENS a real customer's page in the admin (read
+    only) to check the page layout, so a made-up number would show an empty
+    page and the test would break. Instead the test now picks, while it
+    runs, the phone-only customer with the most orders from the live
+    customer list. Same checks, same screens, but no real customer's
+    number is written in the code any more. Its screenshots are now saved
+    as phone-customer-*.png instead of farhana-*.png.
+  - Same behaviour, same checks otherwise.
+
+Task 5 - the "need 5" Buying list line for the deleted test product.
+I read the real table on the live database first. stock_shortfalls has NO
+link that removes a row when its product is deleted, but it IS removed
+automatically when its order line is deleted. Today there are 0 shortfall
+rows for a product that no longer exists (21 rows in total, 3 open, all
+for a real product): when you deleted the 5 test orders by hand, their 5
+shortfall rows went with them. So there is nothing to clean up, and I
+did not write a migration. Instead I stopped it at the source: the
+end-of-run clean-up now keeps the test products whenever any test order
+could not be deleted, so a test order can never be left pointing at a
+deleted product again. (Changing the Buying list itself would be a change
+to an admin screen, which this task forbids.)
+
+DOES IT REALLY WORK? Yes - I tested the failure path, not only read it:
+  a) New e2e/fix-87-cleanup.spec.ts (5 tests, all pass). With a made-up
+     delete call: an "HTTP 500" on the first try is retried and succeeds;
+     a delete that keeps failing is tried exactly 3 times and then throws
+     an error naming the order number; an already-gone order counts as
+     done; the identity check refuses a different account, phone, name
+     (even an extra space) or address; a real-looking booking is never
+     deleted.
+  b) The same spec also sends the REAL live admin_delete_orders an id that
+     cannot be an order id. The database refused it 3 times (HTTP 400),
+     the helper waited between tries, and then threw the loud error. Safe:
+     nothing can be deleted with that id.
+  c) A re-enactment of the 10 Dec incident on the live shop: I placed one
+     test order (NM-9683) on a made-up product, confirmed it and marked it
+     "In transit" with a fake E2E consignment id, exactly like batch-35
+     does, and then did NOT clean it up. The leftover checker found 1,
+     deleted 1, and then said "no leftover test orders". Afterwards I
+     checked the live database: 0 test orders, 0 test products, 0 orphan
+     shortfall rows, NM-9683 gone.
+  d) batch-35 + batch-36 (45 tests) and fix-74-1 passed; the Smart paste
+     unit tests passed (41) with the new sample data.
+
+TESTS RUN
+  - npm run build: PASSED.
+  - Instead of npm run verify:quick I ran the changed files directly. Reason:
+    this batch changed 20 spec files, so verify:quick would have run most of
+    the serial group - nearly a second full run on the live shop on the same
+    day as the full verify (the Supabase egress rule). Ran: fix-87-cleanup (5
+    passed), batch-35 + batch-36 (45 passed), fix-74-1 (5 passed;
+    batch-36-screens is skipped unless SCREENS=1, as always), Smart paste unit
+    test (41 passed).
+  - Full npm run verify, once at the end: FAILED, but not because of this batch.
+      build OK - vitest 1213/1213 - e2e 673 passed, 169 skipped, 14 failed
+      (56 min). Last line: "no leftover test orders" (green): the new
+      final check ran and found the live shop clean.
+      The 14 failures:
+      - 12 were already failing in Fix 84's full run (reports/fix-84.txt,
+        out-of-date screen tests or live-data expectations): batch-29 (2),
+        batch-41, batch-55, batch-71, batch-74, fix-72-7, fix-74-4,
+        back-known-good, batch-62, batch-26 (tags), batch-37 (searching for
+        one order number also lists 2 real orders, SS0928 and SS0856).
+        batch-26 and batch-37 are files I changed, but only their clean-up
+        at the end. Their failing checks are in the test body, which I did
+        not touch, and it is the same failure as in Fix 84.
+      - 2 were new, both in files this batch changed: batch-24 "Safety
+        Lock" (the activity log came back empty) and batch-35 "greeting
+        → Good evening" (the page heading did not appear in time). Neither
+        failing line is code I changed. I re-ran each file once on its own:
+        batch-24 passed 12/12 and batch-35 passed 27/27, so both were timing
+        flakes in the long run.
+      Every run printed "e2e clean-up: no leftover test orders."
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+None needed.
+
+3. WHAT I COULD NOT FINISH
+
+Nothing in the task was left out. One limit: the check that an order "may be
+a real Steadfast parcel" relies on the tests always using fake ids that start
+with "E2E-" or a tracking code that starts with "E2E" (all of them do today,
+including batch-37's numeric ids, which always come with tracking code
+"E2EB37"). A future test that books with some other fake id would have its
+leftover reported instead of deleted - safe, just noisier.
+
+4. WHAT I FOUND ALONG THE WAY (not fixed)
+
+  - Old screenshots of Farhana Srabony's real customer page are still in the
+    repo (reports/fix-74-1-screens/farhana-*.png) and some old report
+    screenshots may show real customers. I left them because deleting old
+    report files was not asked for. Worth a clean-up: anyone with access to
+    the GitHub repo can see them.
+  - src/lib/smartPaste.ts (shop code) has Rume's address in a comment, as
+    the example message. No phone. I did not touch it because shop code is
+    off limits in this task; a one-line comment change later.
+  - The end-of-run clean-up now fails loudly if the test accounts cannot
+    sign in (before it printed a warning and carried on). That is on
+    purpose: if it cannot sign in, it cannot check for leftovers.
+  - package-lock.json still says version 1.74.4; the batches only change
+    package.json. Harmless, but the two disagree.
+  - The screenshot spec files (batch-30-screens, batch-31-screens...) give
+    their clean-up the normal 30 seconds. With retries that is still enough,
+    but on a very slow database day the clean-up could time out; if so the
+    leftover checker at the end of verify still catches the order.
+
+5. DESIGN DECISIONS
+
+The "fixed test identity" (e2e/helpers/leftoverOrders.ts). An order is only
+treated as a test order when ALL of these are true:
+  - it belongs to the test customer login (the account in .env.e2e, which
+    only the tests use),
+  - name exactly "E2E Test Customer",
+  - phone exactly 01712345678,
+  - address exactly "123 Test Road (e2e)" (every API test order) or
+    "123 Test Road, near the test landmark" (the one checkout test that
+    fills the form in the browser).
+That is stricter than your Fix 86 SQL (name + phone + address): it adds the
+account. It is checked twice: once in the database search, and again row by
+row in the code before anything is deleted. A real customer cannot match
+even if they typed the same name and phone, because they are not signed in
+as the test account. The older Pending / Cancelled step now also requires
+the exact name and phone (before it went by the account alone).
+
+Why delete instead of cancel: deleting through admin_delete_orders is what
+the admin panel does and what your own clean-up used. Its triggers give back
+any lot stock and remove the cost and shortfall rows. Cancelling would keep
+the order in lists and reports.
+
+Why 3 tries 1.5 seconds apart: the 10 Dec slowdown lasted about 40
+seconds, but a test cannot wait that long in every clean-up. 3 tries cover
+the common short hiccup; for a longer one, the end-of-run clean-up and the
+leftover checker each try again minutes later, and if all of that fails you
+see the order numbers in red.
+
+Why no migration for Task 5: there is nothing to clean today, and the fix
+belongs in the test clean-up (do not delete the product while its order is
+still there), not in the shop's database.
+
+6. INDUSTRY-LEVEL SUGGESTIONS (short)
+
+  1. A separate test database (a Supabase "branch" or second free project)
+     for the e2e suite. Biggest one: tests would never touch real orders,
+     real reports or the shop's bandwidth, and a slow test minute could not
+     slow real customers. Large.
+  2. Mark test orders in the database (an is_test flag, set when the test
+     account orders) and leave them out of every report and dashboard
+     automatically. Then even a leftover could never inflate sales or
+     profit. Medium.
+  3. Remove real customers' data from old report screenshots in the repo,
+     and keep the GitHub repo private. Small.

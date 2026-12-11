@@ -20,14 +20,14 @@ const DISTRICTS = BD_DISTRICTS.map((d) => ({ name: d.name, bnName: d.bnName }));
 const parse = (text: string) => parseOrderMessage(text, THANAS, DISTRICTS);
 
 describe('the approved example', () => {
-  it('Rume / poroshuram / Feni → Parshuram, Feni; address in the customer’s own words', () => {
-    const r = parse('Rume\nYousuf traders dhan dokaner pisone basha,uttar bazar,poroshuram, Feni\n01638820872');
-    expect(r.name).toBe('Rume');
-    expect(r.phone).toBe('01638820872');
+  it('Rina / poroshuram / Feni → Parshuram, Feni; address in the customer’s own words', () => {
+    const r = parse('Rina\nKarim traders dhan dokaner pisone basha,uttar bazar,poroshuram, Feni\n01700000087');
+    expect(r.name).toBe('Rina');
+    expect(r.phone).toBe('01700000087');
     expect(r.thana).toEqual(expect.objectContaining({ name: 'Parshuram', district: 'Feni' }));
     expect(r.district).toBe('Feni');
     expect(r.thanaMatchedText).toBe('poroshuram');
-    expect(r.address).toBe('Yousuf traders dhan dokaner pisone basha, uttar bazar, poroshuram, Feni');
+    expect(r.address).toBe('Karim traders dhan dokaner pisone basha, uttar bazar, poroshuram, Feni');
     expect(r.thanaChoices.map((c) => c.name)).toContain('Parshuram');
     expect(r.thanaChoices).toHaveLength(3);
   });
@@ -35,14 +35,14 @@ describe('the approved example', () => {
 
 describe('phones', () => {
   it.each([
-    ['01638820872', '01638820872'],
-    ['+8801638820872', '01638820872'],
-    ['8801638820872', '01638820872'],
-    ['+88 01638-820872', '01638820872'],
-    ['01638 820 872', '01638820872'],
-    ['01638.820.872', '01638820872'],
-    ['০১৬৩৮৮২০৮৭২', '01638820872'],
-    ['০১৬৩৮-৮২০৮৭২', '01638820872'],
+    ['01700000087', '01700000087'],
+    ['+8801700000087', '01700000087'],
+    ['8801700000087', '01700000087'],
+    ['+88 01700-000087', '01700000087'],
+    ['01700 000 087', '01700000087'],
+    ['01700.000.087', '01700000087'],
+    ['০১৭০০০০০০৮৭', '01700000087'],
+    ['০১৭০০-০০০০৮৭', '01700000087'],
   ])('%s → %s', (written, phone) => {
     expect(parse(`Karim\n${written}\nMirpur 10, Dhaka`).phone).toBe(phone);
   });
@@ -89,9 +89,9 @@ describe('names', () => {
   });
 
   it('Bengali name and address', () => {
-    const r = parse('নাম: রুমা আক্তার\nঠিকানা: উত্তর বাজার, পরশুরাম, ফেনী\nমোবাইল: ০১৬৩৮৮২০৮৭২');
-    expect(r.name).toBe('রুমা আক্তার');
-    expect(r.phone).toBe('01638820872');
+    const r = parse('নাম: রিনা আক্তার\nঠিকানা: উত্তর বাজার, পরশুরাম, ফেনী\nমোবাইল: ০১৭০০০০০০৮৭');
+    expect(r.name).toBe('রিনা আক্তার');
+    expect(r.phone).toBe('01700000087');
     expect(r.thana?.name).toBe('Parshuram');
     expect(r.address).toBe('উত্তর বাজার, পরশুরাম, ফেনী');
   });
@@ -159,7 +159,7 @@ describe('thanas: Banglish spellings, misspellings, districts', () => {
 describe('address, labels and hints', () => {
   it('never translated or reworded — only spaces and commas tidied', () => {
     expect(tidyAddress('  dhan dokaner   pisone basha ,uttar bazar,,  ')).toBe('dhan dokaner pisone basha, uttar bazar');
-    const r = parse('Rume\nবাড়ির পাশে মসজিদ,  uttar bazar ,poroshuram\n01638820872');
+    const r = parse('Rina\nবাড়ির পাশে মসজিদ,  uttar bazar ,poroshuram\n01700000087');
     expect(r.address).toBe('বাড়ির পাশে মসজিদ, uttar bazar, poroshuram');
   });
 
@@ -172,8 +172,8 @@ describe('address, labels and hints', () => {
   });
 
   it('everything on one line', () => {
-    const r = parse('Rume, Yousuf traders, uttar bazar, poroshuram, Feni, 01638820872');
-    expect(r.phone).toBe('01638820872');
+    const r = parse('Rina, Karim traders, uttar bazar, poroshuram, Feni, 01700000087');
+    expect(r.phone).toBe('01700000087');
     expect(r.thana?.name).toBe('Parshuram');
   });
 
