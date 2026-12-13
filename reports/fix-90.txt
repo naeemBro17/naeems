@@ -1,0 +1,135 @@
+FIX 90 - THREE MONEY QUESTIONS (READ ONLY)
+Branch: investigate/fix-90-three-bugs
+Checked on: 13 Dec 2026, against the live database, using plain read-only SELECTs.
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+SHORT VERSION (one line per question):
+- Q1: Free order NM-10171 is counted correctly as a LOSS. It lowers your profit by ৳1,530 (what the two Cetaphil bottles cost you).
+- Q2: There is NO stray ৳100. Shaila Anjuman's wallet is ৳0. The system already took the ৳100 back automatically. The old "+100" line stays only as history.
+- Q3: The ৳1,202 gap is exactly the delivery charges. Orders tab "Sales" includes delivery; Home "Sales" leaves delivery out (it adds delivery separately inside profit). Neither number is wrong; they measure different things under the same name.
+
+
+QUESTION 1 - Free order NM-10171
+--------------------------------
+What is stored:
+- Cetaphil Baby Daily Lotion 400mL: 1 bottle, cost booked ৳715 (from lot L-000).
+- Cetaphil Baby Gentle Wash 400mL: 1 bottle, cost booked ৳815 (from lot L-000).
+- Total cost booked: ৳1,530. Both lines have a stored cost (order_item_costs, source "lots"), and the stock really left L-000.
+
+How profit counts it (function profit_order_parts_for, the Batch 73 "by order date" rule):
+- Sale = subtotal minus discount = ৳3,998 - ৳3,998 = ৳0.
+- Product cost = ৳1,530 (counted, because the order is Delivered, not Cancelled/Returned).
+- Delivery charged = ৳0. Courier cost = ৳0 (not booked on Steadfast).
+- So this order's effect on profit = ৳0 - ৳1,530 = minus ৳1,530.
+
+Discount tracking:
+- The discount is stored in the normal "discount" column (৳3,998), with reason "Other" and note "Family". "Other" does NOT skip anything. The Orders tab "Discount given" line adds it in like any other discount, and the profit math subtracts it from sales.
+- No screen splits discounts by reason, so you cannot currently see "how much did I give away to family" as its own number.
+- Customers cannot see any of these totals.
+
+ONE SENTENCE: This order currently reduces your profit by ৳1,530, which is correct: the products cost you ৳1,530 and you received ৳0.
+
+
+QUESTION 2 - The ৳100 wallet line on NM-8896
+---------------------------------------------
+Customer: Shaila Anjuman, phone 01601487617 (wallet key "ph:01601487617").
+
+What really happened (from the activity log; slightly different from memory):
+- 8 Dec: order made for ৳1,380, booked on Steadfast with COD ৳1,380.
+- 8 Dec night: you gave a ৳100 discount, total became ৳1,280.
+- 10 Dec 18:00: Steadfast marked it delivered and the system recorded "COD ৳1,380 collected by Steadfast" automatically. ৳100 more than the total, so the system put ৳100 into her wallet ("by system").
+  Note: the payment that overpaid was the automatic Steadfast COD payment, not a bKash payment.
+- 13 Dec 13:18: you changed that COD payment to ৳1,325, then deleted it, then added bKash ৳1,280.
+- When the COD was reduced/deleted, the order was suddenly ৳100 short. The system then automatically took the ৳100 BACK out of her wallet and put it on the order as "paid from wallet" (as ৳55 + ৳45).
+- 13:20: you deleted those wallet payments 6 times. Each time, the money went back to the wallet and the system immediately took it again. So they kept reappearing.
+
+Where it stands now:
+- Her wallet ledger (store_wallet_entries): 15 lines, all for NM-8896. They add up to exactly ৳0.
+- Her current wallet balance: ৳0. None of it is a stray amount.
+- Payments on the order now: bKash ৳1,280 + wallet ৳45 + wallet ৳55 - "to wallet" ৳100 = ৳1,280 net. Matches the total. Due ৳0.
+- So the "+100 to wallet" line and the two wallet payments cancel each other. It looks messy but the money is right.
+
+Does deleting a payment reverse the automatic wallet refund? (I read the real functions.)
+- admin_delete_order_payment deletes the payment, then a trigger runs store_wallet_sync_order.
+- store_wallet_sync_order sees the order now asks for more than was paid. If this order once put money in the wallet ("overpaid"), it takes that money back from the wallet (only as much as the wallet still holds) and records it as a wallet payment on the order.
+- So yes: it does reverse it. It does not delete the old "+100" line. It adds a matching "taken back" line instead.
+- You cannot delete the "+100 to wallet" line itself. The system blocks it with "This money is in the customer's wallet. Edit the order instead."
+
+Is it a one-off?
+- In the whole database, only ONE order has ever had an automatic "paid above the total went to the wallet" by the system: NM-8896. Count of affected orders: 1 (NM-8896), and it is already balanced.
+- I also checked every order that has any wallet line: in all of them, the money paid matches the order total. No order has stray wallet money.
+- Only one customer in the whole shop has a wallet balance right now: ৳1,283 (a customer with an account, not Shaila Anjuman). It is not linked to this problem.
+
+ANSWER: No. Her wallet is ৳0, and there is no free ৳100. The leftover "+100" history line is only cosmetic.
+
+
+QUESTION 3 - Home "Sales" vs Orders tab "Sales" (December 2026)
+----------------------------------------------------------------
+The two formulas:
+- Orders tab, month bar "Sales" (src/lib/orderMonth.ts, orderMonthStats): adds up order TOTAL (products - discount + delivery charge). Cancelled orders are left out. A returned order counts as ৳0.
+- Home dashboard "Sales" (money_dashboard -> money_profit_parts -> profit_order_parts_for): adds up subtotal - discount (products after discount, NO delivery charge). Cancelled and returned orders are left out. Delivery charges are counted separately as "delivery" income inside profit.
+- Reports -> Sales (report_sales) uses the same rule as the Orders tab (total incl. delivery).
+
+Both count the free order NM-10171 the same way: ৳0 in both. Both leave out cancelled orders. There are no cancelled or returned December orders right now. So the ONLY difference is the delivery charge.
+
+My own sum (one SELECT over non-cancelled orders placed 1-31 Dec, Bangladesh time):
+  The same 19 orders you saw (NM-8482 ... NM-10171):
+    sum of total (incl. delivery)    = ৳39,693
+    sum of subtotal - discount       = ৳38,491
+    sum of delivery charges          = ৳1,202   <- exactly your gap
+  ৳39,693 - ৳38,491 = ৳1,202.
+
+Why both of your numbers are ৳619 higher than mine:
+- At 17:47 today, NM-10167 was edited (Avène price ৳3,050 -> ৳2,440, ILLIYOON ৳749 -> ৳740). Total went ৳5,489 -> ৳4,870, which is ৳619 lower. Your screenshots were taken before that edit:
+  ৳40,312 - ৳619 = ৳39,693 and ৳39,110 - ৳619 = ৳38,491.
+- Since then, 3 more December orders (NM-10172, NM-10173, NM-10174) were added. With all 22 orders today: Orders tab ≈ ৳49,263, Home ≈ ৳47,859. The gap is now ৳1,404 (delivery ৳1,202 + ৳202).
+
+Which is more "correct"?
+- Both are honest numbers. They answer different questions:
+  - Orders tab ৳39,693 = everything customers were billed ("gross sales").
+  - Home ৳38,491 = product sales only. Delivery income is added separately inside profit, and the courier bill is subtracted there. That is the right way to work out profit.
+- The real problem is that both are called "Sales". In normal shop accounting, "Sales" usually means what customers were billed, including delivery charged to them, so the Orders tab figure is the closer match to that word.
+- Smallest change that makes them agree: on the Home card, rename the figure "Product sales". Or show the Orders-tab figure there with a small line under it, "incl. ৳1,202 delivery". Do NOT change the profit math.
+
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+None needed. This task changed nothing.
+
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+- I could not call the profit functions directly (the read-only login is not allowed to run them). Instead I read the function code and fed in the order's stored numbers by hand. The result (minus ৳1,530) comes straight from the code and the stored rows.
+- I could not see the screens exactly as they were when you took the screenshots. The ৳619 difference is explained by the NM-10167 edit in the activity log.
+
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+- NM-8896, please check this one: Steadfast was booked with COD ৳1,380 (made before the ৳100 discount, and still stored as ৳1,380). The system recorded "COD ৳1,380 collected by Steadfast". You replaced that with a bKash ৳1,280. No Steadfast payout for this parcel has arrived yet. If the customer really paid cash to the rider, Steadfast will send the COD money later, and the order will show bKash ৳1,280 while Steadfast also pays you for it. When the payout comes, check which one is true.
+- The wallet "take back" loop: deleting a wallet payment on an order that is still short just gives the money back and takes it again straight away. You did it 6 times on NM-8896 and it kept reappearing, leaving 12 extra +/- lines in her wallet history. Nothing is wrong with the money, but the screen gives no hint why the delete "doesn't work".
+- All wallet lines for NM-8896 are labelled kind "overpaid", even the ones that are really "paid from wallet". This only matters for reading the ledger, not for balances.
+- NM-10171's discount note says "Family" but the reason is "Other". The app has a "Family" reason, so "family give-away" totals would miss this one if a report by reason is ever added.
+- The folder supabase/migrations/ does not exist; migrations sit directly in supabase/. CLAUDE.md talks about supabase/migrations/. Small documentation mismatch.
+
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+Not applicable - read-only task.
+
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+1. One meaning for "Sales" everywhere (small). Right now Home and Orders/Reports use the same word for two different numbers, which makes you doubt both. Pick one meaning and label the other "Product sales".
+2. Discount report by reason (small-medium). You give real money away (family ৳3,998 this month alone at list price). A monthly "Discounts by reason: Family / Gift / Promotion / Other" would show what that costs you.
+3. Automatic daily check that Home sales + delivery = Orders sales, and that each customer's wallet matches their orders (small). A mismatch would show up the same day instead of through a screenshot.
+4. Tidy wallet history (small). Hide +/- pairs that cancel out on the same order, so the customer and staff see one clean line.
+
+No data was changed.
