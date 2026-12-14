@@ -385,7 +385,7 @@ test('Shop: back from a product keeps the scroll spot and the chosen chip', asyn
 
 /* ---------------------------------------------- hamburger and Account */
 
-test('No hamburger; Account has Dark mode and About and policies; Admin panel only for staff', async ({ browser }) => {
+test('No hamburger; Account has Dark mode, policy links in the footer; Admin panel only for staff', async ({ browser }) => {
   test.setTimeout(90_000);
   const shopper = await browser.newPage();
   await signInAsTestCustomer(shopper);
@@ -396,9 +396,12 @@ test('No hamburger; Account has Dark mode and About and policies; Admin panel on
   await shopper.goto('/account');
   const more = shopper.getByTestId('account-more');
   await expect(more).toBeVisible({ timeout: 20_000 });
-  await expect(more).toContainText('About and policies');
-  for (const label of ['About us', 'Delivery info', 'Return policy', 'Terms and conditions', 'Privacy policy']) {
-    await expect(more.getByRole('link', { name: label })).toBeVisible();
+  // Fix 91: the big "About and policies" card is gone; the same pages are
+  // the small links in the footer at the bottom.
+  await expect(more).not.toContainText('About and policies');
+  const footer = shopper.locator('.site-footer');
+  for (const label of ['About us', 'Delivery info', 'Return policy', 'Terms', 'Privacy policy']) {
+    await expect(footer.getByRole('link', { name: label, exact: true })).toBeAttached();
   }
   await expect(shopper.getByText(/admin panel/i)).toHaveCount(0);
   const dark = shopper.getByTestId('account-dark-mode');

@@ -185,6 +185,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   delivery_time_outside: '2 to 3 days',
   delivery_time_buy_after: '3 to 5 days',
   account_intro_image: '',
+
+  social_facebook_url: '',
+  social_group_url: '',
+  social_youtube_url: '',
+  social_instagram_url: '',
+  social_threads_url: '',
 };
 
 /**
@@ -244,6 +250,11 @@ const TEXT_SETTING_KEYS = [
   'delivery_time_dhaka',
   'delivery_time_outside',
   'delivery_time_buy_after',
+  'social_facebook_url',
+  'social_group_url',
+  'social_youtube_url',
+  'social_instagram_url',
+  'social_threads_url',
 ] as const satisfies readonly (keyof AppSettings)[];
 
 export type TextSettingKey = (typeof TEXT_SETTING_KEYS)[number];

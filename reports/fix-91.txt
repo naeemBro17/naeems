@@ -1,0 +1,659 @@
+FIX 91 - ADMIN ORDER PRICE BUG, ONE "SALES" NUMBER, MASCOT ON LOGIN, FOOTER WITH SOCIAL LINKS
+Branch: fix/fix-91-price-footer-sales      Version: 1.85.4      Date: 14 Dec 2026
+
+SUMMARY (one line per part)
+- Part 1: FIXED. Admin New order now saves exactly the price on the screen. Only 1 order is still wrong: NM-10174 (৳9 too much). No customer website order was wrong.
+- Part 2: FIXED. Home "Sales" now uses the Orders tab rule. December: both ৳62,722 (26 orders). "Your profit" unchanged (Dec ৳24,369.22, Nov ৳20,483.22).
+- Part 3: FIXED. The free-delivery mascot bar no longer shows on the intro (slide button) or sign-in screen. It covers no main button anywhere else.
+- Part 4: DONE. "About and policies" card removed; FOLLOW US (6 icons) added to the footer on Home and Account. Fill the links in Admin -> Settings -> Social links.
+
+SQL IS NEEDED: run the two blocks in section 2 (Part 1 and Part 2). Everything else works without it.
+
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+PART 1 - ADMIN "NEW ORDER" SAVED THE REGULAR PRICE INSTEAD OF THE CAMPAIGN PRICE
+
+The real cause, in plain words:
+- On the New order screen, each product shows the campaign price (for NM-10176: ILLIYOON ৳740, Niacinamide ৳1,050). The screen calls this the product's "list price".
+- When you leave a line's price as it is, the screen sent NO price for that line ("use the normal price"). It only sent a price when you had typed a different one or pressed Free.
+- The database function that saves staff orders (admin_create_order) then worked out its own "normal price" for those lines. But it only knows the regular price (offer price, else retail price). It never looked at the campaign.
+- So the line was saved at the regular price: ILLIYOON ৳749 instead of ৳740, Niacinamide ৳1,250 instead of ৳1,050. NM-10176 was saved as ৳749 + ৳1,250 + ৳70 = ৳2,069 instead of ৳1,860 (৳209 more).
+- Website orders are NOT affected: their function (place_order_core) always works out the campaign price itself and ignores any price the browser sends.
+
+The fix (two layers):
+1. The screen: for the Super Admin, every line now sends the exact price shown on the screen (campaign price, typed price, or ৳0 for Free). This works immediately, without any SQL. (src/components/admin/NewOrderForm.tsx)
+2. The database (migration-083, needs SQL): admin_create_order's own "normal price" now uses the live campaign price, with the same function checkout uses (campaign_sale_price). This covers a moderator's order (moderators cannot change prices, so their screen sends no price) and any old screen still open on a phone. Nothing else in the function changed.
+3. Safety net: right after "Create order", the order page compares the saved total with the total that was on the screen. If they differ, it shows (admin only, red): "Saved total ৳X differs from the screen total ৳Y. Check the prices before sending the receipt." It shows only in the browser tab that created the order; customers never see it. (src/lib/screenTotalCheck.ts, OrderPage.tsx)
+
+Who may set a price: unchanged. The database still refuses a changed price from anyone who is not the Super Admin (the existing is_admin() check), and refuses customers completely ("Not authorized."). No new role check was added.
+Bundle logic, promo codes, the advance-payment discount, stock from lots and order_item_costs: not touched.
+
+Which orders were hit (read-only check, nothing changed):
+Campaign: Winter Fest. Real start in the database: 12 Dec 2026, 00:11 (Bangladesh time). Ends 24 Dec 23:59.
+I compared every campaign line with TODAY's campaign price. Campaign edits are not logged and the campaign was last saved today at 09:30, so if you changed a campaign price during the sale, an order before that change may look slightly different.
+
+A) Orders created by staff in admin (all source Facebook, all created by "naeem"):
+  NM-10167  12 Dec 01:09  first saved ৳5,489, should have been ৳4,870 -> ৳619 too much
+            (Avène ৳3,050 vs ৳2,440; ILLIYOON ৳749 vs ৳740). You already fixed it on 13 Dec 17:47. Now correct.
+  NM-10172  13 Dec 19:09  Scalpe ৳999 = campaign price ৳999 -> ৳0. Correct.
+  NM-10173  13 Dec 19:26  first saved ৳8,298 -> ৳629 too much from the campaign
+            (Avène ৳3,050 vs ৳2,440; Kose ৳999 vs ৳980). You fixed it 1 minute later (total now ৳7,620;
+            the ৳49 off Cicaplast was your own choice, Cicaplast is not in the campaign). Now correct.
+  NM-10174  13 Dec 21:17  ILLIYOON saved ৳749, campaign price ৳740 -> ৳9 TOO MUCH. NOT FIXED YET.
+            Total now ৳820 (incl. ৳71 delivery); with ৳740 it would be ৳811. Status: Confirmed.
+            Please fix this one with Edit order.
+  NM-10176  14 Dec 02:27  first saved ৳2,069, screen ৳1,860 -> ৳209 too much. You fixed it the same minute. Now correct.
+
+B) Orders placed by customers on the website:
+  NM-10164, NM-10165, NM-10166, NM-10171, NM-10175 - every campaign line at the campaign price.
+  NO customer website order got a wrong price.
+  (NM-10166: two products were added later by staff with Edit order at the regular price, ৳749 and ৳1,950,
+  and then corrected by hand. See "What I found" - Edit order has a similar problem.)
+
+Tests:
+- e2e/sql/fix-91.sql (run by e2e/fix-91.spec.ts): one database transaction that is ALWAYS rolled back, made-up products "F91 ..." only. Checks: screen price saved (total = screen total), no price sent -> campaign price (also for a size), a product not in the campaign keeps its price, typed price saved as typed, Free saved as ৳0, a website order ignores made-up browser prices (sold_price / unit_price / bundle price = ৳1) and charges the campaign price, a customer cannot use the admin order function. Passed (all checks).
+- Screen test: New order with a made-up product in a made-up campaign (only in the test browser). The line shows ৳740 with no struck-out price; Create order sends ৳740 and the typed ৳555; the screen total is kept for the warning. Create order is answered inside the test browser, so no test order was ever written and nothing needed cleaning up.
+- Unit test for the warning text (src/lib/screenTotalCheck.test.ts).
+
+
+PART 2 - HOME "SALES" = ORDERS TAB "SALES"
+
+- New database function sales_billed(from, to): the ONE rule for "Sales" in the database. Same as the Orders tab month bar: every order placed in those days (Bangladesh date), cancelled left out, a returned order counts as an order but as ৳0, amount = order total (products - discount + delivery charge).
+- money_dashboard (the Home screen's data) now also returns this Sales figure and order count for the period, and for the earlier period it compares with. Only that was added; nothing else in it changed.
+- The Home Sales card shows that number and order count, for Today / Month / Year alike. Until you run the SQL, Home keeps showing the old figure (no error).
+- The profit math is not touched at all (money_profit_parts, profit_parts_core, profit_order_parts_for are unchanged).
+- Expenses "% of sales" and "৳X of every ৳100" on Home now divide by the new (bigger) Sales, so the % goes down a little. That is expected.
+- Note: the Home Sales card has no "compared with" line today (only "Your profit" has one). The earlier period's Sales is now returned too, so a comparison would use the same rule if one is added.
+
+Checked on the live database (inside a transaction that was rolled back; nothing stayed):
+  December 2026: Home Sales after the change ৳62,722, 26 orders
+                 Orders tab rule (same SELECT the Orders tab month bar adds up) ৳62,722, 26 orders
+                 Reports -> Sales total ৳62,722 - all three equal.
+                 (Old Home figure was ৳60,897; the difference is the delivery charges.)
+  November 2026: Home Sales now ৳99,844 (35 orders); old figure ৳97,423.
+  "Your profit" before and after (to the paisa):
+                 December 2026: ৳24,369.22 before, ৳24,369.22 after - unchanged.
+                 November 2026: ৳20,483.22 before, ৳20,483.22 after - unchanged.
+  (These are today's numbers; December's are higher than in Fix 90 because more orders came in.)
+
+One honest limit: the Orders tab adds up its orders in the browser (it already has them loaded), and Home asks the database. So the rule exists in two places: src/lib/orderMonth.ts and sales_billed(). Making the Orders tab ask the database too would change a working screen and add a download, so I did not. Each one now has a comment pointing to the other.
+
+
+PART 3 - CAMPAIGN MASCOT OVER THE SLIDE BUTTON
+
+- The component is FreeDeliveryFloat (src/components/campaign/FreeDelivery.tsx). Its rule showsFreeDeliveryBar() hid it only on cart, checkout and admin pages.
+- The intro (with "Slide to start") and the sign-in screen are both the Account page while signed out (/account). The bar is now hidden there. It still shows on the signed-in Account page and everywhere else it showed before.
+- Screenshots at 360 px (reports/fix-91-screens/part3-*.png), with a made-up product of a made-up campaign in the cart:
+  Home, Shop, Search, Wishlist: the bar sits just above the bottom tab bar; it covers 0 px of the tab bar or the flame button.
+  Product page: the bar sits low at the bottom; 0 px over "Add to Cart". Scrolled down (the sticky bar with Add to Cart comes up at the top): 0 px over it.
+  Account intro (signed out): no bar; "Slide to start" is free.
+  Cart and checkout: the bar never shows there (they have their own card) - unchanged.
+  What I saw: on Home, page content that scrolls under the floating bar (for example a "Shop Now" button in a banner) is hidden behind it until you scroll a little. That is how a floating bar works, not the same bug, so I left it.
+
+
+PART 4 - "ABOUT AND POLICIES" CARD REMOVED; FOLLOW US IN THE FOOTER
+
+- Account page: the big "ABOUT AND POLICIES" heading and card are gone. Dark mode stays. The pages and their addresses are unchanged; the small links at the very bottom stay.
+- New footer block (top to bottom): FOLLOW US with 6 icons in two rows of three (Facebook, Group, YouTube / WhatsApp, Instagram, Threads), then the small policy links, then "© 2026 NAEEM'S · Authentic skincare" (the year comes from the clock).
+- Icons: real brand logos from the simple-icons package (all five were in it; nothing replaced), all in one grey colour (no brand colours, no orange). Group uses the "people" icon. Every link opens in a new tab and has a label like "NAEEM'S on Facebook". An empty link hides its icon and the rest fill from the left; all empty hides FOLLOW US completely.
+- WhatsApp reuses the number behind "Need help? Chat with us on WhatsApp" (the expert WhatsApp setting) and builds the wa.me link the same way. No second WhatsApp setting.
+- Where it shows: the bottom of the Account page and the very end of Home (same component). On Home I added extra room at the bottom so the tab bar and its raised flame button never cover the copyright line. The Shop grid page keeps its old small footer (policy links only), exactly as before.
+- Screenshots (360 px, light and dark, fake links only inside the test browser): reports/fix-91-screens/part4-*.png. I looked at all of them.
+
+WHAT YOU MUST FILL IN: Admin -> Settings -> (group SHOP) "Social links":
+  Facebook page link, Facebook group link, YouTube link, Instagram link, Threads link. Press Save.
+  Until you fill them, FOLLOW US shows only the WhatsApp icon (because "Need help" already has a number).
+  Your expert page already has these (you can copy them):
+    Facebook  https://www.facebook.com/naeems.skinscience
+    YouTube   https://youtube.com/@naeems.skinscience
+    Instagram https://www.instagram.com/naeems.skinscience
+    Threads   https://www.threads.com/@naeems.skinscience
+  These are plain settings rows: NO SQL is needed for Part 4.
+
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+Two blocks. Run them in this order, each as one paste in the Supabase SQL Editor. Both are safe to run more than once.
+If anything ever needs undoing: supabase/migration-083-fix91-admin-order-campaign-price-undo.sql and supabase/migration-084-fix91-home-sales-undo.sql.
+
+How to check they worked (paste after both):
+  SELECT to_regprocedure('public.sales_billed(date,date)') IS NOT NULL AS part2_ok,
+         position('campaign_sale_price' in pg_get_functiondef('public.admin_create_order'::regproc)) > 0 AS part1_ok;
+Both should say true.
+
+---------------- BLOCK 1 of 2: Part 1 (supabase/migration-083-fix91-admin-order-campaign-price.sql) ----------------
+-- Fix 91: admin "New order" saved the regular price instead of the campaign
+-- price.
+--
+-- The New order screen shows a product in a live campaign at its campaign
+-- price. When a line kept the price the screen offered, the screen sent no
+-- price at all, and admin_create_order() then used the product's regular
+-- price (offer price, else retail). So the saved order cost more than the
+-- screen said (NM-10176: screen ৳1,860, saved ৳2,069).
+--
+-- The screen now always sends the Super Admin's line price. This migration
+-- makes the database's own price (used when no price is sent, e.g. by a
+-- moderator, who cannot change prices) the live campaign's sale price too,
+-- with campaign_sale_price(), the same rule checkout uses.
+--
+-- Nothing else in the function changes: bundles, promo codes, the advance
+-- discount, stock from lots and order_item_costs are untouched. Website
+-- checkout (place_order_core) is not touched at all.
+--
+-- Safe to run more than once. Undo: migration-083-fix91-admin-order-campaign-price-undo.sql
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.admin_create_order(p_source text, p_items jsonb, p_full_name text, p_phone text, p_division text, p_district text, p_thana text, p_address_line text, p_delivery_zone text, p_delivery_fee numeric, p_order_discount numeric DEFAULT 0, p_discount_reason text DEFAULT NULL::text, p_discount_note text DEFAULT NULL::text, p_payment_method text DEFAULT 'cod'::text, p_bkash_trx_id text DEFAULT NULL::text, p_bkash_sender text DEFAULT NULL::text, p_linked_customer_id uuid DEFAULT NULL::uuid, p_mark_delivered boolean DEFAULT false, p_admin_note text DEFAULT NULL::text, p_allow_negative_stock boolean DEFAULT false)
+ RETURNS TABLE(order_id uuid, order_number text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_item             jsonb;
+  v_product_id       uuid;
+  v_variant_id       uuid;
+  v_quantity         integer;
+  v_sold_price_in    numeric(10,2);
+  v_list_price       numeric(10,2);
+  v_unit_price       numeric(10,2);
+  v_product_name     text;
+  v_variant_label    text;
+  v_image_url        text;
+  v_is_active        boolean;
+  v_stock_quantity   integer;
+  v_region           text;
+  v_size             text;
+  v_reason           text;
+  v_reason_note      text;
+  v_subtotal         numeric(10,2) := 0;
+  v_list_value       numeric(10,2) := 0;
+  v_free_value       numeric(10,2) := 0;
+  v_delivery_fee     numeric(10,2);
+  v_discount         numeric(10,2);
+  v_total            numeric(10,2);
+  v_order_id         uuid;
+  v_order_number     text;
+  v_item_count       integer := 0;
+  v_warnings         jsonb := '[]'::jsonb;
+  v_payment_status   text;
+  v_initial_status   text;
+  v_is_admin         boolean := is_admin();
+  v_sold_unit        text;
+  v_pack             integer;
+  v_mode_on          boolean := inventory_mode_on();
+  v_line             record;
+  v_have             integer;
+  v_take             integer;
+  v_retail           numeric(10,2);
+  v_offer            numeric(10,2);
+  v_campaign_price   numeric(10,2);
+BEGIN
+  IF NOT staff_can('create_orders') THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+
+  IF p_source NOT IN ('web', 'facebook', 'whatsapp', 'phone', 'shop', 'family', 'other') THEN
+    RAISE EXCEPTION 'Invalid order source.';
+  END IF;
+  IF p_delivery_zone NOT IN ('inside_dhaka', 'outside_dhaka', 'hand_delivered') THEN
+    RAISE EXCEPTION 'Invalid delivery zone.';
+  END IF;
+  IF p_payment_method NOT IN ('cod', 'bkash', 'cash', 'due') THEN
+    RAISE EXCEPTION 'Invalid payment method.';
+  END IF;
+  IF p_full_name IS NULL OR trim(p_full_name) = '' THEN
+    RAISE EXCEPTION 'Customer name is required.';
+  END IF;
+  IF p_address_line IS NULL OR trim(p_address_line) = '' THEN
+    RAISE EXCEPTION 'Delivery address is required.';
+  END IF;
+  IF jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items) = 0 THEN
+    RAISE EXCEPTION 'Add at least one item.';
+  END IF;
+  IF NOT v_is_admin AND COALESCE(p_order_discount, 0) <> 0 THEN
+    RAISE EXCEPTION 'Only the Super Admin can give a discount.';
+  END IF;
+
+  v_delivery_fee := CASE WHEN p_delivery_zone = 'hand_delivered' THEN 0
+                          ELSE GREATEST(COALESCE(p_delivery_fee, 0), 0) END;
+  v_discount := GREATEST(COALESCE(p_order_discount, 0), 0);
+
+  CREATE TEMP TABLE IF NOT EXISTS _admin_order_lines (
+    product_id        uuid,
+    variant_id        uuid,
+    product_name      text,
+    variant_label     text,
+    image_url         text,
+    list_price        numeric(10,2),
+    unit_price        numeric(10,2),
+    quantity          integer,
+    line_total        numeric(10,2),
+    reason            text,
+    reason_note       text,
+    is_tracked_stock  boolean,
+    stock_available   integer,
+    sold_unit         text,
+    units             integer
+  ) ON COMMIT DROP;
+  TRUNCATE _admin_order_lines;
+
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_items)
+  LOOP
+    v_item_count := v_item_count + 1;
+    v_product_id := (v_item->>'product_id')::uuid;
+    v_variant_id := NULLIF(v_item->>'variant_id', '')::uuid;
+    v_quantity   := (v_item->>'quantity')::integer;
+    v_sold_price_in := NULLIF(v_item->>'sold_price', '')::numeric;
+    v_reason      := NULLIF(trim(COALESCE(v_item->>'reason', '')), '');
+    v_reason_note := NULLIF(trim(COALESCE(v_item->>'reason_note', '')), '');
+    -- Batch 39: 'pcs' / 'ml' / 'g' = sold in loose units, quantity = units.
+    v_sold_unit   := NULLIF(trim(COALESCE(v_item->>'sold_unit', '')), '');
+
+    IF v_reason IS NOT NULL AND v_reason NOT IN
+      ('family', 'gift', 'free_sample', 'personal_use', 'promotion', 'other') THEN
+      v_reason := 'other';
+    END IF;
+
+    IF v_product_id IS NULL OR v_quantity IS NULL OR v_quantity <= 0 THEN
+      RAISE EXCEPTION 'Invalid item at position %.', v_item_count;
+    END IF;
+
+    IF v_variant_id IS NOT NULL THEN
+      SELECT
+        CASE WHEN pv.offer_price IS NOT NULL AND pv.offer_price < pv.retail_price
+             THEN pv.offer_price ELSE pv.retail_price END,
+        pv.stock_quantity, pv.region, pv.size,
+        COALESCE(pv.image_url, p.image_url), p.name, p.is_active,
+        pv.retail_price, pv.offer_price
+      INTO v_list_price, v_stock_quantity, v_region, v_size,
+           v_image_url, v_product_name, v_is_active,
+           v_retail, v_offer
+      FROM product_variants pv
+      JOIN products p ON p.id = pv.product_id
+      WHERE pv.id = v_variant_id AND pv.product_id = v_product_id;
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'One of the chosen items no longer exists.';
+      END IF;
+      v_variant_label := NULLIF(trim(both ' ' from concat_ws(' · ', NULLIF(v_region, ''), NULLIF(v_size, ''))), '');
+    ELSE
+      SELECT
+        CASE WHEN p.offer_price IS NOT NULL AND p.offer_price < p.retail_price
+             THEN p.offer_price ELSE p.retail_price END,
+        p.stock_quantity, p.image_url, p.name, p.is_active,
+        p.retail_price, p.offer_price
+      INTO v_list_price, v_stock_quantity, v_image_url, v_product_name, v_is_active,
+           v_retail, v_offer
+      FROM products p
+      WHERE p.id = v_product_id;
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'One of the chosen items no longer exists.';
+      END IF;
+      v_variant_label := NULL;
+    END IF;
+
+    IF NOT v_is_active THEN
+      RAISE EXCEPTION '"%" is not active — reactivate it first if you really want to sell it.', v_product_name;
+    END IF;
+
+    -- Fix 91: a live campaign's sale price is the price, the same one the
+    -- New order screen shows and checkout charges (campaign_sale_price).
+    -- Before, this used the regular price, so an order saved without a
+    -- typed price got the regular price instead of the campaign price.
+    SELECT s.price INTO v_campaign_price
+    FROM campaign_sale_price(v_product_id, v_variant_id, v_retail, v_offer) s;
+    IF v_campaign_price IS NOT NULL THEN
+      v_list_price := v_campaign_price;
+    END IF;
+
+    v_pack := inventory_pack_size(v_product_id, v_variant_id);
+    IF v_sold_unit IS NOT NULL THEN
+      IF v_pack <= 1 THEN
+        RAISE EXCEPTION '"%" is sold in whole packs only (its pack size is 1).', v_product_name;
+      END IF;
+      v_sold_unit := inventory_stock_unit(v_product_id, v_variant_id);
+      -- The list price of one unit.
+      v_list_price := round(v_list_price / v_pack, 2);
+    END IF;
+
+    IF NOT v_is_admin AND v_sold_price_in IS NOT NULL AND v_sold_price_in <> v_list_price THEN
+      RAISE EXCEPTION 'Only the Super Admin can change prices.';
+    END IF;
+
+    v_unit_price := COALESCE(v_sold_price_in, v_list_price);
+    IF v_unit_price < 0 THEN
+      RAISE EXCEPTION 'Price cannot be negative.';
+    END IF;
+    IF v_unit_price < v_list_price AND v_reason IS NULL THEN
+      v_reason := 'other';
+    END IF;
+
+    -- While On the check is in units, for all lines together (below).
+    IF NOT v_mode_on AND v_sold_unit IS NULL AND v_stock_quantity IS NOT NULL AND v_stock_quantity < v_quantity THEN
+      v_warnings := v_warnings || jsonb_build_object(
+        'product_name', v_product_name,
+        'variant_label', v_variant_label,
+        'available', v_stock_quantity,
+        'requested', v_quantity
+      );
+    END IF;
+
+    INSERT INTO _admin_order_lines (
+      product_id, variant_id, product_name, variant_label, image_url,
+      list_price, unit_price, quantity, line_total, reason, reason_note,
+      is_tracked_stock, stock_available, sold_unit, units
+    ) VALUES (
+      v_product_id, v_variant_id, v_product_name, v_variant_label, v_image_url,
+      v_list_price, v_unit_price, v_quantity, v_unit_price * v_quantity, v_reason, v_reason_note,
+      (v_stock_quantity IS NOT NULL AND v_sold_unit IS NULL), v_stock_quantity, v_sold_unit,
+      v_quantity * CASE WHEN v_sold_unit IS NULL THEN v_pack ELSE 1 END
+    );
+
+    v_subtotal   := v_subtotal + (v_unit_price * v_quantity);
+    v_list_value := v_list_value + (v_list_price * v_quantity);
+    IF v_unit_price = 0 THEN
+      v_free_value := v_free_value + (v_list_price * v_quantity);
+    END IF;
+  END LOOP;
+
+  -- Batch 39: while Inventory mode is On, units in lots (all lines of the
+  -- same product / option together).
+  IF v_mode_on THEN
+    SELECT v_warnings || COALESCE(jsonb_agg(jsonb_build_object(
+             'product_name', w.product_name, 'variant_label', w.variant_label,
+             'available', w.available, 'requested', w.requested, 'unit', w.unit)), '[]'::jsonb)
+    INTO v_warnings
+    FROM (
+      SELECT min(l.product_name) AS product_name, min(l.variant_label) AS variant_label,
+             sum(l.units) AS requested,
+             inventory_units_left(l.product_id, l.variant_id) AS available,
+             inventory_stock_unit(l.product_id, l.variant_id) AS unit
+      FROM _admin_order_lines l
+      GROUP BY l.product_id, l.variant_id
+    ) w
+    WHERE w.requested > w.available;
+  END IF;
+
+  IF jsonb_array_length(v_warnings) > 0 AND NOT p_allow_negative_stock THEN
+    RAISE EXCEPTION 'STOCK_WARNING:%', v_warnings::text;
+  END IF;
+
+  v_total := GREATEST(v_subtotal + v_delivery_fee - v_discount, 0);
+
+  v_payment_status := CASE
+    WHEN p_payment_method = 'cash' THEN 'paid'
+    WHEN p_payment_method = 'bkash' AND p_bkash_trx_id IS NOT NULL AND trim(p_bkash_trx_id) <> '' THEN 'paid'
+    WHEN p_payment_method = 'bkash' THEN 'pending_verification'
+    ELSE 'unpaid'
+  END;
+
+  v_initial_status := CASE WHEN p_mark_delivered THEN 'delivered' ELSE 'confirmed' END;
+
+  INSERT INTO orders (
+    order_number, customer_id, source, customer_name, customer_phone,
+    division, district, thana, address_line,
+    delivery_zone, delivery_fee, subtotal, discount, discount_reason, discount_note,
+    list_value, free_value, total,
+    payment_method, bkash_trx_id, bkash_sender, payment_status,
+    status, admin_note
+  ) VALUES (
+    next_order_number(), p_linked_customer_id, p_source, trim(p_full_name), COALESCE(p_phone, ''),
+    COALESCE(p_division, ''), COALESCE(p_district, ''), COALESCE(p_thana, ''), trim(p_address_line),
+    p_delivery_zone, v_delivery_fee, v_subtotal, v_discount,
+    NULLIF(trim(COALESCE(p_discount_reason, '')), ''), NULLIF(trim(COALESCE(p_discount_note, '')), ''),
+    v_list_value, v_free_value, v_total,
+    p_payment_method, NULLIF(trim(COALESCE(p_bkash_trx_id, '')), ''), NULLIF(trim(COALESCE(p_bkash_sender, '')), ''),
+    v_payment_status,
+    v_initial_status, NULLIF(trim(COALESCE(p_admin_note, '')), '')
+  )
+  RETURNING id, orders.order_number INTO v_order_id, v_order_number;
+
+  -- Batch 39: the order_items trigger takes the units from lots (while On).
+  -- Short: STOCK_WARNING (the screen asks), or recorded as "sold without
+  -- stock" after the admin said "sell anyway".
+  PERFORM set_config('inventory.short_warn', 'on', true);
+  PERFORM set_config('inventory.short_ok', CASE WHEN p_allow_negative_stock THEN 'on' ELSE '' END, true);
+  INSERT INTO order_items (
+    order_id, product_id, variant_id, product_name, variant_label, image_url,
+    list_price, unit_price, quantity, line_total, reason, reason_note, sold_unit
+  )
+  SELECT
+    v_order_id, product_id, variant_id, product_name, variant_label, image_url,
+    list_price, unit_price, quantity, line_total, reason, reason_note, sold_unit
+  FROM _admin_order_lines;
+  PERFORM set_config('inventory.short_warn', '', true);
+  PERFORM set_config('inventory.short_ok', '', true);
+
+  PERFORM set_config('app.order_stock_change', 'on', true);
+  IF v_mode_on THEN
+    UPDATE product_variants pv SET stock_quantity = pv.stock_quantity - l.quantity
+      FROM _admin_order_lines l
+      WHERE l.variant_id IS NOT NULL AND l.is_tracked_stock AND pv.id = l.variant_id;
+    UPDATE products p SET stock_quantity = p.stock_quantity - l.quantity
+      FROM _admin_order_lines l
+      WHERE l.variant_id IS NULL AND l.is_tracked_stock AND p.id = l.product_id;
+  ELSE
+    -- Fix 72.11: Off — the stock number goes down only by what it covers
+    -- (it can never go below 0, so "Sell anyway" used to fail here). The
+    -- rest is bought after the order (Shopping list), like checkout.
+    FOR v_line IN
+      SELECT oi.id, oi.product_id, oi.variant_id, oi.quantity
+      FROM order_items oi
+      WHERE oi.order_id = v_order_id AND oi.sold_unit IS NULL AND oi.product_id IS NOT NULL
+      ORDER BY oi.id
+    LOOP
+      IF v_line.variant_id IS NOT NULL THEN
+        SELECT stock_quantity INTO v_have FROM product_variants WHERE id = v_line.variant_id FOR UPDATE;
+      ELSE
+        SELECT stock_quantity INTO v_have FROM products WHERE id = v_line.product_id FOR UPDATE;
+      END IF;
+      CONTINUE WHEN v_have IS NULL;
+      v_take := LEAST(v_line.quantity, GREATEST(v_have, 0));
+      IF v_line.variant_id IS NOT NULL THEN
+        UPDATE product_variants SET stock_quantity = stock_quantity - v_take WHERE id = v_line.variant_id;
+      ELSE
+        UPDATE products SET stock_quantity = stock_quantity - v_take WHERE id = v_line.product_id;
+      END IF;
+      IF v_take < v_line.quantity THEN
+        INSERT INTO order_item_unstocked (order_item_id, qty) VALUES (v_line.id, v_line.quantity - v_take)
+        ON CONFLICT (order_item_id) DO UPDATE SET qty = EXCLUDED.qty;
+        UPDATE order_items
+        SET pre_inventory_units = v_take * inventory_pack_size(v_line.product_id, v_line.variant_id)
+        WHERE id = v_line.id;
+      END IF;
+    END LOOP;
+  END IF;
+  PERFORM set_config('app.order_stock_change', 'off', true);
+
+  INSERT INTO order_status_history (order_id, old_status, new_status, changed_by, note)
+  VALUES (
+    v_order_id, NULL, v_initial_status, auth.uid(),
+    format('Entered manually — source: %s', p_source)
+  );
+
+  RETURN QUERY SELECT v_order_id, v_order_number;
+END;
+$function$;
+
+COMMIT;
+
+---------------- BLOCK 2 of 2: Part 2 (supabase/migration-084-fix91-home-sales.sql) ----------------
+-- Fix 91 Part 2: Home "Sales" shows the same number as the Orders tab.
+--
+-- Before: the Home Sales card showed products after discount WITHOUT the
+-- delivery charge (the profit "sales" figure), while the Orders tab month
+-- bar and Reports -> Sales show what customers were billed, delivery
+-- included. December 2026 showed two different "Sales" for the same orders.
+--
+-- 1. sales_billed(from, to): the ONE database rule for "Sales" (the same
+--    rule as the Orders tab month bar, src/lib/orderMonth.ts):
+--    every order placed in those days (Bangladesh date), cancelled orders
+--    left out; a returned order counts as an order but as ৳0; the amount is
+--    the order total (products - discount + delivery charge).
+-- 2. money_dashboard() also returns 'sales' = { sales, orders } for the
+--    period, and the same two numbers for the earlier period it compares
+--    with. Nothing else in it changes.
+--
+-- The profit math is NOT touched: money_profit_parts, profit_parts_core and
+-- profit_order_parts_for stay exactly as they are, so "Your profit" is the
+-- same to the paisa.
+--
+-- Safe to run more than once. Undo: migration-084-fix91-home-sales-undo.sql
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.sales_billed(p_from date, p_to date)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT jsonb_build_object(
+    'sales', COALESCE(sum(CASE WHEN o.status = 'returned' THEN 0 ELSE o.total END), 0),
+    'orders', count(*)::integer)
+  FROM orders o
+  WHERE o.status <> 'cancelled'
+    AND money_dhaka_date(o.created_at) BETWEEN p_from AND p_to;
+$function$;
+
+-- Only money_dashboard() (which checks money_can_view()) runs it.
+REVOKE ALL ON FUNCTION public.sales_billed(date, date) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.money_dashboard(p_from date, p_to date, p_prev_from date, p_prev_to date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_today   date := inventory_dhaka_today();
+  v_month   date := date_trunc('month', inventory_dhaka_today())::date;
+  v_summary jsonb;
+  v_prev    jsonb;
+  v_expiring integer;
+  v_short   integer;
+  v_dues30  integer;
+  v_dues30_amt numeric;
+  v_no_cost integer;
+  v_no_weight integer;
+  v_plan    integer;
+  v_counted integer;
+  v_has_stock boolean;
+  v_sales   jsonb;
+  v_prev_sales jsonb;
+BEGIN
+  IF NOT money_can_view() THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  v_summary := money_summary(p_from, p_to);
+  IF p_prev_from IS NOT NULL AND p_prev_to IS NOT NULL AND p_prev_to >= p_prev_from THEN
+    v_prev := money_profit_parts(p_prev_from, p_prev_to);
+    v_prev_sales := sales_billed(p_prev_from, p_prev_to);
+  END IF;
+  -- Fix 91: Home's Sales card, the same rule as the Orders tab month bar.
+  v_sales := sales_billed(p_from, p_to);
+
+  -- Expiring before they sell: within 90 days and not selling fast enough.
+  SELECT count(DISTINCT (product_id, variant_id)) INTO v_expiring
+  FROM report_stock_rows()
+  WHERE expiry_date IS NOT NULL AND expiry_date <= v_today + 90 AND sells_in_time IS FALSE;
+
+  SELECT count(*) INTO v_short FROM stock_shortfalls WHERE status = 'open';
+
+  SELECT count(*), COALESCE(sum(due), 0) INTO v_dues30, v_dues30_amt
+  FROM (SELECT k.customer_key, sum(k.due) AS due
+        FROM order_customer_keys() k JOIN orders o ON o.id = k.order_id
+        WHERE k.due > 0 AND money_dhaka_date(o.created_at) < v_today - 30
+        GROUP BY k.customer_key) x;
+
+  SELECT count(*) FILTER (WHERE is_active AND lot_rows = 0), count(*) FILTER (WHERE is_active AND weight_grams IS NULL)
+  INTO v_no_cost, v_no_weight
+  FROM inventory_stock_units();
+
+  SELECT count(*), count(*) FILTER (WHERE EXISTS (SELECT 1 FROM stock_counts c WHERE c.plan_id = p.id))
+  INTO v_plan, v_counted
+  FROM stock_count_plans p WHERE p.month = v_month;
+  v_has_stock := EXISTS (SELECT 1 FROM lot_items WHERE qty_remaining > 0);
+
+  RETURN jsonb_build_object(
+    'summary', v_summary,
+    'sales', v_sales,
+    'previous', CASE WHEN v_prev IS NULL THEN NULL ELSE jsonb_build_object(
+      'from', p_prev_from, 'to', p_prev_to, 'your_profit', (v_prev ->> 'your_profit')::numeric,
+      'net_profit', (v_prev ->> 'net_profit')::numeric,
+      'sales', (v_prev_sales ->> 'sales')::numeric, 'orders', (v_prev_sales ->> 'orders')::integer) END,
+    'attention', jsonb_build_object(
+      'expiring', v_expiring,
+      'sold_without_stock', v_short,
+      'dues_over_30', v_dues30,
+      'dues_over_30_amount', v_dues30_amt,
+      'no_buy_price', v_no_cost,
+      'no_weight', v_no_weight,
+      'count_planned', v_plan,
+      'count_done', v_counted,
+      'count_due', v_has_stock AND inventory_mode_on() AND (v_plan = 0 OR v_counted < v_plan),
+      'last_month_locked', money_month_locked((v_month - interval '1 month')::date),
+      'last_month', (v_month - interval '1 month')::date));
+END;
+$function$;
+
+COMMIT;
+
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+- I did not run the SQL on the live database (only inside transactions that were rolled back). You must run section 2.
+- I did not fix NM-10174 (you asked to fix wrong orders yourself). It is ৳9 too much.
+- No moderator test: there is no moderator test account, so the "moderator order gets the campaign price" case is covered only by the database test as the Super Admin with no price sent (the same code path a moderator uses).
+- The campaign price "at that time" for each order: campaign edits are not logged, so I compared with today's campaign prices.
+- As asked, I did not run the full `npm run verify`.
+- npm run verify:quick FAILED: build OK, unit tests 1217/1217 passed, e2e 37 passed and 15 failed.
+  All Fix 91 tests passed (e2e/fix-91.spec.ts: database test, New order screen, Home Sales, mascot pictures, footer pictures).
+  The 15 failures are older tests in batch-64, batch-71 and policy-pages that open Home or Shop. The cause is the
+  LIVE Winter Fest campaign, not Fix 91 (these tests last passed on 11 Dec, before the campaign started):
+    * the Winter Fest pop-up opens 1.5 s after a page loads and blocks every tap. Proof: re-running policy-pages
+      alone, the Shop-page footer click (a footer I did not change) failed with "winter-popup ... intercepts
+      pointer events"; the Home footer test in the same file passed.
+    * the bottom bar now has 5 links (the "12.12" campaign tab), and batch-71 expects 4.
+  These tests need a small follow-up: close or pre-dismiss the campaign pop-up in the test set-up, and allow the
+  campaign tab. I did not change them here (outside this batch, and the pop-up's own tests need it to show).
+  Full log: .verify/fix91-quick.txt
+
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY (not fixed)
+======================================================================
+1. Edit order has a similar price problem (please schedule it). When products were added to NM-10166 with Edit order, they came in at the regular price (ILLIYOON ৳749, L'Oreal ৳1,950) and you corrected them by hand. Adding an item in Edit order during a campaign probably also uses the regular price. Medium risk while the campaign is live.
+2. Staff orders are not counted in the campaign's own numbers. Website orders save which campaign a line belongs to; orders made in admin do not. So the campaign list's order count and "given off" leave out admin orders. Small.
+3. Every shop setting is readable by anyone (app_settings public read for all keys). Fine for links and texts, but never store a secret (API key, password) in Settings. Small.
+4. The live Winter Fest pop-up appears on Home 1.5 s after opening for every visitor who has not closed it. Fine, just noting tests must close it.
+5. The working folder had old regenerated screenshots and sitemap changes from earlier sessions. I put them aside (git stash "pre-fix-91: regenerated report screenshots + sitemap") so this branch only contains Fix 91. Nothing was deleted.
+
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+- Part 1: the screen sends its price only for the Super Admin (who may change prices); for anyone else the database decides, so the server stays the judge and no second role check exists. The database also learns the campaign price, so both paths agree.
+- Part 1 warning: shown on the order page only in the tab that created the order (it remembers the screen total for that tab). Red text, the same style as other admin errors; no orange.
+- Part 2: added a separate "sales" field instead of changing the profit "sales" number, so the profit math cannot move.
+- Part 3: hidden on the signed-out Account page (that is exactly the intro and the sign-in screen), not on the signed-in Account page.
+- Part 4: the Shop grid page keeps its old small footer without FOLLOW US ("no other pages"). The footer policy links stay as before; only spacing was added so they sit below the icons. The Settings group is called SHOP; the five fields accept any link.
+- Part 4 Home: 56 px of extra room under the copyright line so the raised flame button never touches it (checked by the test: at least 8 px clear).
+
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not done)
+======================================================================
+1. Show the price source on each New order line (medium impact, small). A small "Campaign price" tag on lines priced by a campaign would make a wrong price visible before saving, not after.
+2. Log campaign price changes (medium, small). Right now nobody can tell later what a campaign price was on a given day. One activity line per save would answer "was this order right at the time?".
+3. Fix Edit order's price for added items (high while campaigns run, small-medium). See finding 1.
+4. Daily automatic check that every order line in a campaign was saved at the campaign price, with a Telegram message when not (medium, small). This bug would have been caught on 12 Dec instead of via a customer receipt.
+5. Count staff orders in campaign results (medium, small). Campaign reports would then show the real sales from Facebook / WhatsApp orders too.

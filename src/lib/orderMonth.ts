@@ -49,7 +49,8 @@ export interface OrderMonthStats {
 
 /**
  * The three numbers on the month bar, for orders already picked for the
- * month. `dueOf` is the Orders tab's own "still owed" map (the Due chip),
+ * month. Fix 91: Home's Sales card uses the same rule in the database
+ * (sales_billed(), migration-084); change both together. `dueOf` is the Orders tab's own "still owed" map (the Due chip),
  * which already leaves out cancelled and returned orders.
  */
 export function orderMonthStats(
