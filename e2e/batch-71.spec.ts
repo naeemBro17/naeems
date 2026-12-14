@@ -285,7 +285,13 @@ test('Bottom bar: on Home, Shop, Search, Brands and a brand page; not on product
   await page.goto('/');
   const nav = page.getByTestId('bottom-nav');
   await expect(nav).toBeVisible({ timeout: 20_000 });
-  await expect(nav.locator('a')).toHaveCount(4);
+  // Fix 92: the 4 regular tabs by name. While a campaign is live its flame
+  // button is one extra link; nothing else may be in the bar.
+  const tabs = nav.locator('a[data-tab]');
+  await expect(tabs).toHaveCount(4);
+  expect(await tabs.evaluateAll((els) => els.map((el) => el.getAttribute('data-tab')))).toEqual(['home', 'shop', 'search', 'account']);
+  expect(await nav.locator('a[data-testid="campaign-fire"]').count()).toBeLessThanOrEqual(1);
+  await expect(nav.locator('a:not([data-tab]):not([data-testid="campaign-fire"])')).toHaveCount(0);
   await expect(nav.locator('a[aria-current="page"]')).toHaveText('Home');
   for (const [path, label] of [
     ['/shop', 'Shop'],
@@ -299,8 +305,8 @@ test('Bottom bar: on Home, Shop, Search, Brands and a brand page; not on product
   await page.locator('a[href^="/brand/"]').first().click();
   await expect(page).toHaveURL(/\/brand\//);
   await expect(nav).toBeVisible();
-  // Only the active tab shows its label; no Cart tab.
-  await expect(nav.locator('a:not([aria-current]) span')).toHaveCount(0);
+  // Only the active tab shows its label (the campaign button has its own); no Cart tab.
+  await expect(nav.locator('a[data-tab]:not([aria-current]) span')).toHaveCount(0);
   await expect(nav.locator('a[href="/cart"]')).toHaveCount(0);
   const slug = (await select<{ slug: string }[]>(null, 'products_view?select=slug&is_active=eq.true&limit=1')).data?.[0]?.slug;
   for (const path of [`/product/${slug}`, '/cart', '/checkout/delivery', '/account']) {

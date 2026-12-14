@@ -280,7 +280,7 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
 
   const save = async (allowShort = false) => {
     if (!draft || !canSave) return;
-    const changes = buildOrderChanges(order, draft);
+    const changes = buildOrderChanges(order, draft, isAdmin);
     if (allowShort) changes.allow_short = true;
     const modeChanged = collectMode !== order.collect_mode;
     const sourceChanged = draft.source !== order.source;

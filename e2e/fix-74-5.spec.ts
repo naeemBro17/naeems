@@ -9,7 +9,8 @@ import { test, expect } from './fixtures';
 const SHOTS = 'reports/fix-74-5';
 const SLUG = 'winter-fest-test';
 
-test.use({ serviceWorkers: 'block' });
+// Fix 92: this file is about the campaign pop-up, so it shows (other tests start with it closed).
+test.use({ serviceWorkers: 'block', campaignPopup: 'show' });
 
 test.beforeAll(() => {
   mkdirSync(SHOTS, { recursive: true });
