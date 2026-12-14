@@ -27,7 +27,31 @@ import { cacheShopReads, finishShopReadsFile, startShopReadsFile } from './helpe
  * brands, settings) are read from live Supabase once per test file and then
  * answered from memory, until anything writes or signs in
  * (e2e/helpers/shopReadCache.ts). E2E_LIVE_SHOP_READS=1 turns it off.
+ *
+ * Fix 92: a live campaign's pop-up (WinterPopup) opens 1.5 s after a Home or
+ * Shop page loads and covers the page. Every test starts as a customer who
+ * already closed it: the shop's own "closed" memory
+ * (localStorage naeems.winterPopSeen.<campaign id> = '1') reads as set for
+ * every campaign. A test ABOUT the pop-up opts back in with
+ * test.use({ campaignPopup: 'show' }), or showCampaignPopup(context) for a
+ * context it opens itself; closing it then saves the real value as before.
  */
+
+/** Fix 92: the shop's localStorage key for "this campaign's pop-up was closed" (src/components/campaign/WinterPopup.tsx). */
+export const CAMPAIGN_POPUP_SEEN_PREFIX = 'naeems.winterPopSeen.';
+/** sessionStorage flag: this visit shows the campaign pop-up as a first-time visitor would. */
+const CAMPAIGN_POPUP_SHOW_FLAG = 'e2e.campaignPopup.show';
+
+/** Fix 92: this context's pages show the campaign pop-up (for tests about it). */
+export async function showCampaignPopup(context: BrowserContext): Promise<void> {
+  await context.addInitScript((flag) => {
+    try {
+      window.sessionStorage.setItem(flag, '1');
+    } catch {
+      // No storage in this page (about:blank): nothing to set.
+    }
+  }, CAMPAIGN_POPUP_SHOW_FLAG);
+}
 
 /** Everything every browser context in the suite gets. */
 async function prepareContext(context: BrowserContext): Promise<void> {
@@ -46,6 +70,25 @@ async function prepareContext(context: BrowserContext): Promise<void> {
       // No storage in this page (about:blank): nothing to set.
     }
   });
+  // Fix 92: the campaign pop-up counts as already closed (see the top of
+  // this file). Only a key that was never saved reads as '1'; a real save
+  // (the pop-up's own close) is read back unchanged.
+  await context.addInitScript(
+    ([prefix, flag]) => {
+      try {
+        const store = window.localStorage;
+        const realGet = Storage.prototype.getItem;
+        Storage.prototype.getItem = function getItem(this: Storage, key: string): string | null {
+          const value = realGet.call(this, key);
+          if (value !== null || this !== store || !key.startsWith(prefix)) return value;
+          return realGet.call(window.sessionStorage, flag) === '1' ? null : '1';
+        };
+      } catch {
+        // No storage in this page (about:blank): nothing to set.
+      }
+    },
+    [CAMPAIGN_POPUP_SEEN_PREFIX, CAMPAIGN_POPUP_SHOW_FLAG] as const
+  );
 }
 
 const prepared = new WeakSet<BrowserContext>();
@@ -73,7 +116,10 @@ function protectNewContexts(browser: Browser): void {
   };
 }
 
-export const test = base.extend<{ shopReadsFile: void }, { protectedBrowser: void }>({
+export const test = base.extend<{ shopReadsFile: void; campaignPopup: 'seen' | 'show' }, { protectedBrowser: void }>({
+  // Fix 92: 'seen' (default) = the campaign pop-up was already closed;
+  // 'show' = a first visit, for tests about the pop-up itself.
+  campaignPopup: ['seen', { option: true }],
   protectedBrowser: [
     async ({ browser }, use) => {
       protectNewContexts(browser);
@@ -91,11 +137,12 @@ export const test = base.extend<{ shopReadsFile: void }, { protectedBrowser: voi
     },
     { auto: true },
   ],
-  context: async ({ context }, use) => {
+  context: async ({ context, campaignPopup }, use) => {
     if (!prepared.has(context)) {
       prepared.add(context);
       await prepareContext(context);
     }
+    if (campaignPopup === 'show') await showCampaignPopup(context);
     const leaksBefore = storageLeakCount();
     await use(context);
     const leaked = storageLeaksSince(leaksBefore);

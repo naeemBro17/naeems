@@ -128,8 +128,13 @@ export function stockProblems(draft: EditDraft, orderHoldsStock: boolean): Map<s
   return problems;
 }
 
-/** Only what changed, in the shape admin_edit_order() reads. Empty = nothing. */
-export function buildOrderChanges(order: OrderWithDetails, draft: EditDraft): Record<string, unknown> {
+/** Only what changed, in the shape admin_edit_order() reads. Empty = nothing.
+ *  Fix 92: with sendScreenPrice (the Super Admin) a line added in this edit
+ *  always sends the price on the screen (a live campaign's sale price
+ *  included). Before, an unchanged price was sent as "none" and the database
+ *  used the regular price. A line already on the order sends a price only
+ *  when it was changed, so its saved price is never re-priced. */
+export function buildOrderChanges(order: OrderWithDetails, draft: EditDraft, sendScreenPrice = false): Record<string, unknown> {
   const changes: Record<string, unknown> = {};
   if (!sameText(draft.customerName, order.customer_name)) changes.customer_name = draft.customerName.trim();
   if (!sameText(draft.phone, order.customer_phone)) changes.customer_phone = draft.phone.trim();
@@ -161,7 +166,7 @@ export function buildOrderChanges(order: OrderWithDetails, draft: EditDraft): Re
           ? { id: i.id, quantity: i.quantity, unit_price: i.unitPrice }
           : { id: i.id, quantity: i.quantity };
       }
-      return i.unitPrice !== i.listPrice
+      return sendScreenPrice || i.unitPrice !== i.listPrice
         ? { product_id: i.productId, variant_id: i.variantId, quantity: i.quantity, unit_price: i.unitPrice, ...(i.soldUnit ? { sold_unit: i.soldUnit } : {}) }
         : { product_id: i.productId, variant_id: i.variantId, quantity: i.quantity, ...(i.soldUnit ? { sold_unit: i.soldUnit } : {}) };
     });

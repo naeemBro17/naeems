@@ -127,6 +127,29 @@ describe('Edit order — only what changed is sent', () => {
     ]);
     expect(draftTotals(d)).toMatchObject({ subtotal: 850, deliveryFee: 0, total: 850 });
   });
+  it('Fix 92: the Super Admin sends the shown price of an added line; saved lines send a price only when changed', () => {
+    const o = order();
+    const d = draftFromOrder(o, () => 10);
+    d.items[0].quantity = 3;
+    // A campaign product added at the campaign price the screen shows (৳740).
+    d.items.push({ ...d.items[0], key: 'new1', id: null, productId: 'p2', productName: 'Gel', quantity: 1, originalQuantity: 0, listPrice: 740, unitPrice: 740, originalUnitPrice: 740 });
+    // Another added with a typed price.
+    d.items.push({ ...d.items[0], key: 'new2', id: null, productId: 'p3', productName: 'Toner', quantity: 1, originalQuantity: 0, listPrice: 600, unitPrice: 555, originalUnitPrice: 600 });
+    expect(buildOrderChanges(o, d, true).items).toEqual([
+      { id: 'i1', quantity: 3 },
+      { product_id: 'p2', variant_id: null, quantity: 1, unit_price: 740 },
+      { product_id: 'p3', variant_id: null, quantity: 1, unit_price: 555 },
+    ]);
+    // Anyone else (a moderator cannot change prices): no price unless typed;
+    // the database then uses its own price, the campaign price included.
+    expect(buildOrderChanges(o, d).items).toEqual([
+      { id: 'i1', quantity: 3 },
+      { product_id: 'p2', variant_id: null, quantity: 1 },
+      { product_id: 'p3', variant_id: null, quantity: 1, unit_price: 555 },
+    ]);
+    // Nothing changed: still nothing to send, even for the Super Admin.
+    expect(buildOrderChanges(o, draftFromOrder(o, () => 10), true)).toEqual({});
+  });
   it('a removed line is left out of the list', () => {
     const o = order({
       items: [
