@@ -256,9 +256,18 @@ export interface DashboardAttention {
   last_month: string;
 }
 
+/** Fix 91: "Sales" the Orders tab way (what customers were billed,
+ *  delivery included; cancelled left out; a returned order counts as ৳0). */
+export interface BilledSales {
+  sales: number;
+  orders: number;
+}
+
 export interface DashboardData {
   summary: MoneySummary;
-  previous: { from: string; to: string; your_profit: number; net_profit: number } | null;
+  /** Fix 91 (migration-084): missing until Naeem runs it. */
+  sales?: BilledSales | null;
+  previous: { from: string; to: string; your_profit: number; net_profit: number; sales?: number; orders?: number } | null;
   attention: DashboardAttention;
 }
 

@@ -181,6 +181,14 @@ describe('Batch 78 floating bar and link preview', () => {
     }
   });
 
+  it('Fix 91: off the signed-out Account page (intro and sign-in); kept on the signed-in Account page', () => {
+    expect(showsFreeDeliveryBar('/account', true)).toBe(false);
+    expect(showsFreeDeliveryBar('/account/', true)).toBe(false);
+    expect(showsFreeDeliveryBar('/account', false)).toBe(true);
+    expect(showsFreeDeliveryBar('/', true)).toBe(true);
+    expect(showsFreeDeliveryBar('/product/x', true)).toBe(true);
+  });
+
   it('campaign preview: name, "Up to X% off", the winter picture; no price', () => {
     const f = campaignPreview('Winter Fest', 40, 'winter', 'https://naeems-all.vercel.app/campaign/winter-fest');
     expect(f.title).toBe("Winter Fest | NAEEM'S");

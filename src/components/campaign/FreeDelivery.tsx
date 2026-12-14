@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
 import { useCart } from '../../contexts/CartContext';
 import { useCheckoutState } from '../../features/checkout/useCheckoutState';
 import { showsBottomNav, useNavShown } from '../../lib/bottomNav';
@@ -138,8 +139,11 @@ export function CartFreeDeliveryCard() {
 
 /* ------------------------------------------------------------ floating bar */
 
-/** Pages with their own card, and the admin side: no floating bar. */
-export function showsFreeDeliveryBar(pathname: string): boolean {
+/** Pages with their own card, and the admin side: no floating bar. Fix 91:
+ *  nor the signed-out Account page (the intro with its slide button, and
+ *  the sign-in screen): the bar sat on top of the slide button. */
+export function showsFreeDeliveryBar(pathname: string, signedOut = false): boolean {
+  if (signedOut && /^\/account\/?$/.test(pathname)) return false;
   return !/^\/(cart|checkout|admin|admin-access|wholesaler-access)(\/|$)/.test(pathname);
 }
 
@@ -194,10 +198,11 @@ export function FreeDeliveryFloat() {
   const overlay = useOverlayOpen();
   const navShown = useNavShown();
   const buyBar = useBuyBarState();
+  const { session } = useAuth();
 
   // Batch 81: a bundle is a campaign item too.
   const hasCampaignLine = items.some((i) => i.sale !== null) || cartBundles.length > 0;
-  const want = rule !== null && hasCampaignLine && showsFreeDeliveryBar(pathname) && !sideCart.open && !overlay;
+  const want = rule !== null && hasCampaignLine && showsFreeDeliveryBar(pathname, !session) && !sideCart.open && !overlay;
   const [mounted, setMounted] = useState(want);
   const [leaving, setLeaving] = useState(false);
 

@@ -372,6 +372,84 @@ function ShopWhatsAppPanel() {
   );
 }
 
+/** Fix 91: the links behind FOLLOW US in the shop footer (Home and Account). */
+const SOCIAL_FIELDS = [
+  { key: 'social_facebook_url', label: 'Facebook page link', placeholder: 'https://facebook.com/...' },
+  { key: 'social_group_url', label: 'Facebook group link', placeholder: 'https://facebook.com/groups/...' },
+  { key: 'social_youtube_url', label: 'YouTube link', placeholder: 'https://youtube.com/@...' },
+  { key: 'social_instagram_url', label: 'Instagram link', placeholder: 'https://instagram.com/...' },
+  { key: 'social_threads_url', label: 'Threads link', placeholder: 'https://threads.net/@...' },
+] as const satisfies readonly { key: TextSettingKey; label: string; placeholder: string }[];
+
+type SocialFieldKey = (typeof SOCIAL_FIELDS)[number]['key'];
+
+function readSocialFields(settings: AppSettings): Record<SocialFieldKey, string> {
+  const values = {} as Record<SocialFieldKey, string>;
+  for (const { key } of SOCIAL_FIELDS) values[key] = settings[key];
+  return values;
+}
+
+function SocialLinksPanel() {
+  const { settings, refetch } = useProducts();
+  const { showToast } = useToast();
+  const [values, setValues] = useState<Record<SocialFieldKey, string>>(() => readSocialFields(settings));
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    setValues(readSocialFields(settings));
+  }, [settings]);
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    setIsSaving(true);
+    const { error } = await supabase
+      .from('app_settings')
+      .upsert(
+        SOCIAL_FIELDS.map(({ key }) => ({ key, value: values[key].trim() })),
+        { onConflict: 'key' }
+      );
+    setIsSaving(false);
+    if (error) {
+      console.error('Social links save failed:', error);
+      showToast('Could not save the social links. Please try again.', 'error');
+      return;
+    }
+    await refetch();
+    showToast('Social links saved');
+  };
+
+  return (
+    <div className="admin-panel" data-testid="settings-social-links">
+      <h3 className="admin-panel__title">Social links</h3>
+      <p className="admin-panel__description">
+        Shown as FOLLOW US at the bottom of Home and Account. Leave a link empty to hide that icon. WhatsApp uses the
+        same number as Need help on the Account page.
+      </p>
+      <form onSubmit={handleSave} className="form" noValidate>
+        {SOCIAL_FIELDS.map(({ key, label, placeholder }) => (
+          <div className="form-field" key={key}>
+            <label className="form-label" htmlFor={`settings-${key}`}>
+              {label}
+            </label>
+            <input
+              id={`settings-${key}`}
+              type="url"
+              inputMode="url"
+              className="form-input"
+              placeholder={placeholder}
+              value={values[key]}
+              onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
+            />
+          </div>
+        ))}
+        <button type="submit" className="button button--primary" disabled={isSaving}>
+          {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
 /** "Inventory mode" (Batch 38; Batch 39 makes it work). The switch shows
  *  the state; turning it On or Off happens on Inventory → Inventory mode,
  *  after the check screen and with the password typed again (the database
@@ -1095,6 +1173,8 @@ export function SettingsTab() {
     { id: 'invoice', group: 'ORDERS', label: 'Invoice', icon: 'receipt', render: () => <InvoiceSettingsPanel /> },
     // Batch 41 Part 4.
     { id: 'due-reminder', group: 'ORDERS', label: 'Due reminder message', icon: 'phone', render: () => <DueReminderPanel /> },
+    // Fix 91.
+    { id: 'social', group: 'SHOP', label: 'Social links', icon: 'external', render: () => <SocialLinksPanel /> },
     { id: 'courier', group: 'COURIER', label: 'Steadfast', icon: 'truck', render: () => <CourierPanel /> },
     { id: 'delivery', group: 'DELIVERY', label: "Rider's phone for customers", icon: 'truck', render: () => <DeliveryTrackingPanel /> },
     // Batch 38.

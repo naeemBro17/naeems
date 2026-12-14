@@ -266,6 +266,13 @@ export interface AppSettings {
   /** bKash number customers send advance payment to. Blank hides the bKash
    *  payment option entirely at checkout. */
   shop_bkash_number: string;
+  /** Fix 91: the shop's own social links for the footer's FOLLOW US
+   *  (Settings -> Social links). Blank = that icon is not shown. */
+  social_facebook_url: string;
+  social_group_url: string;
+  social_youtube_url: string;
+  social_instagram_url: string;
+  social_threads_url: string;
   /** Batch 68: the picture on the Account tab's Intro (before sign-in).
    *  Empty = the built-in /brand/account-intro.jpg. */
   account_intro_image?: string | null;

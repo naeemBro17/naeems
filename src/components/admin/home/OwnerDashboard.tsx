@@ -184,8 +184,11 @@ function Kpis({
   onOpen: OpenFn;
 }) {
   const change = money.previous ? changePercent(p.your_profit, money.previous.your_profit) : null;
-  const ratio = expenseRatio(p.expenses, p.sales);
-  const hundred = perHundred(p.expenses, p.sales);
+  // Fix 91: the same Sales as the Orders tab (delivery included). Before
+  // migration-084 is run: the old figure, as before.
+  const sales = money.sales ?? { sales: p.sales, orders: p.orders };
+  const ratio = expenseRatio(p.expenses, sales.sales);
+  const hundred = perHundred(p.expenses, sales.sales);
   const now = moneyNowRows(pos);
   const salesLink = { r: 'pnl', ...custom };
   const expLink = { r: 'expenses', ...custom };
@@ -196,10 +199,10 @@ function Kpis({
       <ActionLink className="hd-kpi hd-kpi--sales" to={sectionPath('reports', salesLink)} onOpen={() => onOpen('reports', salesLink)} data-testid="dash-sales">
         <KpiHead label="Sales" icon="orders" />
         <span className="hd-kpi__value" data-testid="dash-sales-value">
-          {moneyText(p.sales)}
+          {moneyText(sales.sales)}
         </span>
         <span className="hd-kpi__foot">
-          {p.orders} order{p.orders === 1 ? '' : 's'}
+          {sales.orders} order{sales.orders === 1 ? '' : 's'}
         </span>
       </ActionLink>
 

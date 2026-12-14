@@ -37,6 +37,7 @@ import { hasOwnTrackingLink, steadfastTrackingUrl } from '../../../lib/steadfast
 import { orderHistoryNote } from '../../../lib/orderHistoryNotes';
 import { fetchAdminOrderDetail, fetchCustomersV3, fetchOrderIdByNumber } from '../../../lib/adminData';
 import { OrderPaymentBlock } from '../OrderPaymentBlock';
+import { screenTotalFor, screenTotalWarning } from '../../../lib/screenTotalCheck';
 import { fetchOrderPayments, PAYMENT_METHOD_NAMES, summarizePayments, type OrderPayment } from '../../../lib/payments';
 import { markSteadfastUpdated, steadfastBanner, steadfastParcelUrl } from '../../../lib/orderEdit';
 import { fetchTracking, type TrackingAnswer } from '../../../lib/orderSteps';
@@ -597,6 +598,8 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const paidSoFar = summary?.paid ?? 0;
   const lastCancel = order ? [...order.history].reverse().find((h) => h.new_status === 'cancelled') ?? null : null;
 
+  const totalWarning = order ? screenTotalWarning(order.total, screenTotalFor(order.id), formatTakaBd) : null;
+
   return (
     <AdminFormPage
       title={orderNumber}
@@ -648,6 +651,12 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                 </p>
               )}
               <p className="adm-ocard__total">{formatTakaBd(order.total)}</p>
+              {/* Fix 91: only right after admin "New order", in this tab. */}
+              {totalWarning && (
+                <p className="form-error" role="alert" data-testid="order-screen-total-warning">
+                  {totalWarning}
+                </p>
+              )}
               <div className="adm-ocard__pills" data-testid="order-money-pills">
                 {paidByMethod(payments ?? []).map((row) => (
                   <span key={row.method} className="track-pill track-pill--green">

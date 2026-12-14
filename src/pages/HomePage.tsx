@@ -182,7 +182,7 @@ export function HomePage() {
 
       <ExpertCard settings={settings} />
 
-      <SiteFooter />
+      <SiteFooter social />
 
       {/* Admin only (renders nothing for everyone else): edit the banner
           and the Browse circles in place. */}

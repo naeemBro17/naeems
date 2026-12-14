@@ -7383,6 +7383,40 @@ html.vt-fade::view-transition-new(root) {
   text-decoration: underline;
 }
 
+/* Fix 91: Home and Account — FOLLOW US, then the policy links, then the
+   copyright line, each on its own row (styles of FOLLOW US: fix91-footer.css). */
+.site-footer--f91 {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding-top: 0;
+}
+.site-footer--f91 .f91-social {
+  align-self: stretch;
+}
+.site-footer--f91 .f91-social__item:hover,
+.site-footer--f91 .f91-social__item:focus-visible {
+  text-decoration: none;
+}
+.site-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  justify-content: center;
+  padding-top: var(--space-2);
+}
+/* Home: the page already keeps the tab bar's height (+ the safe area) free;
+   this clears the raised flame button above the bar too. */
+.b71-home > .site-footer--f91 {
+  padding-bottom: 56px;
+}
+.site-footer__copy {
+  margin: var(--space-4) 0 0;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
 /* ---------- Steadfast tracking link (Batch 20) ---------- */
 .order-detail__tracking-link {
   display: block;

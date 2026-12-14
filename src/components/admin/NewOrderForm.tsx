@@ -21,6 +21,7 @@ import { useToast } from '../../hooks/useToast';
 import { formatTaka } from '../../lib/format';
 import { zoneForAddress } from '../../lib/deliveryZones';
 import { adminCreateOrder, findCustomerMatches, type ManualOrderItemInput } from '../../lib/orders';
+import { rememberScreenTotal } from '../../lib/screenTotalCheck';
 import { fetchPackUnits, packKey, type PackUnit } from '../../lib/inventory/api';
 import { PackStockLine, useStockUnitsMap } from './PackStockLine';
 import type { StockUnitWord } from '../../lib/inventory/types';
@@ -689,7 +690,11 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
       productId: l.productId,
       variantId: l.variantId,
       quantity: l.quantity,
-      soldPrice: l.soldPrice === l.listPrice ? null : l.soldPrice,
+      // Fix 91: the Super Admin's line is saved at exactly the price on the
+      // screen (a live campaign's sale price included). Before, an unchanged
+      // price was sent as "none" and the database used the regular price.
+      // Anyone else sends none: the database uses its own price.
+      soldPrice: isAdmin || l.soldPrice !== l.listPrice ? l.soldPrice : null,
       soldUnit: l.soldUnit,
       reason: l.reason,
       reasonNote: l.reasonNote.trim() || null,
@@ -809,6 +814,8 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
       const used = await applyStoreWalletToOrder(result.orderId, fromStore);
       if (!used.ok) showToast(`Saved, but the wallet was not used: ${used.error ?? 'try again from Edit order'}`, 'error');
     }
+    // Fix 91: the order page warns if the saved total is not this one.
+    rememberScreenTotal(result.orderId, totals.total);
     showToast(`Order ${result.orderNumber} saved`, 'success');
     // Batch 64: saved, so the draft on this device goes.
     clearDraftAfterSave();

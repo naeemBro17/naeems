@@ -185,7 +185,7 @@ export function AccountPage() {
         />
         <PreordersSheet isOpen={preordersOpen} onClose={() => setPreordersOpen(false)} />
         <div className="b68-acct b68-acct--footer">
-          <SiteFooter />
+          <SiteFooter social />
         </div>
       </div>
     );
@@ -204,7 +204,7 @@ export function AccountPage() {
 
       <main className="detail-main">
         {showSkeleton ? <AccountSkeleton /> : <StaffAccountView />}
-        <SiteFooter />
+        <SiteFooter social />
       </main>
     </div>
   );
