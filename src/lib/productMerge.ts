@@ -143,7 +143,74 @@ export async function fetchMergePreview(sourceId: string, targetId: string): Pro
   };
 }
 
-export async function mergeProducts(sourceId: string, targetId: string, optionMap: Record<string, string>): Promise<{ error: string | null }> {
-  const { error } = await supabase.rpc('admin_merge_products', { p_source: sourceId, p_target: targetId, p_option_map: optionMap });
-  return { error: error ? error.message || 'Could not merge the products.' : null };
+/** Fix 93: one "sold without stock" line the merge filled from a lot. */
+export interface MergeFilledLine {
+  order_number: string;
+  units: number;
+  lot: string | null;
+}
+
+/** Fix 93: what a merge moved, as the database answers it. */
+export interface MergeResult {
+  order_lines: number;
+  lot_lines: number;
+  old_sales: number;
+  wishlist: number;
+  photos: number;
+  units_filled: number;
+  filled: MergeFilledLine[];
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+/** The merge's answer; a missing number is 0 (before migration-087 the
+ *  database sends no photos or filled lines). */
+export function readMergeResult(data: unknown): MergeResult {
+  const row = asRecord(data);
+  const moved = asRecord(row.moved);
+  const num = (v: unknown) => Number(v ?? 0) || 0;
+  const filled = Array.isArray(row.filled) ? row.filled : [];
+  return {
+    order_lines: num(moved.order_items),
+    lot_lines: num(moved.lot_items),
+    old_sales: num(moved.old_sales),
+    wishlist: num(moved.wishlist_items),
+    photos: num(moved.photos),
+    units_filled: num(moved.shortfall_units_filled),
+    filled: filled.map((f) => {
+      const line = asRecord(f);
+      return {
+        order_number: String(line.order_number ?? ''),
+        units: num(line.units),
+        lot: typeof line.lot === 'string' && line.lot !== '' ? line.lot : null,
+      };
+    }),
+  };
+}
+
+/** Fix 93: the summary shown after a merge, one line each. */
+export function mergeSummaryLines(result: MergeResult): string[] {
+  const lines = [
+    `Moved ${plural(result.order_lines, 'order line', 'order lines')}, ${plural(result.lot_lines, 'lot line', 'lot lines')}, ` +
+      `${plural(result.old_sales, 'old sale', 'old sales')}, ${plural(result.wishlist, 'wishlist save', 'wishlist saves')}.`,
+    result.photos > 0 ? `Added ${plural(result.photos, 'photo', 'photos')}.` : 'No photos to add.',
+  ];
+  for (const f of result.filled) {
+    lines.push(
+      `${f.order_number}: ${plural(f.units, 'unit', 'units')} sold without stock, now taken from ${f.lot ?? 'a lot'}.`
+    );
+  }
+  return lines;
+}
+
+export async function mergeProducts(
+  sourceId: string,
+  targetId: string,
+  optionMap: Record<string, string>
+): Promise<{ result: MergeResult | null; error: string | null }> {
+  const { data, error } = await supabase.rpc('admin_merge_products', { p_source: sourceId, p_target: targetId, p_option_map: optionMap });
+  if (error) return { result: null, error: error.message || 'Could not merge the products.' };
+  return { result: readMergeResult(data), error: null };
 }

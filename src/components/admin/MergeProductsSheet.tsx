@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useProducts } from '../../contexts/ProductContext';
-import { useToast } from '../../hooks/useToast';
 import { formatTaka } from '../../lib/format';
 import { cardImage } from '../../lib/productImages';
 import {
@@ -12,8 +11,10 @@ import {
   looksLikeCopy,
   mergePreviewLine,
   mergeProducts,
+  mergeSummaryLines,
   optionMapFor,
   type MergeCounts,
+  type MergeResult,
 } from '../../lib/productMerge';
 import { BottomSheet } from '../shared/BottomSheet';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -49,6 +50,8 @@ function ProductLine({ product, note }: { product: ProductListItem; note?: strin
  * Pick the product to keep, match the options, read what moves, confirm.
  * The database moves every order line, old sale, lot, wishlist save and
  * the rest to the kept product, adds the stock and deletes this one.
+ * Fix 93: then it says what moved (photos and filled "sold without stock"
+ * lines too) until Done.
  */
 export function MergeProductsSheet({
   source,
@@ -62,7 +65,6 @@ export function MergeProductsSheet({
   onMerged: () => void;
 }) {
   const { products, adminVariantsFor, refetch } = useProducts();
-  const { showToast } = useToast();
   const [target, setTarget] = useState<ProductListItem | null>(initialTarget);
   const [query, setQuery] = useState('');
   const [picks, setPicks] = useState<Record<string, string>>({});
@@ -70,12 +72,14 @@ export function MergeProductsSheet({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ result: MergeResult; targetName: string } | null>(null);
 
   // A new sheet (another product, or from Possible duplicates).
   useEffect(() => {
     setTarget(initialTarget);
     setQuery('');
     setMergeError(null);
+    setDone(null);
   }, [source, initialTarget]);
 
   const sourceOptions = useMemo(() => (source ? adminVariantsFor(source.id) : []), [source, adminVariantsFor]);
@@ -117,20 +121,34 @@ export function MergeProductsSheet({
   const runMerge = async () => {
     if (!source || !target || !optionMap) return;
     setMergeError(null);
-    const { error } = await mergeProducts(source.id, target.id, optionMap);
+    const { result, error } = await mergeProducts(source.id, target.id, optionMap);
     setConfirmOpen(false);
-    if (error) {
-      setMergeError(error);
+    if (error || !result) {
+      setMergeError(error ?? 'Could not merge the products.');
       return;
     }
     await refetch();
-    showToast(`Merged into ${target.name}`);
-    onMerged();
+    // The summary says it (a toast would cover its last line).
+    setDone({ result, targetName: target.name });
   };
 
   return (
-    <BottomSheet isOpen={source !== null} onClose={onClose} title="Merge into another product" keyboardAware>
-      {source && (
+    <BottomSheet isOpen={source !== null} onClose={done ? onMerged : onClose} title="Merge into another product" keyboardAware>
+      {source && done && (
+        <div className="adm-merge" data-testid="merge-summary">
+          <p className="adm-merge__label">Merged into</p>
+          <p className="adm-merge__done-name">{done.targetName}</p>
+          <ul className="adm-merge__summary">
+            {mergeSummaryLines(done.result).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <button type="button" className="adm-btn adm-btn--lg adm-merge__go" onClick={onMerged} data-testid="merge-done">
+            Done
+          </button>
+        </div>
+      )}
+      {source && !done && (
         <div className="adm-merge" data-testid="merge-sheet">
           <p className="adm-merge__label">This product is deleted</p>
           <div className="adm-merge__card">

@@ -1,0 +1,120 @@
+FIX 93 - After a product merge: stock showed 1 instead of 0, and the photo was lost
+Branch: fix/fix-93-merge-stock-photo    Version: 1.85.6    Date: 15 Dec 2026
+
+PHONE SUMMARY
+- Cetaphil Moisturizing Cream (Canada)85gm is FIXED on the live shop: stock 0 (was 1), the sale NM-10196 now has its real cost ৳1,067.13, and the 7 photos are back.
+- From now on Merge keeps the photos, fills "sold without stock" sales from the kept product's lots, and shows a summary.
+- Nothing for you to run in Supabase. Build passed, verify:quick passed.
+
+
+1. WHAT I DID
+
+Step 1 - What I found (read only, live database)
+  Product A (stays): "Cetaphil Moisturizing Cream (Canada)85gm", SKU XX-039, no options, Keep selling = ON.
+  Product B (merged): "Cetaphil Moisturizing Cream 85g", SKU XX-107, created 14 Dec 16:39 with 7 photos.
+  Timeline (Bangladesh time):
+    14 Dec 22:40  Order NM-10196 (Janata Pharmecy) sold 1 piece of B. B had no stock, so the app wrote an
+                  open "sold without stock" line (1 unit). Its cost was "missing" (B had no cost yet).
+                  The order was marked delivered right away.
+    15 Dec 18:38  You entered lot L-028 with 1 piece of A (cost ৳1,067.13 per piece).
+                  A and B were still two different products, so this lot could not fill B's open line.
+    15 Dec 18:45  You merged B into A.
+  Numbers just before my fix:
+    - A's lot L-028: 1 entered, 1 left.
+    - A's order lines: SS0901 (old Kaarbar sale, Jan 2026, cost ৳1,170 from Kaarbar, nothing from lots),
+      and NM-10196 (1 piece, delivered, took NOTHING from a lot, open "sold without stock" line,
+      cost "missing").
+    - A's stock: 1, In stock. Real stock in your hands: 0.
+  What the merge did (activity log line + the merge function): it moved 1 order line and 1 open
+  "sold without stock" line to A, then deleted B. It never tried to fill that open line from A's lot.
+  It also never looked at photos: B's photo list was deleted together with B's product row.
+  The photo FILES were still in Supabase Storage (7 photos + 7 small copies), used by no product.
+  Cause confirmed: exactly as you guessed. The lot was entered before the merge, so nothing ever
+  matched the sale to it.
+
+Step 2 - Fixed the numbers (applied to live by me)
+  I used the app's own steps that run when you save a lot after selling without stock:
+  inventory_fill_shortfalls (fills the open line from the lot), inventory_refresh_item_cost (gives the
+  sale the lot's cost) and inventory_sync_unit (sets the shop stock from the lots). No new way to move stock.
+  File: supabase/migration-086-fix93-cetaphil-merge-repair.sql. It first checks that everything is exactly
+  as found (this product, 1 in the lot, 1 open line, etc.) and stops otherwise.
+  I ran it first as a dry run (everything undone), compared before/after, then for real.
+                                   BEFORE            AFTER
+    A's lot L-028 entered / left     1 / 1             1 / 0
+    A's open "sold without stock"    1                 0 (marked "filled", kept as history)
+    A's stock                        1 In stock        0 Out of stock
+    NM-10196 cost                    missing           ৳1,067.13 (from lots)
+    NM-10196 taken from a lot        nothing           1 unit from L-028
+  Shop-wide (only this one unit moved):
+    all lot units 3,341 → 3,341; units left 2,209 → 2,208; open "sold without stock" lines 7 → 6;
+    sale-from-lot rows 88 → 89; stored sale costs 782 rows → 782 rows (+৳1,067.13 total);
+    cost corrections 27 → 28 (one "shortfall_filled" note of ৳1,067.13, the same note a normal lot save
+    writes; profit reports skip these notes so it is NOT counted twice); shop stock total 140 → 139.
+    A check of every other product, every other lot line, every other sale cost and every option
+    was identical before and after.
+  Because Keep selling is ON for A, the shop still lets customers order it at 0 stock, as normal.
+  The Activity Log has one line: "Fix 93: ... stock 1 → 0, 7 photos brought back" (by "system").
+
+Step 3 - The photo is back
+  B's 7 photos are now A's photos, in B's order (the first is the main photo), with their small copies.
+  Please open A in the admin and look at them: B had 7 photos (all uploaded in that one save on 14 Dec),
+  and I could not look at the pictures themselves (project rule: no downloading photo files). If some are
+  not this product, remove them in the editor. You do NOT need to upload anything again.
+
+Step 4 - Merge now does this right (applied to live by me)
+  File: supabase/migration-087-fix93-merge-photos-shortfalls.sql (undo: ...-undo.sql).
+  - Photos: if the kept product has none, the merged product's photos become its photos. If both have
+    photos, the kept product's stay first and the others are added after them (a photo both have is not
+    added twice). Photos are never dropped any more.
+  - "Sold without stock" sales that move with the merge are filled from the kept product's lots straight
+    away (earliest expiry first), with the same steps as saving a lot, so stock and cost are right at once.
+    It only fills that product's sales, never another product's.
+  - After a merge the admin sheet shows a summary: what moved (order lines, lot lines, old sales,
+    wishlist saves), how many photos were added, and each sale that was filled ("NM-10196: 1 unit sold
+    without stock, now taken from L-028"), with a Done button. The merge line in the Activity Log now
+    also lists the photos and the filled sales.
+  Everything else the merge does is unchanged (the old merge test still passes in full).
+  Dry run first: only the two functions changed, no shop data moved; then applied; check query confirmed.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+  None needed, already applied (migration-086 and migration-087, 15 Dec 2026).
+  Optional check (read only) - should show 0, out_of_stock, 7, 0, "lots 1067.130000":
+  SELECT p.stock_quantity, p.stock_status, cardinality(p.image_urls) AS photos,
+         (SELECT qty_remaining FROM lot_items WHERE id = 'b0397a84-c2db-4d18-a6e4-6861eff2e03a') AS lot_left,
+         (SELECT source || ' ' || unit_cost_bdt FROM order_item_costs WHERE order_item_id = '59699c3e-2ca6-4e33-b985-4949937f9df0') AS sale_cost
+  FROM products p WHERE p.id = '8aca185c-c405-457a-bc36-4f7a48625c76';
+
+
+3. WHAT I COULD NOT FINISH
+  Nothing left from the task. I could not visually confirm the 7 photos are all Cetaphil (see Step 3).
+
+
+4. WHAT I FOUND ALONG THE WAY
+  - MY MISTAKE: while checking the lot-saving test, I started it without "--no-deps". Because that test
+    is in the "serial" group, Playwright first started the whole "parallel" group. About 220 tests ran for
+    ~6 minutes before my time limit stopped them. That used some of this month's Supabase download
+    allowance (Usage → Egress if you want to check). The clean-up check afterwards found no leftover test
+    orders. That run also re-drew many screenshots under reports/ - I did not commit them.
+  - There are 6 other open "sold without stock" lines in the shop. Not touched. Worth a look in
+    Inventory → Sold without stock, in case any of them is also on a product that was merged or has stock.
+  - The merge "preview" line (before you press Merge) still does not mention photos or sales that will be
+    filled; the summary after the merge does.
+
+
+5. DESIGN DECISIONS
+  - The summary replaces the green "Merged into ..." pop-up: the pop-up covered the last summary line on a
+    phone. The summary itself says "Merged into <name>". Done button is black/white (no orange).
+  - Filling "for one product only": I added a version of the existing fill function that takes a product,
+    and made the old one call it with "any product" - so saving a lot behaves exactly as before (its
+    database test passes on the live functions).
+  - The one-time repair wrote a normal "shortfall_filled" cost note, just like the everyday path, so the
+    history looks the same as if the lot had been entered after the merge.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+  - Warn before creating a duplicate product (medium). B was a second copy of A; the editor could say
+    "A product with a very similar name already exists" on save. Duplicates split stock, sales and photos.
+  - Merge preview could show photos and the sales that will be filled before you confirm (small).
+  - Unused photo files are left in Storage when products are deleted (small). A cleanup tool would save
+    storage space; it was lucky here that they were kept.
