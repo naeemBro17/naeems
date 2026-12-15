@@ -34,7 +34,10 @@ test('database: merge moves every row, adds stock, deletes the copy, refuses the
   test.skip(supabaseCli() === null, 'The Supabase command line is not on this computer.');
   // The migration runs first in the same transaction (safe to run more
   // than once), so this works before and after Naeem has run it.
-  const migration = readFileSync('supabase/migration-066-fix72-8.sql', 'utf8').replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, '');
+  // Fix 93's migration-087 follows it: the merge as it is now.
+  const migration = ['supabase/migration-066-fix72-8.sql', 'supabase/migration-087-fix93-merge-photos-shortfalls.sql']
+    .map((file) => readFileSync(file, 'utf8').replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, ''))
+    .join('\n');
   const script = readFileSync('e2e/sql/fix-72-8.sql', 'utf8')
     .replaceAll('{{ADMIN_EMAIL}}', E2E_ADMIN_EMAIL)
     .replaceAll('{{CUSTOMER_EMAIL}}', E2E_EMAIL);
@@ -95,7 +98,13 @@ async function mergeRun(page: Page, real: LiveRow, copyName: string): Promise<Re
   });
   await page.route(/\/rest\/v1\/rpc\/admin_merge_products(\?|$)/, async (route) => {
     merges.push(route.request().postDataJSON() as Record<string, unknown>);
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ moved: {}, stock: [] }) });
+    // Fix 93: the answer says what moved (photos, filled lines too).
+    const answer = {
+      moved: { order_items: 3, lot_items: 1, old_sales: 5, wishlist_items: 2, photos: 2, shortfall_units_filled: 1 },
+      stock: [],
+      filled: [{ order_number: 'NM-E2E-1', units: 1, lot: 'L-E2E' }],
+    };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) });
   });
   await page.route(/\/rest\/v1\/products_view\?/, async (route: Route) => {
     if (route.request().method() !== 'GET') return route.fallback();
@@ -228,7 +237,20 @@ test('admin: Possible duplicates → Merge (copy deleted, real kept), preview, D
   await confirm.getByRole('button', { name: 'Merge' }).click();
   await expect.poll(() => merges.length).toBe(1);
   expect(merges[0]).toEqual({ p_source: COPY_ID, p_target: real.id, p_option_map: {} });
-  await expect(page.getByText(`Merged into ${real.name}`)).toBeVisible();
+  // Fix 93: a summary of what moved, until Done (no toast over it).
+  const summary = page.getByTestId('merge-summary');
+  await expect(summary).toBeVisible();
+  await expect(summary.locator('.adm-merge__done-name')).toHaveText(real.name);
+  await expect(page.getByText(`Merged into ${real.name}`)).toHaveCount(0);
+  await expect(summary).toContainText('Moved 3 order lines, 1 lot line, 5 old sales, 2 wishlist saves.');
+  await expect(summary).toContainText('Added 2 photos.');
+  await expect(summary).toContainText('NM-E2E-1: 1 unit sold without stock, now taken from L-E2E.');
+  const doneBg = await summary.getByTestId('merge-done').evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(doneBg).not.toBe('rgb(255, 122, 69)');
+  await page.waitForTimeout(300);
+  await shoot(page, 'merge-summary');
+  await summary.getByTestId('merge-done').click();
+  await expect(summary).toHaveCount(0);
   await expect(sheet).toHaveCount(0);
   // Back on Possible duplicates: the copy is gone from the list.
   await expect(dups.getByTestId('duplicate-group').filter({ hasText: copyName })).toHaveCount(0);

@@ -6,7 +6,9 @@ import {
   guessOptionMap,
   looksLikeCopy,
   mergePreviewLine,
+  mergeSummaryLines,
   optionMapFor,
+  readMergeResult,
 } from './productMerge';
 import type { Product } from '../types';
 
@@ -114,5 +116,47 @@ describe('duplicate names (Fix 72.8)', () => {
     expect(optionMapFor([], tgt, {})).toBeNull();
     expect(optionMapFor([], tgt, { [NO_OPTION]: 't2' })).toEqual({ [NO_OPTION]: 't2' });
     expect(optionMapFor([], [], {})).toEqual({});
+  });
+});
+
+describe('Fix 93: what a merge moved', () => {
+  it('reads the database answer, with filled lines and photos', () => {
+    const result = readMergeResult({
+      moved: { order_items: 1, lot_items: 0, old_sales: 0, wishlist_items: 0, photos: 7, shortfall_units_filled: 1 },
+      stock: [],
+      filled: [{ order_number: 'NM-10196', units: 1, lot: 'L-028' }],
+    });
+    expect(result).toEqual({
+      order_lines: 1,
+      lot_lines: 0,
+      old_sales: 0,
+      wishlist: 0,
+      photos: 7,
+      units_filled: 1,
+      filled: [{ order_number: 'NM-10196', units: 1, lot: 'L-028' }],
+    });
+    expect(mergeSummaryLines(result)).toEqual([
+      'Moved 1 order line, 0 lot lines, 0 old sales, 0 wishlist saves.',
+      'Added 7 photos.',
+      'NM-10196: 1 unit sold without stock, now taken from L-028.',
+    ]);
+  });
+
+  it('an older answer (no photos, nothing filled) reads as zeros', () => {
+    const result = readMergeResult({ moved: {}, stock: [] });
+    expect(result.photos).toBe(0);
+    expect(result.filled).toEqual([]);
+    expect(mergeSummaryLines(result)).toEqual([
+      'Moved 0 order lines, 0 lot lines, 0 old sales, 0 wishlist saves.',
+      'No photos to add.',
+    ]);
+  });
+
+  it('a missing or broken answer never throws', () => {
+    expect(readMergeResult(null).order_lines).toBe(0);
+    expect(readMergeResult({ moved: [], filled: 'x' }).filled).toEqual([]);
+    expect(mergeSummaryLines(readMergeResult({ filled: [{ order_number: 'NM-1', units: 2 }] }))[2]).toBe(
+      'NM-1: 2 units sold without stock, now taken from a lot.'
+    );
   });
 });

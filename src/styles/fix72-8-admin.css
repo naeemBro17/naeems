@@ -27,3 +27,7 @@
 .adm-merge__group { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--color-border); }
 .adm-merge__group:first-of-type { border-top: 0; padding-top: 0; }
 @media (max-width: 420px) { .adm-merge__opt { grid-template-columns: 1fr; gap: 4px; } }
+/* Fix 93: what a merge moved. */
+.adm-merge__done-name { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--color-text-primary); overflow-wrap: anywhere; }
+.adm-merge__summary { margin: 0; padding: 12px 12px 12px 30px; border-radius: 12px; background: var(--color-bg-secondary); font-size: 13.5px; line-height: 1.45; color: var(--color-text-primary); }
+.adm-merge__summary li + li { margin-top: 4px; }
