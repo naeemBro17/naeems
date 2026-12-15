@@ -68,6 +68,7 @@ export const WishlistPage = routePage(() => import('../pages/WishlistPage'), (m)
 export const WalletPage = routePage(() => import('../pages/WalletPage'), (m) => m.WalletPage);
 export const MySkinPage = routePage(() => import('../pages/MySkinPage'), (m) => m.MySkinPage);
 export const OrdersListPage = routePage(() => import('../pages/OrdersListPage'), (m) => m.OrdersListPage);
+export const BalancePage = routePage(() => import('../pages/BalancePage'), (m) => m.BalancePage);
 export const OrderDetailPage = routePage(() => import('../pages/OrderDetailPage'), (m) => m.OrderDetailPage);
 export const NotFoundPage = routePage(() => import('../pages/NotFoundPage'), (m) => m.NotFoundPage);
 export const ReturnPolicyPage = routePage(() => import('../pages/policy/ReturnPolicyPage'), (m) => m.ReturnPolicyPage);
@@ -84,6 +85,7 @@ export function pageForPath(pathname: string): RoutePage | null {
   if (pathname.startsWith('/product/')) return ProductDetailPage;
   if (pathname.startsWith('/brand/')) return BrandPage;
   if (pathname.startsWith('/orders/')) return OrderDetailPage;
+  if (pathname.startsWith('/balance/')) return BalancePage;
   if (pathname.startsWith('/c/')) return ComboPage;
   if (pathname.startsWith('/campaign/')) return CampaignPage;
   const exact: Record<string, RoutePage> = {

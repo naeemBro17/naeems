@@ -591,3 +591,12 @@ export async function recordCourierBill(input: { orderId: string; accountId: str
   });
   return error ? { ok: false, error: message(error) } : { ok: true, data: data as string };
 }
+
+/** Fix 94: the customer's secret balance-page link (made the first time,
+ *  the same one after). Null when it can't be made (e.g. migration-088 has
+ *  not been run yet): the reminder then goes without a link. */
+export async function fetchDueLink(customerKey: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('money_due_link', { p_customer_key: customerKey });
+  if (error || typeof data !== 'string' || data === '') return null;
+  return data;
+}

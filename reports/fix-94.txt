@@ -1,0 +1,87 @@
+FIX 94 - Due reminder shows all unpaid orders; small admin fixes; small Steadfast fixes
+Branch: fix/fix-94-dues-admin-steadfast   Version: 1.85.7
+
+PHONE SUMMARY
+1. The due reminder now links to a new "Your balance" page that shows EVERY unpaid order (old Kaarbar dues as one "Earlier balance" line), with the new wording.
+2. Admin: "Today's work" amounts no longer get cut on a PC; old "This month" box removed; Orders filters readable on a phone; old Steadfast payouts read "Matched (before opening balance)"; ৳0 payouts explained.
+3. Build passed, verify:quick passed. The SQL is ALREADY APPLIED by me (dry run first). You do not need to run anything.
+
+
+1. WHAT I DID
+
+Part 1 - Due reminder and the new balance page
+Before: the reminder's link opened only the customer's LAST order (/orders/...), and only if the customer was logged in and that order was linked to their login. Most orders you type in yourself for phone customers have no login, so for many customers the link did not open at all.
+Now: when you open "Reminder" on a customer, the site makes one secret link for that customer (64 random letters and numbers, impossible to guess) and puts it in the message. The link opens a new page "Your balance" (/balance/<secret>). It works without logging in and shows:
+ - "৳X still due" at the top
+ - "Orders with an amount due": every website order with money still due, newest first. Each row shows "NM-1234 · 14 Dec 2026", then "Total ৳570 · Paid ৳200 · Due ৳370".
+ - "Earlier balance ৳X": ONE line for old Kaarbar order dues plus any opening / previous balance. No Kaarbar items or bills are ever shown.
+ - "How to pay": "Send by bKash or Nagad to 01778852350, then message us so we can confirm." (the number comes from Settings, the same one checkout uses) and the orange button "Message us on WhatsApp", which opens your shop WhatsApp with "Hi, I have paid ৳ for my balance."
+ - With nothing due: "You're all paid up. Thank you!"
+ - With a wrong or old link: "This link is not valid any more." and a way back to the shop.
+The total on the page is calculated exactly like your admin due, so it matches what you see on the customer page.
+Security: the page sends ONLY the order number, date, total, paid and due for that one customer, plus the earlier-balance number. No phone, address, notes, costs or SKUs. The secret table itself can't be read by anyone outside the database, and only staff who can see Money can make links.
+
+New WhatsApp wording (exactly as asked):
+"Hi Rahima, this is NAEEM'S. A friendly reminder that ৳1,250 is still due on your orders. You can see the details here: <link>
+You can pay by bKash or Nagad to 01778852350. Thank you for shopping with us."
+The {name} is now the customer's FIRST name. Your saved message in Settings still had the old "Tk. ... left to pay as on ..." wording. The site now treats that old text as "use the new wording" (in Settings → Due reminder message you will see the new text; press Save once to keep it there). Any NEW text you write yourself is kept. You can use {name} {due} {date} {link} {number} in it.
+
+Part 2 - Admin fixes
+2.1 Home "Today's work" on a PC: a tile could squeeze down to 160 px, leaving too little room for an amount like "৳2,60,460". With a slightly wider font or browser zoom (as on your PC) the end was cut ("৳59,9("). Now a tile never gets narrower than its amount; when they don't all fit, they wrap to a second line. The phone layout is unchanged. The test now checks 1024, 1280, 1440 and 1920 px with deliberately widened numbers (it failed before the fix and passes after).
+2.2 Orders: the old "This month" box at the bottom of the list is removed. The month bar at the top is untouched.
+2.3 Orders on a phone: the status menu (which has counts, e.g. "With courier (12)") now has its own full line, and Source and Payment share the next line. Every choice in all three menus was measured at 360 px: nothing is cut. The PC layout is unchanged.
+2.4 "Processing" colour: see section 3 (I could not reproduce a difference).
+
+Part 3 - Steadfast and money
+3.1 Old payouts (Jan to Oct 2026, before 13 Nov): every line in them is a parcel booked directly on Steadfast's website. The list pill and each line inside now read "Matched (before opening balance)" (before, the pill said "Matched" and each line inside said "Booked on Steadfast · in the opening balances"). LABEL ONLY: no money entry was created, moved or deleted. Money numbers (the same before and after, since nothing in money was touched): 120 money entries, net total -৳1,88,298, of which 6 payout entries = ৳32,866.
+3.2 A ৳0 payout now shows "৳0 (bills equal collections)" on the payouts list and on its own page. Its pill reads "Matched" when its lines add up. The money side already ignores ৳0 payouts (nothing to place in an account, no warning), so nothing else changes. There is no ৳0 payout in your data yet.
+3.3 COD after delivery: YES, you can already correct it. Open the order → Payment → tap Edit on the "COD via Steadfast" payment. As Super Admin you can change the amount AND the method (for example to bKash), and it writes a history line. I changed nothing. (You already did this on NM-8896.)
+
+3.4 The three orders (read only, nothing changed). Checked on 16 Dec 2026:
+ - NM-1972 (Nabila Nur, ৳3,230, "customer pays later"): this was a REAL customer due. She paid ৳1,600 bKash on 9 Nov and ৳1,630 bKash on 10 Dec. It is fully paid now; nothing is open. Steadfast collected ৳0 (correct, it was pay-later). What to do: nothing.
+ - NM-3330 (Jarin, ৳4,227): also a REAL due, but a small leftover from many edits on 14 Nov. ৳4,200 by bank was recorded, and the last ৳27 was paid by bKash on 8 Dec. It is fully paid now; nothing is open. Please check one thing: the bank payment's note says "total paid 5000. DUE 800". If the customer really sent ৳5,000, then ৳773 more than this order's total reached you, and it is not recorded anywhere on her account. If that money was for something else (another order, or a refund you owe her), record it there; if the note is just old, you can ignore it.
+ - NM-8896 (Shaila Anjuman, ৳1,280): at delivery the site recorded "COD ৳1,380 collected by Steadfast" automatically. That was the old total (you gave a ৳100 discount the day before), and the extra ৳100 went to her wallet. On 13 Dec you changed it to ৳1,280 bKash, and the wallet steps (many taken back / deleted) add up to exactly ৳0. Result: the order is paid exactly once, and her wallet has nothing from this order. The Steadfast payout HAS arrived: payout SFC-33903000, 14 Dec 2026 (Dhaka time). For this parcel Steadfast collected ৳0 and charged ৳120 delivery (so -৳120 in that payout). That matches what really happened: the customer paid you by bKash, not the rider. What to do: nothing. The same customer has another order, NM-10173 (৳7,620, with courier), that is normally due on delivery.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed. I applied it myself after a dry run:
+ - Dry run: the test e2e/fix-94.spec.ts runs the whole migration plus 19 checks inside one transaction that is always rolled back. All 19 passed.
+ - Then I ran supabase/migration-088-fix94-customer-balance-link.sql on the live database and checked it: the table customer_due_links and the functions customer_balance and money_due_link exist; visitors can open the balance page only through customer_balance, and can't read the table or make links.
+ - It only ADDS a new table and two functions. It changes no existing data or setting. The live shop keeps working as before until this branch is merged.
+ - Undo (only if ever needed): supabase/migration-088-fix94-customer-balance-link-undo.sql
+
+
+3. WHAT I COULD NOT FINISH
+ - 2.4 "Processing" colour: I could not find a difference. Every screen that shows an order status (Orders list on phone and PC, the order page, Home "Recent orders") already uses the one shared colour from Fix 76.2. I measured the real colours in a browser: Processing is the same amber (#FEF3C7 background / #B45309 text in light, #3A2A0A / #FBBF24 in dark) on phone and PC. So I changed no colours, and added tests that lock it on both lists. If you still see a different colour, the likely cause is an old copy of the app on your phone: close the app fully and open it again (or pull to refresh). If it is still different, send a screenshot of both and say which screen.
+ - The full "npm run verify" was not run (as instructed). verify:quick was run.
+
+
+4. WHAT I FOUND ALONG THE WAY
+ - The OLD reminder link (/orders/<id>) never worked for customers without a login on that order. Links you already sent before this fix still open that old page; they are not changed.
+ - A customer's secret link is tied to how the site identifies the customer today. If you later merge that customer with another one, or they sign up and the site starts treating them as a "login" customer, an older link may show "not valid". Just send a new reminder (it makes the right link).
+ - NM-8896's wallet history has 12 "taken back / deleted" steps from tapping several times on 13 Dec. They cancel out, but the wallet buttons could ask "Are you sure?" to stop double taps.
+ - The old "This month" styles (order-monthly-summary in app.css / admin.css) are no longer used. I left them in place, harmless.
+ - On the "all paid up" page the "Go to the shop" button shows an underline. That comes from the shop's shared link-button style (the same on other empty pages). I left it.
+
+
+5. DESIGN DECISIONS
+ - A secret link per customer instead of "log in to see": most of your due customers have no login, so a login page would make the link useless. The secret works like a private Google Docs link.
+ - The link is made once per customer and reused, so every reminder to that customer has the same link.
+ - Page layout copies the customer order page (white cards, same fonts, dark mode). The total is big and near-black; prices are near-black and bold; the only orange is "Message us on WhatsApp".
+ - Orders filters on a phone: status on its own line (it carries counts), Source + Payment side by side, instead of shortening the words. Every choice now shows in full.
+ - "Today's work": tiles wrap to a second line rather than shrink the text, so a number is never cut.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS (not built)
+ 1. Let customers pay the balance online (bKash payment link) straight from the balance page. Today they must pay by hand and then message you, which loses some payments. Medium.
+ 2. Record a "payment claimed" button on the balance page (customer enters TrxID), so you see claims in admin instead of only WhatsApp messages. Medium.
+ 3. Expire or renew balance links after some months, and let you "reset" a customer's link if it is ever shared by mistake. Small.
+ 4. Add a "noindex" tag on the balance page so search engines never list it (it is not in the sitemap and the link can't be guessed, so this is only extra safety). Small.
+ 5. Double-tap protection on wallet buttons (see section 4). Small.
+
+
+BUILD AND TESTS
+ - npm run build: PASSED, zero errors.
+ - npm run verify:quick: PASSED (QUICK GREEN). Build OK · unit tests 1236/1236 · browser tests 41 passed, 0 skipped (e2e/fix-94, e2e/batch-41, e2e/batch-75-1).
+ - New tests: e2e/fix-94.spec.ts + e2e/sql/fix-94.sql (database, made-up customers, always rolled back: every unpaid order listed newest first, fully paid order not listed, another customer's link shows only their own order, guessed link shows nothing, Kaarbar orders never listed, total equals the admin due); balance page at 360 px light/dark, paid-up and wrong-link states; Orders phone filters; Processing colour on phone and PC. src/lib/fix94.test.ts (wording, first name, payment number, payout labels, ৳0 payout).
+ - Screenshots (looked at): reports/fix-94-screens/balance-360-light.png, balance-360-dark.png, balance-360-paid-up.png, home-todays-work-1440.png, orders-filters-360.png

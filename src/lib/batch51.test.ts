@@ -183,7 +183,8 @@ describe('Batch 51 Part 6: Steadfast', () => {
 
   it('"Booked on Steadfast" payouts from before the money start date read "Matched"', () => {
     const old = { paid_at: '2026-10-03T08:00:00Z', items: [outside('a'), outside('b')] };
-    expect(payoutPill(old, '2026-11-13')).toEqual({ tone: 'green', text: 'Matched' });
+    // Fix 94: and says why.
+    expect(payoutPill(old, '2026-11-13')).toEqual({ tone: 'green', text: 'Matched (before opening balance)' });
     expect(payoutPill(old, null)).toEqual({ tone: 'grey', text: 'Booked on Steadfast' });
     const after = { paid_at: '2026-11-14T08:00:00Z', items: [outside('a')] };
     expect(payoutPill(after, '2026-11-13')).toEqual({ tone: 'grey', text: 'Booked on Steadfast' });

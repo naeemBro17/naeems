@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_REMINDER_TEMPLATE,
   KIND_GROUPS,
   categoryShares,
   customerOrderLink,
@@ -104,20 +103,22 @@ describe('Batch 41 — due reminder', () => {
     expect(link).toBe('https://naeems-all.vercel.app/orders/abc-123');
   });
 
-  it('fills the brief\'s message', () => {
-    expect(reminderMessage(DEFAULT_REMINDER_TEMPLATE, { name: 'Rahima', due: 3070, date: '2026-10-11', link })).toBe(
-      "Hello Rahima,\nYou have Tk. 3,070 left to pay as on 11 Oct 2026.\nThank you!\nNaeem's - SkinScience\nView your orders: https://naeems-all.vercel.app/orders/abc-123"
+  // Fix 94 replaced the wording (src/lib/fix94.test.ts checks the new text).
+  it('a custom Settings text still works ({name} is now the first name)', () => {
+    const custom = 'Hello {name},\nYou owe Tk. {due} on {date}.\nView your orders: {link}';
+    expect(reminderMessage(custom, { name: 'Rahima Akter', due: 3070, date: '2026-10-11', link })).toBe(
+      'Hello Rahima,\nYou owe Tk. 3,070 on 11 Oct 2026.\nView your orders: https://naeems-all.vercel.app/orders/abc-123'
     );
   });
 
-  it('leaves out the "View your orders" line when the due is only a previous balance', () => {
-    const text = reminderMessage(DEFAULT_REMINDER_TEMPLATE, { name: 'Rahima', due: 1000, date: '2026-10-11', link: null });
-    expect(text).not.toContain('View your orders');
-    expect(text.endsWith("Naeem's - SkinScience")).toBe(true);
+  it('leaves out the line with {link} when there is no link', () => {
+    const custom = 'Hello {name},\nYou owe Tk. {due}.\nView your orders: {link}';
+    const text = reminderMessage(custom, { name: 'Rahima', due: 1000, date: '2026-10-11', link: null });
+    expect(text).toBe('Hello Rahima,\nYou owe Tk. 1,000.');
   });
 
   it('an empty Settings text falls back to the default', () => {
-    expect(reminderMessage('  ', { name: 'A', due: 5, date: '2026-10-11', link: null })).toContain('Tk. 5 left to pay');
+    expect(reminderMessage('  ', { name: 'A', due: 5, date: '2026-10-11', link: null })).toContain('৳5 is still due');
   });
 
   it('WhatsApp gets 880… however the phone was typed, and the text encoded', () => {

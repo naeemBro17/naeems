@@ -364,6 +364,17 @@ export function payoutCheckLine(payout: PayoutForCheck): string | null {
   return parts.join(' · ');
 }
 
+/** Fix 94: a payout's amount. Steadfast sometimes pays ৳0 (its bills equal
+ *  what it collected); that reads as such instead of looking broken. Its
+ *  money moves nowhere (a ৳0 payout is never placed in an account). */
+export function payoutAmountText(paisa: number): string {
+  return paisa === 0 ? '৳0 (bills equal collections)' : takaWhole(paisa);
+}
+
+/** Fix 94: a payout (or a line) booked on Steadfast's website and paid
+ *  before the opening balance date. */
+export const COVERED_BY_OPENING_TEXT = 'Matched (before opening balance)';
+
 /** The pill on a payout row / the detail page. "Booked on Steadfast" (grey)
  *  = every parcel in it was booked straight on Steadfast's website, so none
  *  is an order of this site; Batch 51: such a payout from before the money
@@ -376,8 +387,12 @@ export function payoutPill(
   const open = payoutToCheck(payout);
   if (open > 0) return { tone: 'amber', text: `${open} to check` };
   if (!payoutCheck(payout).ok) return { tone: 'amber', text: 'Needs checking' };
-  if (payout.items.length > 0 && payout.items.every(isOutsideParcel) && !coveredByOpening(payout.paid_at ?? null, booksStart)) {
-    return { tone: 'grey', text: 'Booked on Steadfast' };
+  if (payout.items.length > 0 && payout.items.every(isOutsideParcel)) {
+    // Fix 94: before the opening balance its money is already inside the
+    // opening balance: matched, and said why. Label only, no money moves.
+    return coveredByOpening(payout.paid_at ?? null, booksStart)
+      ? { tone: 'green', text: COVERED_BY_OPENING_TEXT }
+      : { tone: 'grey', text: 'Booked on Steadfast' };
   }
   return { tone: 'green', text: 'Matched' };
 }

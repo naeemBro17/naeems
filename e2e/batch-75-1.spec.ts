@@ -462,16 +462,29 @@ test('Batch 75.2: best seller photos, "I must pay" tile, no "Updating…", a pla
   await page.screenshot({ path: `${SHOTS}/batch-75-2-phone.png`, fullPage: true });
 });
 
-for (const width of [1024, 1440]) {
+// Fix 94: 1024 to 1920 px, and the amount itself (it was cut inside its text box).
+for (const width of [1024, 1280, 1440, 1920]) {
   test(`Batch 75.2: at ${width} px every Today's work amount stays inside its own tile`, async ({ page }) => {
     await openHome(page, width);
     await expect(page.getByTestId('home-must-pay-tile')).toBeVisible();
+    if (width === 1440) await page.locator('.hd-today').screenshot({ path: 'reports/fix-94-screens/home-todays-work-1440.png' });
+    // Fix 94: Naeem's PC showed "৳59,9(" (a wider font / zoom than the
+    // test's): the amounts are made wider here so the same squeeze shows.
+    await page.addStyleTag({ content: '.hd-today__value { letter-spacing: 4px; }' });
     const spill = await page.evaluate(() =>
       Array.from(document.querySelectorAll<HTMLElement>('.hd-today__tile'))
         .filter((tile) => {
           const box = tile.getBoundingClientRect();
           const text = (tile.querySelector('.hd-today__text') as HTMLElement).getBoundingClientRect();
-          return text.right > box.right - 8 || tile.scrollWidth > tile.clientWidth;
+          const value = tile.querySelector('.hd-today__value') as HTMLElement;
+          const amount = value.getBoundingClientRect();
+          return (
+            text.right > box.right - 8 ||
+            tile.scrollWidth > tile.clientWidth ||
+            amount.right > text.right + 0.5 ||
+            amount.right > box.right - 8 ||
+            value.scrollWidth > value.clientWidth + 0.5
+          );
         })
         .map((tile) => tile.textContent ?? ''),
     );
@@ -527,3 +540,28 @@ test('computer, dark mode', async ({ page }) => {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}/dashboard-pc-dark.png`, fullPage: true });
 });
+
+// Fix 94: "Processing" (and every step) has ONE colour everywhere: the Home
+// list's dot uses the shared status colours (orderStatusStyle.tsx), like
+// the Orders list, on phone and computer, light and dark.
+const SHARED_FG: Record<string, { light: string; dark: string }> = {
+  processing: { light: 'rgb(180, 83, 9)', dark: 'rgb(251, 191, 36)' },
+  confirmed: { light: 'rgb(29, 78, 216)', dark: 'rgb(96, 165, 250)' },
+  in_transit: { light: 'rgb(219, 39, 119)', dark: 'rgb(244, 114, 182)' },
+  delivered: { light: 'rgb(21, 128, 61)', dark: 'rgb(74, 222, 128)' },
+};
+for (const width of [390, 1440]) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`Fix 94: Home recent orders use the shared status colour at ${width} px (${theme})`, async ({ page }) => {
+      await openHome(page, width, theme);
+      const dots = await page.evaluate(() =>
+        Array.from(document.querySelectorAll<HTMLElement>('[data-testid="home-order-row"] i.st-dot')).map((i) => ({
+          step: i.dataset.status ?? '',
+          bg: getComputedStyle(i).backgroundColor,
+        })),
+      );
+      expect(dots.length).toBeGreaterThanOrEqual(4);
+      for (const d of dots) expect(d.bg, d.step).toBe(SHARED_FG[d.step][theme]);
+    });
+  }
+}
