@@ -280,6 +280,8 @@ test('Opening balances: a 3-row Kaarbar file is previewed, nothing is saved', as
 
 const FAKE_KEY = 'ph:01799941061';
 const FAKE_ORDER = '6c2f2b8e-2f0c-4d8d-9b1a-41e2e41e2e41';
+/** Fix 94: the customer's (made-up) balance-page secret. */
+const FAKE_LINK = 'f94e2e'.padEnd(64, '0');
 
 function fakeCustomer(due: number) {
   return {
@@ -307,6 +309,8 @@ async function mockCustomer(page: Page, orderDue: number, previous: number, remi
     payments: [],
     reminders: recorded.length > 0 ? [{ at: '2026-10-11T06:00:00Z', amount: orderDue + previous, how: 'whatsapp', by: 'naeem' }, ...reminders] : reminders,
   }));
+  // Fix 94: the reminder links to the customer's balance page by its secret.
+  await mockRpc(page, 'money_due_link', FAKE_LINK);
   await mockRpc(page, 'money_record_reminder', (args) => {
     recorded.push(args);
     return 'r1';
@@ -336,8 +340,8 @@ test('Customer: due + previous balance, "Send due reminder" opens WhatsApp with 
   await expect(page.getByTestId('customer-amount')).toContainText('৳3,070', { timeout: 20_000 });
   await page.getByTestId('customer-reminder').click();
   const origin = new URL(page.url()).origin;
-  await expect(page.getByTestId('customer-reminder-text')).toContainText('You have Tk. 3,070 left to pay as on');
-  await expect(page.getByTestId('customer-reminder-text')).toContainText(`View your orders: ${origin}/orders/${FAKE_ORDER}`);
+  await expect(page.getByTestId('customer-reminder-text')).toContainText('A friendly reminder that ৳3,070 is still due on your orders.');
+  await expect(page.getByTestId('customer-reminder-text')).toContainText(`You can see the details here: ${origin}/balance/${FAKE_LINK}`);
   await shot(page, '07-customer-due-reminder.png');
   await page.getByTestId('customer-send-reminder').click();
   await expect.poll(() => recorded.length).toBe(1);
@@ -345,21 +349,21 @@ test('Customer: due + previous balance, "Send due reminder" opens WhatsApp with 
   expect(opened).toHaveLength(1);
   expect(opened[0]).toMatch(/^https:\/\/wa\.me\/8801799941061\?text=/);
   const text = decodeURIComponent(opened[0].split('?text=')[1]);
-  expect(text.startsWith('Hello E2E B41 Rahima,\nYou have Tk. 3,070 left to pay as on ')).toBe(true);
-  expect(text).toContain(`${origin}/orders/${FAKE_ORDER}`);
+  expect(text.startsWith("Hi E2E, this is NAEEM'S. A friendly reminder that ৳3,070 is still due on your orders.")).toBe(true);
+  expect(text).toContain(`${origin}/balance/${FAKE_LINK}`);
   expect(recorded[0]).toMatchObject({ p_customer_key: FAKE_KEY, p_amount: 3070, p_order_id: FAKE_ORDER, p_how: 'whatsapp' });
   await expect(page.getByTestId('customer-reminders')).toContainText('Due reminder sent, ৳3,070, 11 Oct 2026');
 });
 
-test('Customer: only a previous balance → the message has no "View your orders" line', async ({ page }) => {
+test('Customer: only a previous balance → the message still links to the balance page (one earlier-balance line there)', async ({ page }) => {
   test.setTimeout(60_000);
   await mockCustomer(page, 0, 1000, []);
   await adminAt(page, `/admin/customers/${encodeURIComponent(FAKE_KEY)}`);
   await expect(page.getByTestId('customer-amount')).toContainText('৳1,000', { timeout: 20_000 });
   await page.getByTestId('customer-reminder').click();
   await expect(page.getByTestId('customer-reminder-text')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('customer-reminder-text')).toContainText('Tk. 1,000');
-  await expect(page.getByTestId('customer-reminder-text')).not.toContainText('View your orders');
+  await expect(page.getByTestId('customer-reminder-text')).toContainText('৳1,000 is still due');
+  await expect(page.getByTestId('customer-reminder-text')).toContainText(`/balance/${FAKE_LINK}`);
 });
 
 test('Customers: "To receive" — largest due first, the total at the top', async ({ page }) => {
@@ -385,7 +389,7 @@ test('Settings: the due reminder message can be changed (with a live example)', 
   test.setTimeout(60_000);
   await adminAt(page, '/admin?tab=settings&sset=due-reminder');
   await expect(page.getByTestId('due-reminder-template')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('.money-message')).toContainText('Hello Rahima,');
+  await expect(page.locator('.money-message')).toContainText("Hi Rahima, this is NAEEM'S.");
   await shot(page, '09-settings-due-reminder.png');
 });
 

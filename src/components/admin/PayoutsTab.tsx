@@ -15,6 +15,7 @@ import {
   overdueOrders,
   payoutFeesPaisa,
   payoutCheckLine,
+  payoutAmountText,
   payoutPill,
   shortDhakaDate,
   syncPayouts,
@@ -200,7 +201,7 @@ export function PayoutsTab({ onOpenPayout, onOpenOrder }: PayoutsTabProps) {
                       )}
                     </span>
                     <span className="adm-payouts__row-side">
-                      <b title={takaExact(toPaisa(p.total_amount))}>{takaWhole(toPaisa(p.total_amount))}</b>
+                      <b title={takaExact(toPaisa(p.total_amount))} data-testid="payout-amount">{payoutAmountText(toPaisa(p.total_amount))}</b>
                       <span className={`adm-payouts__pill adm-payouts__pill--${pill.tone}`}>{pill.text}</span>
                     </span>
                   </ActionLink>

@@ -2,6 +2,7 @@ import { adminPath } from '../../../lib/adminPages';
 import { ActionLink } from '../../shared/ActionLink';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  COVERED_BY_OPENING_TEXT,
   coveredByOpening,
   fetchBooksStart,
   fetchPayout,
@@ -10,6 +11,7 @@ import {
   itemFeesPaisa,
   payoutCheckLine,
   payoutOrderCount,
+  payoutAmountText,
   payoutPill,
   reasonText,
   settledByText,
@@ -143,7 +145,7 @@ function PayoutDetail({
           {payout.paid_at && <span className="adm-ocard__muted">Paid {formatDhakaDateTime(payout.paid_at)}</span>}
         </div>
         <p className="adm-payouts__big" title={takaExact(amount)}>
-          {takaWhole(amount)}
+          {payoutAmountText(amount)}
         </p>
         <p className="adm-ocard__muted">
           Payout #{payout.steadfast_payment_id} · {orders} order{orders === 1 ? '' : 's'}
@@ -181,7 +183,10 @@ function PayoutDetail({
               const outside = isOutsideParcel(item) && !settled;
               const toCheck = item.match_status === 'to_check' && !outside;
               const label = item.invoice ?? (item.consignment_id ? `Parcel ${item.consignment_id}` : '—');
-              const reason = outside && covered ? 'Booked on Steadfast · in the opening balances' : reasonText(item);
+              // Fix 94: before the opening balance such a line is matched (its money
+              // is inside the opening balance).
+              const coveredLine = outside && covered;
+              const reason = coveredLine ? COVERED_BY_OPENING_TEXT : reasonText(item);
               const by = settled ? settledByText(item) : null;
               return (
                 <tr key={item.id} className={toCheck ? 'is-check' : settled ? 'is-settled' : undefined} data-testid="payout-line">
@@ -195,7 +200,7 @@ function PayoutDetail({
                     )}
                     {reason && (
                       <span
-                        className={`adm-payouts__reason${settled ? ' adm-payouts__reason--settled' : outside ? ' adm-payouts__reason--outside' : ''}`}
+                        className={`adm-payouts__reason${settled || coveredLine ? ' adm-payouts__reason--settled' : outside ? ' adm-payouts__reason--outside' : ''}`}
                         data-testid="payout-reason"
                       >
                         {toCheck ? `To check: ${reason}` : settled ? `Settled: ${reason}` : reason}
