@@ -38,7 +38,10 @@ export type AdminUiIconName =
   | 'chat'
   | 'bell'
   | 'document'
-  | 'sort';
+  | 'sort'
+  | 'box'
+  | 'briefcase'
+  | 'card';
 
 /* Line icons, 24×24, drawn with currentColor — the same style as the Batch
    24 admin sidebar icons they replace. */
@@ -240,6 +243,27 @@ const PATHS: Record<AdminUiIconName, ReactNode> = {
     <>
       <path d="M3 7l6 6 4-4 8 8" />
       <path d="M21 11v6h-6" />
+    </>
+  ),
+  box: (
+    <>
+      <path d="M21 8l-9-5-9 5 9 5 9-5z" />
+      <path d="M3 8v8l9 5 9-5V8" />
+      <path d="M12 13v8" />
+    </>
+  ),
+  briefcase: (
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2" />
+      <path d="M3 12h18" />
+    </>
+  ),
+  card: (
+    <>
+      <rect x="2.5" y="5" width="19" height="14" rx="2" />
+      <path d="M2.5 10h19" />
+      <path d="M6 15h4" />
     </>
   ),
   truck: (

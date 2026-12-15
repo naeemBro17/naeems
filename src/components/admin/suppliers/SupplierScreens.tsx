@@ -190,14 +190,21 @@ export function SupplierScreen({
   onPay,
   onDelete,
   onSetCountry,
+  onRename,
 }: {
   summary: SupplierSummary;
   onBack: () => void;
   onPay: () => void;
   onDelete: (paymentId: string) => void;
   onSetCountry: () => void;
+  /** Fix 95: opens Rename supplier. */
+  onRename?: () => void;
 }) {
   const { row, alloc, owed, country } = summary;
+  const menu = [
+    ...(country ? [{ label: 'Change country or phone', onSelect: onSetCountry }] : []),
+    ...(onRename ? [{ label: 'Rename', onSelect: onRename }] : []),
+  ];
   // The payment typed last is first (a new one shows at the top).
   const payments = [...row.payments].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.paid_on.localeCompare(a.paid_on));
   const lots = alloc.lots.filter((l) => l.id !== null || l.due > 0);
@@ -216,7 +223,7 @@ export function SupplierScreen({
             </button>
           )
         }
-        menu={country ? [{ label: 'Change country or phone', onSelect: onSetCountry }] : undefined}
+        menu={menu.length > 0 ? menu : undefined}
       />
       <div className="sup-card">
         <div className="sup-row">

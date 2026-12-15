@@ -290,7 +290,7 @@ test('Parts 2–4: Sold without stock, Sales profit and the Inventory mode check
   test.setTimeout(120_000);
   await adminAt(page, '/admin?tab=inventory');
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('inv-mode-note')).toContainText('Inventory mode: Off');
+  await expect(page.getByTestId('inv-mode-note')).toContainText('Mode: Off');
   await shot(page, '04-inventory-home.png');
 
   await page.getByRole('button', { name: 'Sold without stock', exact: true }).click();

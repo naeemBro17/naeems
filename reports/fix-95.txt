@@ -1,0 +1,155 @@
+FIX 95 - Inventory page and New lot / Edit lot redesign (+ supplier dropdown and Rename)
+Branch: fix/fix-95-inventory-new-lot      Version: 1.85.8      Date: 16 Dec 2026
+
+PHONE SUMMARY
+- Inventory page and New lot / Edit lot have the new look (light and dark, computer and phone). Nothing about stock, cost or payments is saved differently.
+- Supplier is now a real dropdown (all suppliers, what you owe each, country fills in), and suppliers can be renamed (New lot, and each supplier's page).
+- The Rename SQL is already applied by me (dry run first). You do not need to run any SQL.
+
+
+0. STEP 0 - WHAT THE OLD "MORE" BOX HAD, AND WHERE EACH THING WENT
+  Old "More: other costs, source, notes, payments" box:
+  - Other cost rows: Amount (৳), Date, Note (+ remove), "Add other cost"
+      -> Section 3 "Other costs": What (= the old Note), Amount, Date, remove. "Add other cost" is now the
+         quick chips + Customs / + Carrying / + Packaging / + Travel / + Other. Date still starts as the lot
+         date (it was today's date before; for a new lot both are today unless you changed the lot date).
+  - Costs pending tick ("some bills have not arrived yet") -> Section 3, under the cost rows.
+  - Source (Import / Wholesale / Local) -> Section 4, "Notes" link, together with Notes.
+  - Notes -> Section 4, "Notes" link. (Opening stock L-000: Notes sit in section 1, as it has no payment.)
+  - Paid for this lot: rows of Account + Amount + Date (+ remove, + Add a payment)
+      -> Section 4: Paid in full / Pay later / Part paid, with Paid from (your accounts: Cash, bKash, Bank,
+         Nagad) and Paid on (date). These make exactly the same rows as before.
+         A lot paid in 2 or more payments: "Paid in more than one payment?" opens the old row editor.
+  - Receipts (edit lot only) -> Section 3, under Costs pending.
+  Not in the box but moved: Currency and rate -> "BDT · rate 1 change" on the Recent row.
+  Every field that existed still exists. The save call (inventory_save_lot) and the payment call
+  (money_set_lot_payments) receive the same data as before - the new tests check this.
+
+
+1. WHAT I DID
+
+Inventory page
+  Header: "Inventory", a small "Mode: On" pill (green; grey when Off; click it to open the Inventory mode
+  screen) and "+ New lot" on the right, the only orange thing. The big "Inventory mode: On ..." banner is gone.
+  Four numbers: Stock value (the Money page's own number), Units in lots (units left in all lots), You owe
+  suppliers (the Suppliers tab's own total, red above 0), Sold without stock (open lines, red above 0).
+  Tools as small buttons, 4 per row on a computer, 2 on a phone, in your order, with red counts on
+  Sold without stock (open lines) and Set buying prices (products with no buying price). The "Inventory
+  mode" row is gone (the pill does it).
+  Lots: All / Has stock / Owed filter and a search (lot code, supplier, country or product name).
+  A table on a computer (Lot, Supplier · country, Date, Products "7 · 18 pcs", Left, Landed, Owed);
+  a compact card on a phone. Owed is red when something is owed, grey "Paid" when not, "-" for the opening
+  stock and for lots with no supplier. Newest first as before; clicking a row opens the lot.
+
+New lot / Edit lot (one layout)
+  Left: four sections with soft colour tints. Right (computer): a summary card that stays in view while you
+  scroll. Phone: sections one under the other, the summary just above Save lot.
+  1. Where it came from: Supplier dropdown (all suppliers with country and "you owe ৳X" / "Paid"; typing
+     filters; last line "+ Add new supplier "..." "; arrow keys + Enter work). Picking a supplier fills the
+     country from its saved country (you can still change it). Recent: the 4 suppliers of your newest lots,
+     one click. "Rename <supplier>" chip (Super Admin only). Currency and rate behind "change".
+  2. Products: the search bar stays at the top; results float over the list with the product's small photo
+     (or its first letters when it has none), name, SKU and "last bought ৳X" (newest lot's buying price for
+     that product/size, per pack). Enter or click adds it; the search clears and keeps the cursor.
+     The newly added product goes to the TOP with a soft blue band and "Just added".
+     Each row: photo + name (2 lines; the full name shows when you hover), "Last bought ৳X" or "No price yet",
+     Qty with - / + buttons (you can also type), Buying price (soft red "price?" when empty), Expiry as
+     Month + Year dropdowns, Cost per pc in big bold "৳146" with "100 + 46 other" under it, and a remove x.
+     Products total under the list. Loose-unit products keep their "in packs of / in loose" choice.
+  3. Other costs: see Step 0.
+  4. Payment to <supplier>: Paid in full (৳X now) / Pay later (added to what you owe) / Part paid (amount).
+  Summary: LANDED TOTAL, pieces and products, Products / Other costs / Paid lines, a green-red bar (paid
+  part), "Still owed" (red, grey ৳0 when nothing owed), a red line "1 product has no buying price"
+  (counted correctly), Save lot (orange) and Cancel. Saving without a price is refused exactly as before.
+
+Rename supplier
+  A small box inside the page (no browser pop-up): name, Save, Cancel. It renames the supplier, and every
+  lot of that supplier shows the new name at once. A name another supplier already has is refused with
+  "A supplier with this name already exists". Super Admin only, written to the Activity Log.
+  Also on each supplier's page in the Suppliers tab: "Rename" next to "Change country or phone"
+  (on a phone it is in the ... menu).
+  How lots refer to suppliers: by id (lots.supplier_id) AND by name text (lots.supplier). I checked the live
+  database: no other table keeps the name as text. So the rename changes both in one transaction.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+  None needed - already applied by me on 16 Dec 2026.
+  File: supabase/migration-088-fix95-supplier-rename.sql (undo: ...-undo.sql). It only ADDS one function,
+  supplier_rename. First a dry run in a transaction that was undone: duplicate name refused, a real supplier
+  with 14 lots renamed on all 14, Activity Log written, a customer refused; then checked nothing stayed;
+  then applied for real. Your 5 suppliers are unchanged (BKB, Amazon, Amazon. AU, BeautyBooth, usmart.com).
+  Optional check (read only) - should show 1:
+    SELECT count(*) FROM pg_proc WHERE proname = 'supplier_rename';
+
+
+3. WHAT I COULD NOT FINISH (AND WHY)
+  - The mockup files (inventory-mockup.html, new-lot-v3.html) are not on this PC, so I built from the
+    written description and the exact styles in the task. Compare with your mockup once and tell me what differs.
+  - Other costs have no "paid from" today (only amount, date, note), so there is no Cash | bKash | Bank
+    segment on cost rows. Adding one would change what is saved, which the task forbids.
+  - The lot code pill shows on Edit lot only. For a new lot the next code is decided by the database at
+    save time; the screen does not know it, so the pill is left out.
+  - "X pieces" counts units: a product counted in ml adds its ml (same as the old "Lot total" line).
+    "Units in lots" on the Inventory page is the same kind of total.
+
+
+4. WHAT I FOUND ALONG THE WAY
+  - Your live Money balance check is ৳0.02 off today (found by the batch-62 test, see TESTS below).
+  - "Paid in full" uses the LANDED total (products + other costs), not only the products total. I checked:
+    that is the rule the old screen used ("Paid ৳X of ৳landed - fully paid") and what the database counts
+    as owed to the supplier. So I kept it. If customs etc. are not paid to the supplier, the owed number
+    has always included them - worth a decision later.
+  - Editing a lot that was "Paid in full": the saved payment amount is kept even if you change prices
+    (as before). Click "Paid in full" again to make it follow the new total.
+  - The old Batch 45 rename (inventory_rename_supplier) is no longer used by any screen. It silently MERGED
+    two suppliers when you typed an existing name. It is still in the database; it can be removed later.
+  - The Stock value number comes from the Money summary, which takes 1-3 seconds; the card appears a
+    moment after the others.
+  - Some lots have a country but no supplier (L-001, L-008, L-009, L-010, L-011, L-018, L-022, L-023), and
+    two countries are misspelled on old lots ("Bnagladesh", "Bnagladesah", "Bngladesh"). Their Owed shows "-".
+  - The batch-38 / batch-39 lot form tests only run while Inventory mode is Off and were already out of
+    date (they still use the removed weight bills); I only changed their "Mode: Off" text.
+
+
+5. DESIGN DECISIONS
+  - Kept the normal admin page header (back arrow, theme switch, View site) on New lot instead of a custom
+    one, so the light/dark switch is still there.
+  - New lot starts on "Pay later" - today's default (nothing paid until you enter it).
+  - "Mode: Off" pill is grey (green only means On).
+  - Search results show sizes as "Product · 30ml" (each size its own line, as before).
+  - The product list in the lot is saved in the order you added the products (as before); only the screen
+    shows the newest at the top.
+  - Month dropdown says "Mon" (the 150 px column cannot fit "Month").
+  - All colours, sizes and corners are exactly the given style block (src/styles/fix95-lot.css); below it
+    are small layout helpers only.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS (highest impact first)
+  - Lots with no supplier (medium): 8 lots have only a country. Their money owed is counted as "no supplier
+    picked". Picking the supplier on each (Edit lot) makes the supplier balances complete. Small, by hand.
+  - Fix the misspelled countries on old lots (small): affects reports grouped by country.
+  - Product name space on a computer (small): with the side menu and the summary card, long names show 2
+    lines and are cut. A slightly narrower Expiry column would give names more room.
+  - Customs and carrying counted as "owed to supplier" (medium): if these are paid to someone else, a lot
+    paid in full to the supplier still shows owed. Decide whether other costs should be paid separately.
+  - Next lot code on New lot (small): a tiny read-only database function could show "L-029" before saving.
+
+
+TESTS AND CHECKS
+  - npm run build: passed, zero errors.
+  - New e2e/fix-95.spec.ts (7 tests, made-up suppliers, every save answered inside the test browser,
+    database rules in e2e/sql/fix-95.sql in an undone transaction): all passed.
+  - Updated selectors only where the layout moved: batch-41 (payment), batch-45 (search rows, Month/Year,
+    the 2 x 2 phone layout; the one-orange check now also counts the approved #ff7a45), batch-62 (total
+    text), batch-38/39 ("Mode: Off"). No money or stock check was weakened.
+  - verify:quick (build, unit tests and the lot / inventory / supplier / payment browser files: batch-38,
+    batch-39, batch-41, batch-45, batch-62, batch-77-suppliers, fix-95): FAILED on one test, not caused
+    by this batch. Build OK, vitest 1221/1221, e2e 37 passed, 32 skipped (they need Inventory mode Off),
+    1 failed: batch-62 "database: wallet open / closed ... balance check ৳0.00". That test first checks
+    that your LIVE Money balance check is exactly ৳0.00 before it starts, and today it is ৳0.02 off
+    ("difference before the test is ৳0.00 -> 0.02"). This batch writes no money data (the rename only
+    changes supplier names; every save in the new tests is answered inside the test browser). Please look
+    at Money -> balance check: a 2 paisa difference appeared somewhere in the live books. All the lot form
+    tests in batch-62 / batch-45 / batch-41 passed.
+  - Screenshots: reports/fix-95-screens/ (new-lot 1440/390 dark/light, inventory 1440/390 dark, search
+    results, rename refused). I looked at all of them.

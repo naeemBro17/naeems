@@ -577,7 +577,7 @@ test('New lot: a row entered in loose ml says "Lot total · 100 ml" (nothing sav
   await expect(enterIn).toBeVisible({ timeout: 30_000 });
   await enterIn.selectOption('unit');
   await page.getByLabel(/^Qty of /).first().fill('100');
-  await expect(page.getByTestId('inv-lot-total')).toContainText('Lot total · 100 ml');
+  await expect(page.getByTestId('inv-lot-total')).toContainText('100 ml');
   await page.getByTestId('inv-lot-total').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/lot-total-ml-390.png` });
 });

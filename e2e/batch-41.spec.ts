@@ -396,15 +396,18 @@ test('Settings: the due reminder message can be changed (with a live example)', 
 test('Lot form: "Paid for this lot" rows (account + amount + date)', async ({ page }) => {
   test.setTimeout(60_000);
   await adminAt(page, '/admin?tab=inventory&inv=new');
-  // Batch 45: the form is compact; these rows are in the folded "More" part.
-  const more = page.getByTestId('inv-more');
-  await expect(more).toBeVisible({ timeout: 20_000 });
-  await more.locator('summary').click();
+  // Fix 95: the payment is its own section (Paid in full / Pay later /
+  // Part paid); "Paid in more than one payment?" opens the account + amount
+  // + date rows of before.
   const paid = page.getByTestId('inv-lot-paid');
   await expect(paid).toBeVisible({ timeout: 20_000 });
-  await paid.getByTestId('lot-pay-add').click();
-  await expect(paid.getByLabel('Paid from account')).toBeVisible();
+  await paid.getByTestId('f95-pay-part').click();
+  await expect(paid.getByTestId('f95-pay-account')).toBeVisible();
   await paid.getByLabel('Amount paid').fill('2000');
+  await paid.getByTestId('f95-pay-split').click();
+  await expect(paid.getByLabel('Paid from account')).toBeVisible();
+  await expect(paid.getByLabel('Amount paid')).toHaveValue('2000');
+  await expect(paid.getByLabel('Date paid')).toBeVisible();
   await shot(page, '10-lot-paid-for-this-lot.png');
 });
 

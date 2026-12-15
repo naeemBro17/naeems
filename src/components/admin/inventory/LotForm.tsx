@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useToast } from '../../../hooks/useToast';
+import { useAuth } from '../../../contexts/AuthContext';
 import { useProducts } from '../../../contexts/ProductContext';
 import { smartSearch } from '../../../lib/smartSearch';
-import { takaExact } from '../../../lib/payouts';
+import { coverImage, isSmallCopy } from '../../../lib/productImages';
 import { allocateLot, rowUnits } from '../../../lib/inventory/allocation';
 import {
   dhakaToday,
   fetchLot,
+  fetchLots,
   fetchStockUnits,
   fetchSupplierNames,
   fetchSuppliers,
-  renameSupplier,
   saveLot,
   saveSupplier,
   unitName,
@@ -18,14 +19,28 @@ import {
 import { buildLotTemplate, parseLotSheet, readLotFile, type LotImportProblem } from '../../../lib/inventory/lotExcel';
 import { saveBlob } from '../../../lib/inventory/xlsx';
 import { fetchLotPayments, saveLotPayments } from '../../../lib/money/api';
+import { moneyText, parseAmount } from '../../../lib/money/format';
+import { fetchSuppliersData } from '../../../lib/suppliers/api';
+import { summarise } from '../../../lib/suppliers/summary';
 import { LotPaymentRows, newPayDraft, payRowsFrom, usePayAccounts, type PayDraft } from '../money/LotPayments';
-import { LOT_CURRENCIES, type EntryUnit, type LotCurrency, type LotSavePayload, type LotSourceType, type StockUnit, type StockUnitWord, type Supplier } from '../../../lib/inventory/types';
+import {
+  LOT_CURRENCIES,
+  type EntryUnit,
+  type LotCurrency,
+  type LotSavePayload,
+  type LotSourceType,
+  type LotSummary,
+  type StockUnit,
+  type StockUnitWord,
+  type Supplier,
+} from '../../../lib/inventory/types';
 import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
-import { AdminIcon } from '../ui/AdminIcon';
+import { AdminIcon, type AdminUiIconName } from '../ui/AdminIcon';
 import { COUNTRIES, OTHER_COUNTRY, matchCountry } from './countries';
 import { LotReceipts } from './LotReceipts';
-import { taka2 } from './invFormat';
+import { RenameSupplierDialog } from './RenameSupplierDialog';
 import { lotTotalText } from '../../../lib/inventory/unitText';
+import '../../../styles/fix95-lot.css';
 
 interface ItemDraft {
   key: string;
@@ -33,6 +48,8 @@ interface ItemDraft {
   productId: string;
   variantId: string | null;
   label: string;
+  /** "Product · 30ml" for the screen (label keeps the old wording). */
+  display: string;
   /** Packs or loose units, as typed. */
   qty: string;
   entryUnit: EntryUnit;
@@ -40,7 +57,8 @@ interface ItemDraft {
   stockUnit: StockUnitWord;
   /** Buy price per pack or per unit (as typed), in the lot's currency. */
   price: string;
-  /** "MM/YYYY" as typed, or "". */
+  /** "MM/YYYY", or "" (Fix 95: set by the Month and Year dropdowns; one of
+   *  the two alone is "MM/" or "/YYYY" and is refused on Save). */
   expiry: string;
 }
 
@@ -52,8 +70,24 @@ interface CostDraft {
   note: string;
 }
 
+/** A supplier in the dropdown. id null = a name only typed on old lots. */
+interface SupplierChoice {
+  id: string | null;
+  name: string;
+  country: string;
+  /** What is owed now (null when not known: not the Super Admin). */
+  owed: number | null;
+}
+
+/** Fix 95: how this lot was paid (saved as the same "Paid for this lot"
+ *  rows as before). multi = more than one payment row (an older lot). */
+type PayMode = 'full' | 'later' | 'part' | 'multi';
+
 let draftKey = 0;
 const nextKey = () => `d${(draftKey += 1)}`;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+const COST_CHIPS = ['Customs', 'Carrying', 'Packaging', 'Travel', 'Other'] as const;
 
 /** "2027-03" → "03/2027". */
 export function expiryToText(yyyyMm: string): string {
@@ -78,12 +112,28 @@ export function expiryFromText(text: string): string | null {
   return null;
 }
 
+/** "03/2027" → { month: '03', year: '2027' } (either may be ''). */
+function expiryParts(expiry: string): { month: string; year: string } {
+  const [month = '', year = ''] = expiry.split('/');
+  return { month, year };
+}
+
+/** Back to the stored text: both → "MM/YYYY", none → "". */
+function expiryJoin(month: string, year: string): string {
+  return month === '' && year === '' ? '' : `${month}/${year}`;
+}
+
+function displayName(unit: Pick<StockUnit, 'product_name' | 'option_label'>): string {
+  return unit.option_label ? `${unit.product_name} · ${unit.option_label}` : unit.product_name;
+}
+
 function draftFromUnit(unit: StockUnit, qty = '1', price = '', expiry = ''): ItemDraft {
   return {
     key: nextKey(),
     productId: unit.product_id,
     variantId: unit.variant_id,
     label: unitName(unit),
+    display: displayName(unit),
     qty,
     entryUnit: 'pack',
     packSize: unit.pack_size,
@@ -93,14 +143,45 @@ function draftFromUnit(unit: StockUnit, qty = '1', price = '', expiry = ''): Ite
   };
 }
 
+const unitKey = (productId: string, variantId: string | null) => `${productId}:${variantId ?? ''}`;
+
+/** "BA" for "Bioderma Atoderm" — the photo placeholder. */
+function initials(name: string): string {
+  const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
+  return (words.slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
+}
+
+function Thumb({ url, name }: { url: string | null; name: string }) {
+  if (url) return <img className="f95-thumb" src={url} alt="" loading="lazy" decoding="async" width={34} height={34} data-testid="f95-thumb" />;
+  return (
+    <span className="f95-thumb" aria-hidden="true" data-testid="f95-thumb">
+      {initials(name)}
+    </span>
+  );
+}
+
+function SectionHead({ icon, title, sub, end }: { icon: AdminUiIconName; title: string; sub: string; end?: ReactNode }) {
+  return (
+    <div className="f95-head">
+      <span className="f95-icon" aria-hidden="true">
+        <AdminIcon name={icon} className="adm-icon--sm" />
+      </span>
+      <div>
+        <h2 className="f95-title">{title}</h2>
+        <p className="f95-sub">{sub}</p>
+      </div>
+      {end && <div className="f95-head__end">{end}</div>}
+    </div>
+  );
+}
+
 /**
- * New / edit lot (Batch 38; Batch 45: compact layout). Top card: Supplier |
- * Country, Date | Currency · rate. Each product is one block — name and ×,
- * then Qty · Buying price · Expiry (MM/YYYY). Rows can come from Excel
- * (nothing is saved until Save lot). Other costs, notes, packs, costs
- * pending, payments and receipts sit below, folded away. Save lot is the
- * only orange element. The same form edits every lot, the opening lot
- * (L-000) too — the fields that make no sense for it are hidden.
+ * New / edit lot (Batch 38; Batch 45: compact layout; Fix 95: redesign).
+ * Four sections — Where it came from, Products, Other costs, Payment — and
+ * a summary card with Save lot (the only orange element). What is saved is
+ * exactly as before: the same inventory_save_lot payload and the same
+ * "Paid for this lot" rows. The same form edits every lot, the opening lot
+ * (L-000) too — the parts that make no sense for it are hidden.
  */
 export function LotForm({
   lotId,
@@ -115,7 +196,8 @@ export function LotForm({
   onSaved: (id: string) => void;
 }) {
   const { showToast } = useToast();
-  const { refetch: refetchProducts } = useProducts();
+  const { isAdmin } = useAuth();
+  const { products, adminVariantsFor, refetch: refetchProducts } = useProducts();
   const [units, setUnits] = useState<StockUnit[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
@@ -128,40 +210,60 @@ export function LotForm({
   const countryByHand = useRef(false);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierNames, setSupplierNames] = useState<string[]>([]);
+  const [owedById, setOwedById] = useState<Map<string, number> | null>(null);
+  const [lotsList, setLotsList] = useState<LotSummary[]>([]);
   const [supplier, setSupplier] = useState('');
-  const [renameFrom, setRenameFrom] = useState<string | null>(null);
-  const [renameTo, setRenameTo] = useState('');
-  const [isRenaming, setIsRenaming] = useState(false);
+  const [isSupplierOpen, setIsSupplierOpen] = useState(false);
+  // The list filters only while typing; clicking the field shows everyone.
+  const [isSupplierTyping, setIsSupplierTyping] = useState(false);
+  const [supplierIndex, setSupplierIndex] = useState(0);
+  const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [lotDate, setLotDate] = useState(dhakaToday());
   const [currency, setCurrency] = useState<LotCurrency>('BDT');
   const [rate, setRate] = useState('1');
+  const [isRateOpen, setIsRateOpen] = useState(false);
   const [notes, setNotes] = useState('');
+  const [isNotesOpen, setIsNotesOpen] = useState(false);
   const [costsPending, setCostsPending] = useState(false);
   const [items, setItems] = useState<ItemDraft[]>([]);
+  // Fix 95: rows added from the search show at the top, newest first (the
+  // lot still saves them in the order they were added, as before).
+  const [addedOrder, setAddedOrder] = useState<string[]>([]);
   const [costs, setCosts] = useState<CostDraft[]>([]);
   const [query, setQuery] = useState('');
+  const [resultIndex, setResultIndex] = useState(0);
+  const [isResultsOpen, setIsResultsOpen] = useState(false);
   const [importProblems, setImportProblems] = useState<LotImportProblem[]>([]);
   const [isImporting, setIsImporting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const payAccounts = usePayAccounts();
+  const [payMode, setPayMode] = useState<PayMode>('later');
+  const [payAccount, setPayAccount] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [payDate, setPayDate] = useState(dhakaToday());
+  // "Paid in full" pays the landed total; a full payment loaded from an
+  // edited lot keeps its saved amount until "Paid in full" is clicked again.
+  const [payFollowsTotal, setPayFollowsTotal] = useState(true);
   const [payDrafts, setPayDrafts] = useState<PayDraft[]>([]);
   const [payLoaded, setPayLoaded] = useState('[]');
   const loaded = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (loaded.current) return;
     loaded.current = true;
     void (async () => {
-      const [stock, supplierList, names] = await Promise.all([fetchStockUnits(), fetchSuppliers(), fetchSupplierNames()]);
+      const [stock, supplierList, names, lotRows] = await Promise.all([fetchStockUnits(), fetchSuppliers(), fetchSupplierNames(), fetchLots()]);
       if (stock.kind !== 'ready') {
         setLoadError(stock.kind === 'error' ? stock.message : 'The inventory database step has not been run.');
         return;
       }
       setSuppliers(supplierList);
       setSupplierNames(names);
-      const byKey = new Map(stock.data.map((u) => [`${u.product_id}:${u.variant_id ?? ''}`, u]));
+      setLotsList(lotRows.kind === 'ready' ? lotRows.data : []);
+      const byKey = new Map(stock.data.map((u) => [unitKey(u.product_id, u.variant_id), u]));
       if (lotId) {
         const lot = await fetchLot(lotId);
         if (lot.kind !== 'ready' || !lot.data) {
@@ -177,6 +279,16 @@ export function LotForm({
             const drafts = pays.data.rows.map((r) => ({ ...newPayDraft(r.account_id, r.date), amount: String(r.amount) }));
             setPayDrafts(drafts);
             setPayLoaded(JSON.stringify(payRowsFrom(drafts).rows));
+            if (pays.data.rows.length === 1) {
+              const only = pays.data.rows[0];
+              setPayMode(Math.abs(only.amount - pays.data.landed) < 0.005 ? 'full' : 'part');
+              setPayAccount(only.account_id);
+              setPayAmount(String(only.amount));
+              setPayDate(only.date);
+              setPayFollowsTotal(false);
+            } else if (pays.data.rows.length > 1) {
+              setPayMode('multi');
+            }
           }
         }
         setSource(d.source_type ?? 'import');
@@ -186,11 +298,13 @@ export function LotForm({
         setLotDate(d.lot_date);
         setCurrency(d.currency);
         setRate(String(d.exchange_rate));
+        setIsRateOpen(d.currency !== 'BDT');
         setNotes(d.notes);
+        setIsNotesOpen(d.notes.trim() !== '' || (d.source_type ?? 'import') !== 'import');
         setCostsPending(d.costs_pending);
         setItems(
           d.lot_items.map((i) => {
-            const unit = byKey.get(`${i.product_id}:${i.variant_id ?? ''}`);
+            const unit = byKey.get(unitKey(i.product_id, i.variant_id));
             const packSize = Math.max(1, Number(i.pack_size) || 1);
             const entryUnit: EntryUnit = packSize > 1 && i.entry_unit === 'unit' ? 'unit' : 'pack';
             return {
@@ -199,6 +313,7 @@ export function LotForm({
               productId: i.product_id,
               variantId: i.variant_id,
               label: unit ? unitName(unit) : 'Unknown product',
+              display: unit ? displayName(unit) : 'Unknown product',
               qty: String(entryUnit === 'pack' ? i.qty / packSize : i.qty),
               entryUnit,
               packSize,
@@ -221,6 +336,53 @@ export function LotForm({
       setUnits(stock.data);
     })();
   }, [lotId, addKey]);
+
+  // What is owed to each supplier (the Suppliers tab's own numbers; only
+  // the Super Admin can read them).
+  useEffect(() => {
+    if (!isAdmin) return;
+    void fetchSuppliersData().then((answer) => {
+      if (answer.kind !== 'ready') return;
+      setOwedById(new Map(answer.data.suppliers.map((row) => [row.id, summarise(row).owed])));
+    });
+  }, [isAdmin]);
+
+  // The default "paid from" account: Bank, else the first (as before).
+  useEffect(() => {
+    if (payAccount === '' && payAccounts.length > 0) setPayAccount(payAccounts.find((a) => a.kind === 'bank')?.id ?? payAccounts[0].id);
+  }, [payAccount, payAccounts]);
+
+  /** The small photo of each product / size; never the full-size photo. */
+  const thumbs = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const p of products) {
+      const cover = coverImage(p);
+      const productThumb = isSmallCopy(cover, p.image_urls_thumb?.[0]) ? (p.image_urls_thumb?.[0] as string) : null;
+      map.set(unitKey(p.id, null), productThumb);
+      for (const v of adminVariantsFor(p.id)) {
+        const own = v.image_url && isSmallCopy(v.image_url, v.image_url_thumb) ? (v.image_url_thumb as string) : null;
+        map.set(unitKey(p.id, v.id), own ?? productThumb);
+      }
+    }
+    return map;
+  }, [products, adminVariantsFor]);
+
+  /** Buying price per unit (৳) of the newest lot with each product / size
+   *  (this lot left out). */
+  const lastBuyPerUnit = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const lot of lotsList) {
+      if (lot.id === lotId) continue;
+      for (const item of lot.lot_items) {
+        const key = unitKey(item.product_id, item.variant_id);
+        const qty = Number(item.qty);
+        if (map.has(key) || !(qty > 0)) continue;
+        const value = Number(item.buy_value_bdt) > 0 ? Number(item.buy_value_bdt) : qty * Number(item.unit_price_bdt);
+        if (value > 0) map.set(key, value / qty);
+      }
+    }
+    return map;
+  }, [lotsList, lotId]);
 
   const results = useMemo(() => {
     // Batch 70: word by word, any order (lib/smartSearch.ts).
@@ -258,9 +420,47 @@ export function LotForm({
     [items]
   );
 
+  /** The supplier dropdown: every supplier, plus names only typed on old lots. */
+  const supplierChoices = useMemo((): SupplierChoice[] => {
+    const list: SupplierChoice[] = suppliers.map((s) => ({ id: s.id, name: s.name, country: s.country, owed: owedById?.get(s.id) ?? null }));
+    const known = new Set(list.map((s) => s.name.trim().toLowerCase()));
+    for (const name of supplierNames) {
+      if (!known.has(name.trim().toLowerCase())) list.push({ id: null, name, country: '', owed: null });
+    }
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }, [suppliers, supplierNames, owedById]);
+
+  const typed = supplier.trim();
+  const filteredSuppliers = useMemo(() => {
+    const q = isSupplierTyping ? typed.toLowerCase() : '';
+    return q === '' ? supplierChoices : supplierChoices.filter((s) => s.name.toLowerCase().includes(q) || s.country.toLowerCase().includes(q));
+  }, [supplierChoices, typed, isSupplierTyping]);
+  const exactSupplier = supplierChoices.find((s) => s.name.trim().toLowerCase() === typed.toLowerCase()) ?? null;
+  const offerNewSupplier = isSupplierTyping && typed !== '' && !exactSupplier;
+  const supplierOptionCount = filteredSuppliers.length + (offerNewSupplier ? 1 : 0);
+
+  /** Up to 4 suppliers of the newest lots. */
+  const recentSuppliers = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const lot of lotsList) {
+      const name = lot.supplier.trim();
+      if (!name || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      out.push(name);
+      if (out.length === 4) break;
+    }
+    return out;
+  }, [lotsList]);
+
   const addItem = (unit: StockUnit) => {
-    setItems((list) => [...list, draftFromUnit(unit)]);
+    const draft = draftFromUnit(unit);
+    setItems((list) => [...list, draft]);
+    setAddedOrder((order) => [draft.key, ...order]);
     setQuery('');
+    setResultIndex(0);
+    setIsResultsOpen(false);
+    searchRef.current?.focus();
   };
   const patchItem = (key: string, patch: Partial<ItemDraft>) =>
     setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)));
@@ -294,24 +494,22 @@ export function LotForm({
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const handleRename = async () => {
-    if (!renameFrom) return;
-    const next = renameTo.trim();
-    if (!next) return;
-    setIsRenaming(true);
-    const answer = await renameSupplier(renameFrom, next);
-    setIsRenaming(false);
-    if (!answer.ok) {
-      showToast(answer.error ?? 'Could not rename the supplier.', 'error');
-      return;
-    }
-    showToast(`Renamed on ${answer.data ?? 0} lot${answer.data === 1 ? '' : 's'}`);
-    setSupplier(next);
-    setRenameFrom(null);
-    const [list, names] = await Promise.all([fetchSuppliers(), fetchSupplierNames()]);
-    setSuppliers(list);
-    setSupplierNames(names);
+  const landedPaisa = preview && preview.ok ? Number(preview.buyTotalPaisa + preview.allocatedOtherPaisa) : null;
+  const landed = landedPaisa !== null ? landedPaisa / 100 : null;
+
+  /** The "Paid for this lot" rows the chosen payment stands for. */
+  const currentPayDrafts = (): PayDraft[] => {
+    if (payMode === 'multi') return payDrafts;
+    if (payMode === 'later') return [];
+    const amount = payMode === 'full' && payFollowsTotal ? (landed !== null ? String(landed) : '') : payAmount;
+    return [{ ...newPayDraft(payAccount, payDate), amount }];
   };
+  const paidNow = (() => {
+    if (payMode === 'later') return 0;
+    if (payMode === 'multi') return payDrafts.reduce((s, d) => s + (parseAmount(d.amount) ?? 0), 0);
+    if (payMode === 'full' && payFollowsTotal) return landed ?? 0;
+    return parseAmount(payAmount) ?? 0;
+  })();
 
   const handleSave = async () => {
     setSaveError(null);
@@ -321,7 +519,7 @@ export function LotForm({
     }
     const badExpiry = items.find((i) => expiryFromText(i.expiry) === null);
     if (badExpiry) {
-      setSaveError(`Expiry of ${badExpiry.label}: write the month as MM/YYYY, e.g. 03/2027.`);
+      setSaveError(`Expiry of ${badExpiry.label}: pick both the month and the year.`);
       return;
     }
     const noPrice = items.find((i) => i.price.trim() === '');
@@ -333,7 +531,7 @@ export function LotForm({
       setSaveError(preview.error);
       return;
     }
-    const payments = payRowsFrom(payDrafts);
+    const payments = payRowsFrom(currentPayDrafts());
     if (!isOpening && payments.error) {
       setSaveError(payments.error);
       return;
@@ -401,429 +599,877 @@ export function LotForm({
     onSaved(answer.data);
   };
 
-  const title = lotId ? `Edit lot ${code ?? ''}`.trim() : 'New lot';
+  const title = lotId ? 'Edit lot' : 'New lot';
+
+  const header = (
+    <AdminPageHeader
+      title={title}
+      onBack={onBack}
+      subtitle="Stock you bought, with what it really cost you"
+      primary={
+        code ? (
+          <span className="f95-code" data-testid="f95-lot-code">
+            {code}
+          </span>
+        ) : undefined
+      }
+    />
+  );
 
   if (loadError) {
     return (
-      <section className="inv" aria-label={title}>
-        <AdminPageHeader title={title} onBack={onBack} />
+      <section className="inv f95" aria-label={title}>
+        {header}
         <EmptyState icon="alert" title="Can’t open this lot" hint={loadError} />
       </section>
     );
   }
   if (!units) {
     return (
-      <section className="inv" aria-label={title}>
-        <AdminPageHeader title={title} onBack={onBack} />
+      <section className="inv f95" aria-label={title}>
+        {header}
         <SkeletonRows rows={5} thumb={false} />
       </section>
     );
   }
 
   const money = currency === 'BDT' ? '৳' : currency;
-  // Batch 77: on a new lot, a known supplier's country fills in by itself
-  // (still editable; a country picked by hand stays).
-  const pickSupplier = (name: string) => {
-    setSupplier(name);
-    if (lotId || countryByHand.current) return;
-    const known = suppliers.find((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase());
+  /** Batch 77: a known supplier's country fills in by itself (still
+   *  editable; a country picked by hand stays). */
+  const fillCountry = (name: string) => {
+    if (countryByHand.current) return;
+    const known = supplierChoices.find((s) => s.name.trim().toLowerCase() === name.trim().toLowerCase());
     const match = known ? matchCountry(known.country) : null;
     if (match) {
       setCountry(match.name);
       setIsOtherCountry(false);
     }
   };
+  // Typing: on a new lot an exact supplier name fills the country (as before).
+  const typeSupplier = (name: string) => {
+    setSupplier(name);
+    setIsSupplierOpen(true);
+    setIsSupplierTyping(true);
+    setSupplierIndex(0);
+    if (!lotId) fillCountry(name);
+  };
+  // Fix 95: picking a supplier from the list (or a Recent chip) fills its country.
+  const chooseSupplier = (name: string) => {
+    setSupplier(name);
+    setIsSupplierOpen(false);
+    setIsSupplierTyping(false);
+    fillCountry(name);
+  };
+  /** Opens the whole list, the current supplier highlighted. */
+  const openSuppliers = () => {
+    if (isSupplierOpen) return;
+    setIsSupplierOpen(true);
+    setIsSupplierTyping(false);
+    setSupplierIndex(Math.max(0, supplierChoices.findIndex((s) => s.name.trim().toLowerCase() === typed.toLowerCase())));
+  };
+  const onSupplierKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!isSupplierOpen) {
+        openSuppliers();
+        return;
+      }
+      if (supplierOptionCount === 0) return;
+      setSupplierIndex((i) => (e.key === 'ArrowDown' ? (i + 1) % supplierOptionCount : (i - 1 + supplierOptionCount) % supplierOptionCount));
+    } else if (e.key === 'Enter') {
+      if (!isSupplierOpen) return;
+      e.preventDefault();
+      const row = filteredSuppliers[supplierIndex];
+      chooseSupplier(row ? row.name : typed);
+    } else if (e.key === 'Escape') {
+      setIsSupplierOpen(false);
+    }
+  };
+  const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setIsResultsOpen(true);
+      if (results.length === 0) return;
+      setResultIndex((i) => (e.key === 'ArrowDown' ? (i + 1) % results.length : (i - 1 + results.length) % results.length));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const unit = results[resultIndex];
+      if (unit) addItem(unit);
+    } else if (e.key === 'Escape') {
+      setIsResultsOpen(false);
+    }
+  };
 
   const chosenCountry = matchCountry(country);
-  const landedPaisa = preview && preview.ok ? Number(preview.buyTotalPaisa + preview.allocatedOtherPaisa) : null;
-  const hasOtherCosts = costs.some((c) => Number(c.amount) > 0);
+  const currentSupplier = exactSupplier && exactSupplier.id ? exactSupplier : null;
+  const supplierLabel = typed || 'the supplier';
+  const productsPaisa = preview && preview.ok ? Number(preview.buyTotalPaisa) : null;
+  const otherPaisa = preview && preview.ok ? Number(preview.allocatedOtherPaisa) : null;
+  const owedNow = landed !== null ? Math.max(0, Math.round((landed - paidNow) * 100) / 100) : null;
+  const paidShare = landed && landed > 0 ? Math.min(1, Math.max(0, paidNow / landed)) : 0;
+  const missingPrices = items.filter((i) => i.price.trim() === '').length;
+  const productCount = new Set(items.map((i) => unitKey(i.productId, i.variantId))).size;
+  const newestKey = addedOrder.find((k) => items.some((i) => i.key === k)) ?? null;
+  // Rows added from the search first (newest first), then the rest in order.
+  const shownItems = [
+    ...addedOrder.map((k) => items.find((i) => i.key === k)).filter((i): i is ItemDraft => i !== undefined),
+    ...items.filter((i) => !addedOrder.includes(i.key)),
+  ];
+  const thisYear = Number(dhakaToday().slice(0, 4));
+
+  const accountSeg = (
+    <div className="f95-seg" role="group" aria-label="Paid from" data-testid="f95-pay-account">
+      {payAccounts.map((a) => (
+        <button key={a.id} type="button" aria-pressed={payAccount === a.id} onClick={() => setPayAccount(a.id)}>
+          {a.name}
+        </button>
+      ))}
+    </div>
+  );
+
+  const notesArea = (
+    <div className="f95-more" data-testid="f95-notes">
+      {!isOpening && (
+        <label>
+          <span className="f95-label">Source</span>
+          <select className="f95-field f95-input" value={source} onChange={(e) => setSource(e.target.value as LotSourceType)} aria-label="Source">
+            <option value="import">Import (brought from abroad)</option>
+            <option value="wholesale">Wholesale (bought here)</option>
+            <option value="local">Local</option>
+          </select>
+        </label>
+      )}
+      <label>
+        <span className="f95-label">Notes</span>
+        <textarea className="f95-field f95-input" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
+      </label>
+    </div>
+  );
 
   return (
-    <section className="inv inv-lotform" aria-label={title}>
-      <AdminPageHeader title={title} onBack={onBack} />
-
-      <div className="adm-ocard inv-top" data-testid="inv-lot-top">
-        {isOpening ? (
-          <p className="inv-muted inv-top__wide">Opening stock: what you had on {lotDate}. Edit quantities, buying prices and expiry like any lot.</p>
-        ) : (
-          <>
-            <div className="inv-cf">
-              <span className="inv-cf__label" id="inv-supplier-label">
-                Supplier
-              </span>
-              <span className="inv-cf__with-btn">
-                <input
-                  className="inv-cf__input"
-                  value={supplier}
-                  onChange={(e) => pickSupplier(e.target.value)}
-                  list="inv-supplier-names"
-                  aria-labelledby="inv-supplier-label"
-                  placeholder="Type or pick"
-                  autoComplete="off"
-                  data-testid="inv-supplier"
-                />
-                {supplierNames.some((n) => n.toLowerCase() === supplier.trim().toLowerCase()) && (
-                  <button
-                    type="button"
-                    className="inv-cf__icon"
-                    aria-label={`Rename supplier ${supplier.trim()}`}
-                    onClick={() => {
-                      setRenameFrom(supplier.trim());
-                      setRenameTo(supplier.trim());
-                    }}
-                    data-testid="inv-supplier-rename"
-                  >
-                    <AdminIcon name="edit" className="adm-icon--sm" />
-                  </button>
-                )}
-              </span>
-              <datalist id="inv-supplier-names">
-                {supplierNames.map((n) => (
-                  <option key={n} value={n} />
-                ))}
-              </datalist>
-            </div>
-            <div className="inv-cf">
-              <span className="inv-cf__label" id="inv-country-label">
-                Country
-              </span>
-              {isOtherCountry ? (
-                <span className="inv-cf__with-btn">
-                  <input
-                    className="inv-cf__input"
-                    value={country}
-                    onChange={(e) => {
-                      countryByHand.current = true;
-                      setCountry(e.target.value);
-                    }}
-                    aria-labelledby="inv-country-label"
-                    placeholder="Country name"
-                    data-testid="inv-country-other"
-                  />
-                  <button
-                    type="button"
-                    className="inv-cf__icon"
-                    aria-label="Pick a country from the list"
-                    onClick={() => {
-                      setIsOtherCountry(false);
-                      setIsCountryOpen(true);
+    <section className="inv f95 f95-lotform" aria-label={title}>
+      {header}
+      <div className="f95-grid">
+        <div className="f95-sec__body">
+          {/* ------------------------------------------- 1. Where it came from */}
+          <div className="f95-sec f95-sec--where" data-testid="inv-lot-top">
+            <SectionHead icon="truck" title="Where it came from" sub={isOpening ? 'The stock you had on the start date' : 'Supplier, country and the day you bought it'} />
+            {isOpening ? (
+              <>
+                <p className="f95-sub">Opening stock: what you had on {lotDate}. Edit quantities, buying prices and expiry like any lot.</p>
+                <div className="f95-where f95-gap">
+                  <label>
+                    <span className="f95-label">Date</span>
+                    <input className="f95-field f95-input" type="date" value={lotDate} onChange={(e) => setLotDate(e.target.value)} aria-label="Lot date" />
+                  </label>
+                </div>
+                {notesArea}
+              </>
+            ) : (
+              <>
+                <div className="f95-where">
+                  <div
+                    className="f95-combo"
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsSupplierOpen(false);
                     }}
                   >
-                    <AdminIcon name="chevron-down" className="adm-icon--sm" />
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="inv-cf__input inv-cf__select"
-                  aria-haspopup="listbox"
-                  aria-expanded={isCountryOpen}
-                  aria-labelledby="inv-country-label"
-                  onClick={() => setIsCountryOpen((v) => !v)}
-                  data-testid="inv-country"
-                >
-                  {chosenCountry ? (
-                    <span className="inv-country">
-                      {chosenCountry.flag}
-                      {chosenCountry.name}
+                    <span className="f95-label" id="inv-supplier-label">
+                      Supplier
                     </span>
-                  ) : (
-                    <span className="inv-muted">{country || 'Pick'}</span>
-                  )}
-                  <AdminIcon name="chevron-down" className="adm-icon--sm" />
-                </button>
-              )}
-            </div>
-            {isCountryOpen && (
-              <ul className="inv-country-list inv-top__wide" role="listbox" aria-label="Country" data-testid="inv-country-list">
-                {COUNTRIES.map((c) => (
-                  <li key={c.name} role="option" aria-selected={chosenCountry?.name === c.name}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        countryByHand.current = true;
-                        setCountry(c.name);
-                        setIsCountryOpen(false);
-                      }}
-                    >
-                      <span className="inv-country">
-                        {c.flag}
-                        {c.name}
+                    <input
+                      className="f95-field f95-input"
+                      value={supplier}
+                      onChange={(e) => typeSupplier(e.target.value)}
+                      onClick={openSuppliers}
+                      onFocus={openSuppliers}
+                      onKeyDown={onSupplierKey}
+                      role="combobox"
+                      aria-expanded={isSupplierOpen}
+                      aria-controls="f95-supplier-list"
+                      aria-autocomplete="list"
+                      aria-labelledby="inv-supplier-label"
+                      placeholder="Pick or type a supplier"
+                      autoComplete="off"
+                      data-testid="inv-supplier"
+                    />
+                    <span className="f95-combo__chev" aria-hidden="true">
+                      <AdminIcon name="chevron-down" className="adm-icon--sm" />
+                    </span>
+                    {isSupplierOpen && (
+                      <div className="f95-pop" role="listbox" id="f95-supplier-list" aria-label="Suppliers" data-testid="f95-supplier-list">
+                        {filteredSuppliers.map((s, index) => (
+                          <div
+                            key={s.id ?? `name:${s.name}`}
+                            role="option"
+                            aria-selected={index === supplierIndex}
+                            className={`f95-pop__row${index === supplierIndex ? ' f95-pop__row--on' : ''}`}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => chooseSupplier(s.name)}
+                            data-testid="f95-supplier-option"
+                          >
+                            <span className="f95-pop__main">
+                              <span className="f95-pop__name">{s.name}</span>
+                              <span className="f95-pop__sub">{s.country || 'No country set'}</span>
+                            </span>
+                            {s.owed !== null && (
+                              <span className={`f95-pop__end${s.owed > 0 ? ' f95-pop__end--owe' : ' f95-muted'}`}>
+                                {s.owed > 0 ? `you owe ${moneyText(s.owed)}` : 'Paid'}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                        {offerNewSupplier && (
+                          <div
+                            role="option"
+                            aria-selected={supplierIndex === filteredSuppliers.length}
+                            className={`f95-pop__row${supplierIndex === filteredSuppliers.length ? ' f95-pop__row--on' : ''}`}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => chooseSupplier(typed)}
+                            data-testid="f95-supplier-add"
+                          >
+                            <span className="f95-pop__main">
+                              <span className="f95-pop__name">+ Add new supplier “{typed}”</span>
+                              <span className="f95-pop__sub">Saved with the country below when you save the lot</span>
+                            </span>
+                          </div>
+                        )}
+                        {supplierOptionCount === 0 && <p className="f95-pop__empty">No suppliers yet. Type a name to add one.</p>}
+                      </div>
+                    )}
+                  </div>
+
+                  <div
+                    className="f95-combo"
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsCountryOpen(false);
+                    }}
+                  >
+                    <span className="f95-label" id="inv-country-label">
+                      Country
+                    </span>
+                    {isOtherCountry ? (
+                      <>
+                        <input
+                          className="f95-field f95-input"
+                          value={country}
+                          onChange={(e) => {
+                            countryByHand.current = true;
+                            setCountry(e.target.value);
+                          }}
+                          aria-labelledby="inv-country-label"
+                          placeholder="Country name"
+                          data-testid="inv-country-other"
+                        />
+                        <button
+                          type="button"
+                          className="f95-x f95-combo__btn"
+                          aria-label="Pick a country from the list"
+                          onClick={() => {
+                            setIsOtherCountry(false);
+                            setIsCountryOpen(true);
+                          }}
+                        >
+                          <AdminIcon name="chevron-down" className="adm-icon--sm" />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="f95-field f95-input f95-input--btn"
+                        aria-haspopup="listbox"
+                        aria-expanded={isCountryOpen}
+                        aria-labelledby="inv-country-label"
+                        onClick={() => setIsCountryOpen((v) => !v)}
+                        data-testid="inv-country"
+                      >
+                        {chosenCountry ? (
+                          <span className="f95-ctry">
+                            {chosenCountry.flag}
+                            {chosenCountry.name}
+                          </span>
+                        ) : (
+                          <span className="f95-muted">{country || 'Pick'}</span>
+                        )}
+                      </button>
+                    )}
+                    {!isOtherCountry && (
+                      <span className="f95-combo__chev" aria-hidden="true">
+                        <AdminIcon name="chevron-down" className="adm-icon--sm" />
                       </span>
-                    </button>
-                  </li>
-                ))}
-                <li role="option" aria-selected={false}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsOtherCountry(true);
-                      setIsCountryOpen(false);
-                      if (matchCountry(country)) setCountry('');
-                    }}
-                  >
-                    {OTHER_COUNTRY} (type a name)
-                  </button>
-                </li>
-              </ul>
-            )}
-            {renameFrom !== null && (
-              <div className="inv-rename inv-top__wide" data-testid="inv-rename-box">
-                <span className="inv-muted">Rename “{renameFrom}” on every lot to</span>
-                <span className="inv-cf__with-btn">
-                  <input className="inv-cf__input" value={renameTo} onChange={(e) => setRenameTo(e.target.value)} aria-label="New supplier name" />
-                  <button type="button" className="adm-btn adm-btn--sm" onClick={() => void handleRename()} disabled={isRenaming || renameTo.trim() === ''} data-testid="inv-rename-save">
-                    {isRenaming ? <span className="spinner" aria-hidden="true" /> : 'Rename'}
-                  </button>
-                  <button type="button" className="adm-btn adm-btn--sm adm-btn--ghost" onClick={() => setRenameFrom(null)}>
-                    Cancel
-                  </button>
-                </span>
-              </div>
-            )}
-          </>
-        )}
-        <label className="inv-cf">
-          <span className="inv-cf__label">Date</span>
-          <input className="inv-cf__input" type="date" value={lotDate} onChange={(e) => setLotDate(e.target.value)} aria-label="Lot date" />
-        </label>
-        {!isOpening && (
-          <div className="inv-cf">
-            <span className="inv-cf__label">Currency · rate</span>
-            <span className="inv-cf__pair">
-              <select className="inv-cf__input" value={currency} onChange={(e) => setCurrency(e.target.value as LotCurrency)} aria-label="Currency">
-                {LOT_CURRENCIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="inv-cf__input"
-                inputMode="decimal"
-                value={currency === 'BDT' ? '1' : rate}
-                onChange={(e) => setRate(e.target.value)}
-                disabled={currency === 'BDT'}
-                aria-label={`Taka for 1 ${currency}`}
-              />
-            </span>
-          </div>
-        )}
-      </div>
+                    )}
+                    {isCountryOpen && (
+                      <div className="f95-pop" role="listbox" aria-label="Country" data-testid="inv-country-list">
+                        {COUNTRIES.map((c) => (
+                          <div
+                            key={c.name}
+                            role="option"
+                            aria-selected={chosenCountry?.name === c.name}
+                            className={`f95-pop__row${chosenCountry?.name === c.name ? ' f95-pop__row--on' : ''}`}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              countryByHand.current = true;
+                              setCountry(c.name);
+                              setIsCountryOpen(false);
+                            }}
+                          >
+                            <span className="f95-ctry">
+                              {c.flag}
+                              {c.name}
+                            </span>
+                          </div>
+                        ))}
+                        <div
+                          role="option"
+                          aria-selected={false}
+                          className="f95-pop__row"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setIsOtherCountry(true);
+                            setIsCountryOpen(false);
+                            if (matchCountry(country)) setCountry('');
+                          }}
+                        >
+                          {OTHER_COUNTRY} (type a name)
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
-      <div className="adm-ocard inv-prod" data-testid="inv-products">
-        <div className="inv-prod__head">
-          <h2 className="inv-prod__title">Products ({items.length})</h2>
-          <span className="inv-muted">Qty · Buying price · Expiry</span>
-        </div>
-        {items.map((item) => {
-          const inUnits = item.packSize > 1 && item.entryUnit === 'unit';
-          const per = inUnits ? item.stockUnit : item.packSize > 1 ? 'pack' : 'pc';
-          const badExpiry = expiryFromText(item.expiry) === null;
-          const index = items.indexOf(item);
-          const row = hasOtherCosts && preview?.ok ? preview.rows[index] : null;
-          return (
-            <div key={item.key} className="inv-prow" data-testid="inv-item">
-              <div className="inv-prow__name">
-                <span>{item.label}</span>
-                <button type="button" className="inv-prow__x" aria-label={`Remove ${item.label}`} onClick={() => setItems((l) => l.filter((x) => x.key !== item.key))}>
-                  <AdminIcon name="close" className="adm-icon--sm" />
-                </button>
-              </div>
-              <div className="inv-prow__fields">
-                <input
-                  className="inv-cf__input"
-                  inputMode="numeric"
-                  value={item.qty}
-                  onChange={(e) => patchItem(item.key, { qty: e.target.value })}
-                  aria-label={`Qty of ${item.label}`}
-                  placeholder="Qty"
-                />
-                <input
-                  className="inv-cf__input"
-                  inputMode="decimal"
-                  value={item.price}
-                  onChange={(e) => patchItem(item.key, { price: e.target.value })}
-                  aria-label={`Buying price per ${per} of ${item.label} (${money})`}
-                  placeholder={`${money} / ${per}`}
-                />
-                <input
-                  className={`inv-cf__input${badExpiry ? ' inv-cf__input--bad' : ''}`}
-                  inputMode="numeric"
-                  value={item.expiry}
-                  onChange={(e) => patchItem(item.key, { expiry: e.target.value })}
-                  aria-label={`Expiry of ${item.label} (MM/YYYY)`}
-                  aria-invalid={badExpiry}
-                  placeholder="MM/YYYY"
-                />
-              </div>
-              {(item.packSize > 1 || row) && (
-                <p className="inv-prow__sub inv-muted">
-                  {item.packSize > 1 && (
-                    <select
-                      className="inv-prow__unit"
-                      value={item.entryUnit}
-                      onChange={(e) => patchItem(item.key, { entryUnit: e.target.value as EntryUnit })}
-                      aria-label={`Enter ${item.label} in`}
-                      data-testid="inv-entry-unit"
+                  <label>
+                    <span className="f95-label">Date</span>
+                    <input className="f95-field f95-input" type="date" value={lotDate} onChange={(e) => setLotDate(e.target.value)} aria-label="Lot date" />
+                  </label>
+                </div>
+
+                <div className="f95-recent" data-testid="f95-recent">
+                  {recentSuppliers.length > 0 && <span className="f95-label f95-label--inline">Recent</span>}
+                  {recentSuppliers.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className={`f95-chip${name.toLowerCase() === typed.toLowerCase() ? ' f95-chip--on' : ''}`}
+                      onClick={() => chooseSupplier(name)}
+                      data-testid="f95-recent-chip"
                     >
-                      <option value="pack">in packs of {item.packSize} {item.stockUnit}</option>
-                      <option value="unit">in loose {item.stockUnit}</option>
-                    </select>
+                      {name}
+                    </button>
+                  ))}
+                  {isAdmin && currentSupplier && (
+                    <button type="button" className="f95-chip" onClick={() => setIsRenameOpen(true)} data-testid="inv-supplier-rename">
+                      <AdminIcon name="edit" className="adm-icon--sm" />
+                      Rename {currentSupplier.name}
+                    </button>
                   )}
-                  {row && (
-                    <span data-testid="inv-item-calc">
-                      {taka2(row.buyUnitBdt)} + other {taka2(row.otherUnitBdt)} = <b>{taka2(row.landedUnitBdt)}</b> per {item.packSize > 1 ? item.stockUnit : 'pc'}
-                    </span>
-                  )}
-                </p>
-              )}
-            </div>
-          );
-        })}
-
-        <div className="search-bar inv-prod__search">
-          <AdminIcon name="search" className="search-bar__icon" />
-          <input
-            type="search"
-            className="search-bar__input"
-            placeholder="Search product to add…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            autoComplete="off"
-            aria-label="Search product to add"
-          />
-        </div>
-        {results.length > 0 && (
-          <ul className="picker-sheet__list" data-testid="inv-picker">
-            {results.map((u) => (
-              <li key={`${u.product_id}:${u.variant_id ?? ''}`}>
-                <button type="button" className="picker-sheet__row" onClick={() => addItem(u)}>
-                  <span className="picker-sheet__row-label">
-                    {unitName(u)}
-                    <span className="picker-sheet__row-sub">
-                      {u.sku}
-                      {u.pack_size > 1 ? ` · pack of ${u.pack_size} ${u.stock_unit}` : ''}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <input ref={fileRef} type="file" accept=".xlsx,.csv,text/csv" hidden onChange={(e) => void handleImport(e.target.files?.[0])} data-testid="inv-import-input" />
-        <button type="button" className="adm-btn adm-btn--ghost inv-prod__import" onClick={() => fileRef.current?.click()} disabled={isImporting} data-testid="inv-import">
-          {isImporting ? <span className="spinner" aria-hidden="true" /> : <AdminIcon name="import" className="adm-icon--sm" />} Import from Excel
-        </button>
-        <p className="inv-muted inv-prod__help">
-          <button type="button" className="inv-link" onClick={() => void handleTemplate()} data-testid="inv-template">
-            Download the template
-          </button>
-          , fill Qty, Buying price and Expiry for what you bought, upload it (.xlsx or .csv).
-        </p>
-        {importProblems.length > 0 && (
-          <div className="inv-issues inv-issues--bad" data-testid="inv-import-problems" role="alert">
-            <p>
-              <b>
-                {importProblems.length} row{importProblems.length === 1 ? '' : 's'} not added
-              </b>
-            </p>
-            <ul>
-              {importProblems.map((p) => (
-                <li key={`${p.row}-${p.name}`}>
-                  Row {p.row} · {p.name}: {p.reason}
-                </li>
-              ))}
-            </ul>
-            <button type="button" className="inv-link" onClick={() => setImportProblems([])}>
-              Hide
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="inv-total" data-testid="inv-lot-total">
-        <span>Lot total · {totalUnits}</span>
-        <b>{preview === null ? '—' : preview.ok && landedPaisa !== null ? takaExact(landedPaisa) : '—'}</b>
-      </div>
-      {preview && !preview.ok && (
-        <p className="inv-error" role="alert">
-          {preview.error}
-        </p>
-      )}
-
-      <details className="adm-ocard inv-more" data-testid="inv-more">
-        <summary>
-          More: {isOpening ? 'notes' : 'other costs, source, notes, payments'}
-          {!isOpening && costs.length > 0 ? ` · ${costs.length} cost${costs.length === 1 ? '' : 's'}` : ''}
-        </summary>
-        <div className="inv-stack">
-          {!isOpening && (
-            <>
-              <h3 className="inv-more__title">Other costs (shared by buy price)</h3>
-              {costs.map((c) => (
-                <div key={c.key} className="inv-prow__fields inv-cost" data-testid="inv-cost-other">
-                  <input className="inv-cf__input" inputMode="decimal" value={c.amount} onChange={(e) => patchCost(c.key, { amount: e.target.value })} aria-label="Other cost amount" placeholder="৳ amount" />
-                  <input className="inv-cf__input" type="date" value={c.date} onChange={(e) => patchCost(c.key, { date: e.target.value })} aria-label="Cost date" />
-                  <span className="inv-cf__with-btn">
-                    <input className="inv-cf__input" value={c.note} onChange={(e) => patchCost(c.key, { note: e.target.value })} placeholder="Customs…" aria-label="Cost note" />
-                    <button type="button" className="inv-cf__icon" aria-label="Remove cost" onClick={() => setCosts((l) => l.filter((x) => x.key !== c.key))}>
-                      <AdminIcon name="close" className="adm-icon--sm" />
+                  <span className="f95-recent__end">
+                    {currency} · rate {effectiveRate}
+                    <button type="button" className="f95-link f95-link--mut" onClick={() => setIsRateOpen((v) => !v)} aria-expanded={isRateOpen} data-testid="f95-rate-change">
+                      change
                     </button>
                   </span>
                 </div>
+                {isRateOpen && (
+                  <div className="f95-rate">
+                    <label>
+                      <span className="f95-label">Currency</span>
+                      <select className="f95-field f95-input" value={currency} onChange={(e) => setCurrency(e.target.value as LotCurrency)} aria-label="Currency">
+                        {LOT_CURRENCIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span className="f95-label">Taka for 1 {currency}</span>
+                      <input
+                        className="f95-field f95-input"
+                        inputMode="decimal"
+                        value={currency === 'BDT' ? '1' : rate}
+                        onChange={(e) => setRate(e.target.value)}
+                        disabled={currency === 'BDT'}
+                        aria-label={`Taka for 1 ${currency}`}
+                      />
+                    </label>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* ------------------------------------------------- 2. Products */}
+          <div className="f95-sec f95-sec--products" data-testid="inv-products">
+            <SectionHead
+              icon="box"
+              title="Products"
+              sub={items.length === 0 ? 'Search to add what you bought' : `${productCount} product${productCount === 1 ? '' : 's'} · ${totalUnits}`}
+              end={
+                <>
+                  <input ref={fileRef} type="file" accept=".xlsx,.csv,text/csv" hidden onChange={(e) => void handleImport(e.target.files?.[0])} data-testid="inv-import-input" />
+                  <button type="button" className="f95-link" onClick={() => fileRef.current?.click()} disabled={isImporting} data-testid="inv-import">
+                    {isImporting ? 'Reading…' : 'Import from Excel'}
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button type="button" className="f95-link f95-link--mut" onClick={() => void handleTemplate()} data-testid="inv-template">
+                    template
+                  </button>
+                </>
+              }
+            />
+            <div
+              className="f95-search"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsResultsOpen(false);
+              }}
+            >
+              <span className="f95-search__icon" aria-hidden="true">
+                <AdminIcon name="search" className="adm-icon--sm" />
+              </span>
+              <input
+                ref={searchRef}
+                type="search"
+                className="f95-field f95-input"
+                placeholder="Search product to add…"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setResultIndex(0);
+                  setIsResultsOpen(true);
+                }}
+                onFocus={() => setIsResultsOpen(true)}
+                onKeyDown={onSearchKey}
+                role="combobox"
+                aria-expanded={isResultsOpen && results.length > 0}
+                aria-controls="f95-results"
+                aria-autocomplete="list"
+                autoComplete="off"
+                aria-label="Search product to add"
+              />
+              {isResultsOpen && results.length > 0 && (
+                <div className="f95-pop" role="listbox" id="f95-results" aria-label="Products" data-testid="inv-picker">
+                  {results.map((u, index) => {
+                    const last = lastBuyPerUnit.get(unitKey(u.product_id, u.variant_id));
+                    return (
+                      <div
+                        key={unitKey(u.product_id, u.variant_id)}
+                        role="option"
+                        aria-selected={index === resultIndex}
+                        className={`f95-pop__row${index === resultIndex ? ' f95-pop__row--on' : ''}`}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setResultIndex(index)}
+                        onClick={() => addItem(u)}
+                        data-testid="inv-picker-row"
+                      >
+                        <Thumb url={thumbs.get(unitKey(u.product_id, u.variant_id)) ?? null} name={u.product_name} />
+                        <span className="f95-pop__main">
+                          <span className="f95-pop__name">{displayName(u)}</span>
+                          <span className="f95-pop__sub">
+                            {u.sku}
+                            {u.pack_size > 1 ? ` · pack of ${u.pack_size} ${u.stock_unit}` : ''}
+                          </span>
+                        </span>
+                        {last !== undefined && <span className="f95-pop__end f95-muted">last bought {moneyText(Math.round(last * u.pack_size * 100) / 100)}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="f95-list">
+              <div className="f95-row f95-row--head" aria-hidden="true">
+                <span>Product</span>
+                <span>Qty</span>
+                <span>Buying price</span>
+                <span>Expiry</span>
+                <span>Cost per pc</span>
+                <span />
+              </div>
+              {shownItems.length === 0 && <p className="f95-empty">No products yet. Search above, or import from Excel.</p>}
+              {shownItems.map((item) => {
+                const inUnits = item.packSize > 1 && item.entryUnit === 'unit';
+                const per = inUnits ? item.stockUnit : item.packSize > 1 ? 'pack' : 'pc';
+                const index = items.indexOf(item);
+                const row = preview?.ok ? preview.rows[index] : null;
+                const noPrice = item.price.trim() === '';
+                const last = lastBuyPerUnit.get(unitKey(item.productId, item.variantId));
+                const lastShown = last !== undefined ? Math.round(last * (inUnits ? 1 : item.packSize) * 100) / 100 : null;
+                const { month, year } = expiryParts(item.expiry);
+                const badExpiry = expiryFromText(item.expiry) === null;
+                const years = Array.from({ length: 7 }, (_, i) => String(thisYear + i));
+                if (year && !years.includes(year)) years.unshift(year);
+                const qtyNumber = Number(item.qty);
+                const isNew = item.key === newestKey;
+                return (
+                  <div key={item.key} className={`f95-row${isNew ? ' f95-row--new' : ''}`} data-testid="inv-item" data-new={isNew ? 'true' : undefined}>
+                    <div className="f95-name">
+                      <Thumb url={thumbs.get(unitKey(item.productId, item.variantId)) ?? null} name={item.display} />
+                      <div className="f95-name__text">
+                        <div className="f95-name__label" title={item.display}>
+                            {item.display}
+                          </div>
+                        <div className="f95-name__sub">
+                          {isNew && <span className="f95-new-tag">Just added</span>}
+                          <span>{noPrice ? 'No price yet' : lastShown !== null ? `Last bought ${moneyText(lastShown)}` : 'First time bought'}</span>
+                          {item.packSize > 1 && (
+                            <select
+                              className="f95-unit"
+                              value={item.entryUnit}
+                              onChange={(e) => patchItem(item.key, { entryUnit: e.target.value as EntryUnit })}
+                              aria-label={`Enter ${item.label} in`}
+                              data-testid="inv-entry-unit"
+                            >
+                              <option value="pack">in packs of {item.packSize} {item.stockUnit}</option>
+                              <option value="unit">in loose {item.stockUnit}</option>
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <span className="f95-cell-label">Qty{inUnits ? ` (${item.stockUnit})` : ''}</span>
+                      <div className="f95-step">
+                        <button
+                          type="button"
+                          aria-label={`One less ${item.label}`}
+                          onClick={() => patchItem(item.key, { qty: String(Number.isFinite(qtyNumber) && qtyNumber > 1 ? Math.floor(qtyNumber) - 1 : 1) })}
+                        >
+                          −
+                        </button>
+                        <input
+                          inputMode="numeric"
+                          value={item.qty}
+                          onChange={(e) => patchItem(item.key, { qty: e.target.value })}
+                          aria-label={`Qty of ${item.label}`}
+                          placeholder="Qty"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`One more ${item.label}`}
+                          onClick={() => patchItem(item.key, { qty: String(Number.isFinite(qtyNumber) && qtyNumber >= 0 ? Math.floor(qtyNumber) + 1 : 1) })}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <span className="f95-cell-label">Buying price / {per}</span>
+                      <div className={`f95-money${money.length > 1 ? ' f95-money--code' : ''}`}>
+                        <span aria-hidden="true">{money}</span>
+                        <input
+                          className={`f95-field f95-input${noPrice ? ' f95-field--bad' : ''}`}
+                          inputMode="decimal"
+                          value={item.price}
+                          onChange={(e) => patchItem(item.key, { price: e.target.value })}
+                          aria-label={`Buying price per ${per} of ${item.label} (${money})`}
+                          placeholder="price?"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <span className="f95-cell-label">Expiry</span>
+                      <div className="f95-exp">
+                        <select
+                          className={`f95-field f95-input${badExpiry ? ' f95-field--bad' : ''}`}
+                          value={month}
+                          onChange={(e) => patchItem(item.key, { expiry: expiryJoin(e.target.value, year) })}
+                          aria-label={`Expiry month of ${item.label}`}
+                          aria-invalid={badExpiry}
+                        >
+                          <option value="">Mon</option>
+                          {MONTHS.map((m, i) => (
+                            <option key={m} value={String(i + 1).padStart(2, '0')}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className={`f95-field f95-input${badExpiry ? ' f95-field--bad' : ''}`}
+                          value={year}
+                          onChange={(e) => patchItem(item.key, { expiry: expiryJoin(month, e.target.value) })}
+                          aria-label={`Expiry year of ${item.label}`}
+                          aria-invalid={badExpiry}
+                        >
+                          <option value="">Year</option>
+                          {years.map((y) => (
+                            <option key={y} value={y}>
+                              {y}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="f95-per" data-testid="inv-item-calc">
+                      <span className="f95-cell-label">Cost per {item.packSize > 1 ? item.stockUnit : 'pc'}</span>
+                      {row && !noPrice ? (
+                        <>
+                          {moneyText(Math.round(row.landedUnitBdt * 100) / 100)}
+                          <small>
+                            {moneyText(Math.round(row.buyUnitBdt * 100) / 100).replace('৳', '')} + {moneyText(Math.round(row.otherUnitBdt * 100) / 100).replace('৳', '')} other
+                          </small>
+                        </>
+                      ) : (
+                        <span className="f95-muted">—</span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="f95-x"
+                      aria-label={`Remove ${item.label}`}
+                      onClick={() => {
+                        setItems((l) => l.filter((x) => x.key !== item.key));
+                        setAddedOrder((order) => order.filter((k) => k !== item.key));
+                      }}
+                    >
+                      <AdminIcon name="close" className="adm-icon--sm" />
+                    </button>
+                  </div>
+                );
+              })}
+              <div className="f95-foot">
+                <span className="f95-muted">Products total</span>
+                <b data-testid="f95-products-total">{productsPaisa !== null ? moneyText(productsPaisa / 100) : '—'}</b>
+              </div>
+            </div>
+            {importProblems.length > 0 && (
+              <div className="inv-issues inv-issues--bad f95-issues" data-testid="inv-import-problems" role="alert">
+                <p>
+                  <b>
+                    {importProblems.length} row{importProblems.length === 1 ? '' : 's'} not added
+                  </b>
+                </p>
+                <ul>
+                  {importProblems.map((p) => (
+                    <li key={`${p.row}-${p.name}`}>
+                      Row {p.row} · {p.name}: {p.reason}
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" className="inv-link" onClick={() => setImportProblems([])}>
+                  Hide
+                </button>
+              </div>
+            )}
+            {preview && !preview.ok && (
+              <p className="f95-error" role="alert">
+                {preview.error}
+              </p>
+            )}
+          </div>
+
+          {/* ---------------------------------------------- 3. Other costs */}
+          {!isOpening && (
+            <div className="f95-sec f95-sec--costs" data-testid="f95-costs">
+              <SectionHead icon="briefcase" title="Other costs" sub="Shared across the products by their price" />
+              <div className="f95-chips">
+                {COST_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className="f95-chip"
+                    onClick={() => setCosts((l) => [...l, { key: nextKey(), amount: '', date: lotDate || dhakaToday(), note: chip === 'Other' ? '' : chip }])}
+                    data-testid={chip === 'Other' ? 'inv-add-other-cost' : undefined}
+                  >
+                    + {chip}
+                  </button>
+                ))}
+              </div>
+              {costs.map((c) => (
+                <div key={c.key} className="f95-cost" data-testid="inv-cost-other">
+                  <input className="f95-field f95-input" value={c.note} onChange={(e) => patchCost(c.key, { note: e.target.value })} placeholder="What (customs…)" aria-label="Cost note" />
+                  <div className="f95-money">
+                    <span aria-hidden="true">৳</span>
+                    <input className="f95-field f95-input" inputMode="decimal" value={c.amount} onChange={(e) => patchCost(c.key, { amount: e.target.value })} aria-label="Other cost amount" placeholder="amount" />
+                  </div>
+                  <input className="f95-field f95-input" type="date" value={c.date} onChange={(e) => patchCost(c.key, { date: e.target.value })} aria-label="Cost date" />
+                  <button type="button" className="f95-x" aria-label="Remove cost" onClick={() => setCosts((l) => l.filter((x) => x.key !== c.key))}>
+                    <AdminIcon name="close" className="adm-icon--sm" />
+                  </button>
+                </div>
               ))}
-              <button
-                type="button"
-                className="adm-btn adm-btn--ghost adm-btn--sm"
-                onClick={() => setCosts((l) => [...l, { key: nextKey(), amount: '', date: dhakaToday(), note: '' }])}
-                data-testid="inv-add-other-cost"
-              >
-                <AdminIcon name="plus" className="adm-icon--sm" /> Add other cost
-              </button>
-              <label className="inv-cf">
-                <span className="inv-cf__label">Source</span>
-                <select className="inv-cf__input" value={source} onChange={(e) => setSource(e.target.value as LotSourceType)} aria-label="Source">
-                  <option value="import">Import (brought from abroad)</option>
-                  <option value="wholesale">Wholesale (bought here)</option>
-                  <option value="local">Local</option>
-                </select>
-              </label>
-              <label className="inv-check">
+              <label className="f95-check">
                 <input type="checkbox" checked={costsPending} onChange={(e) => setCostsPending(e.target.checked)} />
                 Costs pending (some bills have not arrived yet)
               </label>
-            </>
-          )}
-          <label className="inv-cf">
-            <span className="inv-cf__label">Notes</span>
-            <textarea className="inv-cf__input inv-cf__area" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
-          </label>
-          {!isOpening && (
-            <div data-testid="inv-lot-paid">
-              <h3 className="inv-more__title">Paid for this lot</h3>
-              <LotPaymentRows drafts={payDrafts} accounts={payAccounts} onChange={setPayDrafts} landed={landedPaisa !== null ? landedPaisa / 100 : null} />
+              <p className="f95-label f95-gap">
+                Receipts
+              </p>
+              {lotId ? <LotReceipts lotId={lotId} /> : <p className="f95-sub">Add receipts after the lot is saved (on the lot page).</p>}
             </div>
           )}
-          <h3 className="inv-more__title">Receipts</h3>
-          {lotId ? <LotReceipts lotId={lotId} /> : <p className="inv-muted">Add receipts after the lot is saved (on the lot page).</p>}
-        </div>
-      </details>
 
-      {saveError && (
-        <p className="inv-error" role="alert" data-testid="inv-save-error">
-          {saveError}
-        </p>
-      )}
-      <div className="inv-actions">
-        <button type="button" className="adm-btn adm-btn--primary adm-btn--lg" onClick={() => void handleSave()} disabled={isSaving} data-testid="inv-save-lot">
-          {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save lot'}
-        </button>
-        <button type="button" className="adm-btn adm-btn--ghost adm-btn--lg" onClick={onBack}>
-          Cancel
-        </button>
+          {/* --------------------------------------------------- 4. Payment */}
+          {!isOpening && (
+            <div className="f95-sec f95-sec--pay" data-testid="inv-lot-paid">
+              <SectionHead
+                icon="card"
+                title={`Payment to ${supplierLabel}`}
+                sub="What you paid for this lot today"
+                end={
+                  <button type="button" className="f95-link f95-link--mut" onClick={() => setIsNotesOpen((v) => !v)} aria-expanded={isNotesOpen} data-testid="f95-notes-toggle">
+                    Notes · {isNotesOpen ? 'hide' : notes.trim() !== '' || source !== 'import' ? 'show' : 'add'}
+                  </button>
+                }
+              />
+              {payMode === 'multi' ? (
+                <>
+                  <p className="f95-sub f95-gap-under">
+                    This lot was paid in more than one payment. Change them here.
+                  </p>
+                  <LotPaymentRows drafts={payDrafts} accounts={payAccounts} onChange={setPayDrafts} landed={landed} />
+                </>
+              ) : (
+                <>
+                  <div className="f95-pay" role="group" aria-label="How you paid">
+                    <button
+                      type="button"
+                      className="f95-opt"
+                      aria-pressed={payMode === 'full'}
+                      onClick={() => {
+                        setPayMode('full');
+                        setPayFollowsTotal(true);
+                      }}
+                      data-testid="f95-pay-full"
+                    >
+                      <b>Paid in full</b>
+                      <small>{landed !== null ? `${moneyText(payMode === 'full' && !payFollowsTotal ? parseAmount(payAmount) ?? 0 : landed)} now` : 'The lot total now'}</small>
+                    </button>
+                    <button type="button" className="f95-opt" aria-pressed={payMode === 'later'} onClick={() => setPayMode('later')} data-testid="f95-pay-later">
+                      <b>Pay later</b>
+                      <small>Added to what you owe</small>
+                    </button>
+                    <button
+                      type="button"
+                      className="f95-opt"
+                      aria-pressed={payMode === 'part'}
+                      onClick={() => {
+                        if (payMode === 'full' && !payFollowsTotal) setPayFollowsTotal(true);
+                        setPayMode('part');
+                      }}
+                      data-testid="f95-pay-part"
+                    >
+                      <b>Part paid</b>
+                      <small>Enter the amount</small>
+                    </button>
+                  </div>
+                  {(payMode === 'full' || payMode === 'part') && (
+                    <div className="f95-paid">
+                      {payMode === 'part' && (
+                        <div className="f95-paid__amt">
+                          <span className="f95-label">Amount paid</span>
+                          <div className="f95-money">
+                            <span aria-hidden="true">৳</span>
+                            <input className="f95-field f95-input" inputMode="decimal" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} aria-label="Amount paid" placeholder="amount" />
+                          </div>
+                        </div>
+                      )}
+                      <div>
+                        <span className="f95-label">Paid from</span>
+                        {accountSeg}
+                      </div>
+                      <div className="f95-paid__date">
+                        <span className="f95-label">Paid on</span>
+                        <input className="f95-field f95-input" type="date" value={payDate} max={dhakaToday()} onChange={(e) => setPayDate(e.target.value)} aria-label="Date paid" />
+                      </div>
+                    </div>
+                  )}
+                  {payMode !== 'later' && (
+                    <button
+                      type="button"
+                      className="f95-link f95-link--mut f95-split"
+                      onClick={() => {
+                        setPayDrafts(currentPayDrafts());
+                        setPayMode('multi');
+                      }}
+                      data-testid="f95-pay-split"
+                    >
+                      Paid in more than one payment?
+                    </button>
+                  )}
+                </>
+              )}
+              {isNotesOpen && notesArea}
+            </div>
+          )}
+        </div>
+
+        {/* ---------------------------------------------------- summary */}
+        <aside className="f95-sum" aria-label="Lot summary" data-testid="f95-summary">
+          <div data-testid="inv-lot-total">
+            <div className="f95-sum__label">Landed total</div>
+            <div className="f95-sum__big" data-testid="f95-landed">
+              {landed !== null ? moneyText(landed) : '—'}
+            </div>
+            <div className="f95-sub">
+              {totalUnits} · {productCount} product{productCount === 1 ? '' : 's'}
+            </div>
+          </div>
+          <div className="f95-gap">
+            <div className="f95-sum__line">
+              <span className="f95-muted">Products</span>
+              <b>{productsPaisa !== null ? moneyText(productsPaisa / 100) : '—'}</b>
+            </div>
+            {!isOpening && (
+              <div className="f95-sum__line">
+                <span className="f95-muted">Other costs</span>
+                <b>{otherPaisa !== null ? moneyText(otherPaisa / 100) : '—'}</b>
+              </div>
+            )}
+            {!isOpening && (
+              <div className="f95-sum__line">
+                <span className="f95-muted">Paid to {supplierLabel}</span>
+                <b data-testid="f95-paid">{moneyText(paidNow)}</b>
+              </div>
+            )}
+          </div>
+          {!isOpening && (
+            <>
+              <div className="f95-bar" aria-hidden="true">
+                <i style={{ transform: `scaleX(${paidShare})` }} />
+              </div>
+              <div className="f95-sum__owed">
+                <span>Still owed to {supplierLabel}</span>
+                <b className={owedNow ? undefined : 'f95-sum__zero'} data-testid="f95-owed">
+                  {moneyText(owedNow ?? 0)}
+                </b>
+              </div>
+            </>
+          )}
+          {missingPrices > 0 && (
+            <p className="f95-warn" data-testid="f95-missing-price">
+              {missingPrices} product{missingPrices === 1 ? ' has' : 's have'} no buying price
+            </p>
+          )}
+          {saveError && (
+            <p className="f95-error" role="alert" data-testid="inv-save-error">
+              {saveError}
+            </p>
+          )}
+          <button type="button" className="f95-save" onClick={() => void handleSave()} disabled={isSaving} data-testid="inv-save-lot">
+            {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save lot'}
+          </button>
+          <button type="button" className="f95-cancel" onClick={onBack}>
+            Cancel
+          </button>
+        </aside>
       </div>
+
+      {isRenameOpen && currentSupplier?.id && (
+        <RenameSupplierDialog
+          supplierId={currentSupplier.id}
+          currentName={currentSupplier.name}
+          onClose={() => setIsRenameOpen(false)}
+          onRenamed={(newName, lots) => {
+            const oldName = currentSupplier.name;
+            setIsRenameOpen(false);
+            setSupplier(newName);
+            setSuppliers((list) => list.map((s) => (s.id === currentSupplier.id ? { ...s, name: newName } : s)));
+            setSupplierNames((list) => list.map((n) => (n.trim().toLowerCase() === oldName.trim().toLowerCase() ? newName : n)));
+            setLotsList((list) => list.map((l) => (l.supplier_id === currentSupplier.id ? { ...l, supplier: newName } : l)));
+            showToast(`Renamed to ${newName} (${lots} lot${lots === 1 ? '' : 's'})`);
+          }}
+        />
+      )}
     </section>
   );
 }

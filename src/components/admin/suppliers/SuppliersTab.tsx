@@ -11,6 +11,7 @@ import { addSupplier, deleteSupplierPayment, fetchPayAccounts, fetchSuppliersDat
 import { summarise, supplierCountry, totalOwed, type SupplierSummary } from '../../../lib/suppliers/summary';
 import type { PayAccount, SuppliersData } from '../../../lib/suppliers/types';
 import { ConfirmSheet } from '../OrderActionCards';
+import { RenameSupplierDialog } from '../inventory/RenameSupplierDialog';
 import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
 import { AddSupplierScreen, PayFormScreen, ReviewScreen, SupplierScreen, SuppliersListScreen, type PayDraft, type SupplierDraft } from './SupplierScreens';
 import '../../../styles/batch77-admin.css';
@@ -70,6 +71,7 @@ export function SuppliersTab() {
     keep: (answer) => answer.kind === 'ready',
   });
   const [deleting, setDeleting] = useState<{ id: string; amount: number } | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
 
   const state = load.data;
   const data = state?.kind === 'ready' ? state.data : null;
@@ -150,11 +152,24 @@ export function SuppliersTab() {
           onBack={back}
           onPay={() => open('pay', current.row.id, { from: 'supplier' })}
           onSetCountry={() => open('edit', current.row.id)}
+          onRename={() => setIsRenaming(true)}
           onDelete={(paymentId) => {
             const p = current.row.payments.find((x) => x.id === paymentId);
             if (p) setDeleting({ id: p.id, amount: p.amount });
           }}
         />
+        {isRenaming && (
+          <RenameSupplierDialog
+            supplierId={current.row.id}
+            currentName={current.row.name}
+            onClose={() => setIsRenaming(false)}
+            onRenamed={async (newName, lots) => {
+              setIsRenaming(false);
+              await load.reload();
+              showToast(`Renamed to ${newName} (${lots} ${lots === 1 ? 'lot' : 'lots'}) — written to the Activity Log`);
+            }}
+          />
+        )}
         <ConfirmSheet
           isOpen={deleting !== null}
           title={`Delete the payment of ${moneyText(deleting?.amount ?? 0)}?`}
