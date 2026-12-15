@@ -72,7 +72,7 @@ const LOT_COLUMNS =
 export async function fetchLots(): Promise<LoadState<LotSummary[]>> {
   const { data, error } = await supabase
     .from('lots')
-    .select(`${LOT_COLUMNS}, lot_items(qty, qty_remaining, unit_price_bdt, buy_value_bdt, alloc_other_paisa, product_id, variant_id)`)
+    .select(`${LOT_COLUMNS}, lot_items(qty, qty_remaining, unit_price_bdt, buy_value_bdt, alloc_other_paisa, product_id, variant_id, pack_size)`)
     .order('lot_date', { ascending: false })
     .order('code', { ascending: false });
   if (error) return fail(error);
@@ -194,9 +194,11 @@ export async function fetchSupplierNames(): Promise<string[]> {
   return [...names.values()].sort((a, b) => a.localeCompare(b));
 }
 
-/** Batch 45: renames a supplier on every lot that used the old name. */
-export async function renameSupplier(oldName: string, newName: string): Promise<Answer<number>> {
-  const { data, error } = await supabase.rpc('inventory_rename_supplier', { p_old: oldName, p_new: newName });
+/** Fix 95: renames one supplier (Super Admin only). Its lots show the new
+ *  name at once; a name another supplier already has is refused. Answers
+ *  how many lots carry the new name. */
+export async function renameSupplier(supplierId: string, newName: string): Promise<Answer<number>> {
+  const { data, error } = await supabase.rpc('supplier_rename', { p_id: supplierId, p_name: newName });
   if (error) return { ok: false, error: message(error) };
   return { ok: true, data: num(data) };
 }

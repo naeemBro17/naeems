@@ -100,7 +100,8 @@ test('New lot at 390 px: compact rows (Qty · Buying price · Expiry), typing ke
   const search = page.getByLabel('Search product to add');
   await expect(search).toBeVisible({ timeout: 20_000 });
   await search.fill(unit!.product_name.slice(0, 20));
-  await page.getByTestId('inv-picker').locator('.picker-sheet__row').filter({ hasText: unit!.product_name }).first().click();
+  // Fix 95: results are a floating list (role option rows).
+  await page.getByTestId('inv-picker').getByTestId('inv-picker-row').filter({ hasText: unit!.product_name }).first().click();
   const row = page.getByTestId('inv-item');
   await expect(row).toHaveCount(1);
   const price = row.getByLabel(/Buying price per/);
@@ -108,23 +109,28 @@ test('New lot at 390 px: compact rows (Qty · Buying price · Expiry), typing ke
   await page.keyboard.type('1250.50');
   await expect(price).toBeFocused();
   await expect(price).toHaveValue('1250.50');
-  await row.getByLabel(/Expiry of/).fill('03/2027');
+  // Fix 95: expiry is a Month and a Year dropdown (same value as 03/2027).
+  await row.getByLabel(/Expiry month of/).selectOption('03');
+  await row.getByLabel(/Expiry year of/).selectOption('2027');
   await expect(page.getByTestId('inv-lot-total')).toContainText('৳1,250.50');
-  // The three fields sit on one row.
-  const boxes = await row.locator('.inv-prow__fields input').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-  expect(new Set(boxes).size).toBe(1);
-  // Only one orange element: Save lot.
+  // Fix 95 at phone width: Qty | Buying price on one row, Expiry | Cost per pc on the next.
+  const tops = await row.locator(':scope > div').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(Math.abs(tops[1] - tops[2])).toBeLessThan(12);
+  expect(Math.abs(tops[3] - tops[4])).toBeLessThan(12);
+  // Only one orange element: Save lot (Fix 95's Save lot uses the
+  // approved #ff7a45, so both shades of the brand orange count).
   const orange = await page.evaluate(() => {
-    const or = getComputedStyle(document.documentElement).getPropertyValue('--adm-or').trim();
     const probe = document.createElement('div');
-    probe.style.color = or || '#f2592a';
     document.body.appendChild(probe);
-    const target = getComputedStyle(probe).color;
+    const targets = ['#ff7a45', getComputedStyle(document.documentElement).getPropertyValue('--adm-or').trim() || '#f2592a'].map((c) => {
+      probe.style.color = c;
+      return getComputedStyle(probe).color;
+    });
     probe.remove();
     return [...document.querySelectorAll('section.inv *')].filter((el) => {
       const s = getComputedStyle(el);
       const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && (s.backgroundColor === target || s.color === target);
+      return r.width > 0 && r.height > 0 && (targets.includes(s.backgroundColor) || targets.includes(s.color));
     }).length;
   });
   expect(orange).toBe(1);
@@ -158,7 +164,8 @@ test('Import from Excel: 15 good rows go into the form (nothing saved); an unkno
   await expect(problems).toContainText('2 rows not added');
   await expect(problems).toContainText('Product not found');
   await expect(problems).toContainText('Expiry "13/2027"');
-  await expect(page.getByTestId('inv-item').nth(14).getByLabel(/Expiry of/)).toHaveValue('06/2027');
+  await expect(page.getByTestId('inv-item').nth(14).getByLabel(/Expiry month of/)).toHaveValue('06');
+  await expect(page.getByTestId('inv-item').nth(14).getByLabel(/Expiry year of/)).toHaveValue('2027');
   await shot(page, '02-new-lot-15-products-from-excel.png');
 });
 

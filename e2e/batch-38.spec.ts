@@ -363,7 +363,7 @@ test('Part 3: screens at phone width — lots list, new lot with preview, lot de
   const stockBefore = await testStock();
   await adminAt(page, '?tab=inventory');
   await expect(page.getByRole('heading', { name: 'Inventory', exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('inv-mode-note')).toContainText('Inventory mode: Off');
+  await expect(page.getByTestId('inv-mode-note')).toContainText('Mode: Off');
   await expect(page.getByTestId('inv-lots')).toContainText(`${TEST_SUPPLIER} Sydney`);
   await noSideScroll(page);
   await page.screenshot({ path: `${SHOTS}/01-lots-list.png`, fullPage: true });
