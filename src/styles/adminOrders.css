@@ -424,6 +424,18 @@
     flex: 1 1 0;
     min-width: 0;
   }
+
+  /* Fix 94: three menus on one 360 px line cut their words ("All payme").
+     The status menu (with its counts) gets its own line; source and
+     payment share the next one, each wide enough for every choice. */
+  .adm-orders .adm-filter-row > select.adm-orders__status {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .adm-orders .adm-filter-row > select.adm-orders__source {
+    max-width: none;
+  }
 }
 
 /* ------------------------------------------------------------------

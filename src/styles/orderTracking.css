@@ -665,3 +665,75 @@
 .ot-steps .ot-step::before {
   content: none;
 }
+
+/* --- Fix 94: the customer's balance page (/balance/<secret>) ---
+   Prices near-black and bold; the only orange is the WhatsApp button. */
+.bal-total__amount {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.bal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+  min-width: 0;
+}
+
+.bal-row:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.bal-row:last-child {
+  padding-bottom: 0;
+}
+
+.bal-row__head {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.bal-row__money {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.bal-row__money b,
+.bal-row__amount {
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.bal-row--earlier {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.bal-row__amount {
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.bal-note {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+  text-align: center;
+}

@@ -204,37 +204,73 @@ export function categoryShares<T extends { amount: number }>(rows: readonly T[])
 
 /* ------------------------------------------------------ due reminder */
 
+/** Fix 94: the reminder wording. {name} is the customer's first name,
+ *  {due} the amount without ৳, {link} their balance page (all unpaid
+ *  orders), {number} the shop's bKash / Nagad number (checkout's number). */
 export const DEFAULT_REMINDER_TEMPLATE =
-  "Hello {name},\nYou have Tk. {due} left to pay as on {date}.\nThank you!\nNaeem's - SkinScience\nView your orders: {link}";
+  "Hi {name}, this is NAEEM'S. A friendly reminder that ৳{due} is still due on your orders. You can see the details here: {link}\nYou can pay by bKash or Nagad to {number}. Thank you for shopping with us.";
+
+/** The template to use: the Settings text, or the default when it is empty
+ *  or still the old Kaarbar-style wording ("left to pay as on"). */
+export function reminderTemplate(saved: string | null | undefined): string {
+  const text = (saved ?? '').trim();
+  if (text === '' || /left to pay as on/i.test(text)) return DEFAULT_REMINDER_TEMPLATE;
+  return text;
+}
 
 /** "3,070" (Bangladeshi grouping, paisa only when there are any). */
 export function reminderAmount(amount: number): string {
   return moneyText(amount).replace('৳', '');
 }
 
+/** "Rahima" from "Rahima Akter" ("there" when there is no name). */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || 'there';
+}
+
+/** The line without the sentence holding `tag` (null when nothing is left). */
+function withoutSentence(line: string, tag: string): string | null {
+  if (!line.includes(tag)) return line;
+  const escaped = tag.replace(/[{}]/g, '\\$&');
+  const rest = line.replace(new RegExp(`[^.!?]*${escaped}[^.!?]*[.!?]?`, 'g'), '').trim();
+  return rest === '' ? null : rest;
+}
+
 /**
- * The reminder text from the Settings template. {name} {due} {date}
- * {link}; when there is no unpaid site order (only a previous balance),
- * every line holding {link} is left out.
+ * The reminder text from the Settings template. {name} (first name) {due}
+ * {date} {link} {number}; when there is no link, the sentence holding
+ * {link} is left out (the whole line when it holds nothing else), and
+ * the same for {number} when there is no payment number.
  */
 export function reminderMessage(
   template: string,
-  values: { name: string; due: number; date: string; link: string | null }
+  values: { name: string; due: number; date: string; link: string | null; number?: string }
 ): string {
-  const text = (template.trim() === '' ? DEFAULT_REMINDER_TEMPLATE : template).replace(/\r\n/g, '\n');
-  const lines = text.split('\n').filter((line) => values.link !== null || !line.includes('{link}'));
+  const number = (values.number ?? '').trim();
+  const text = reminderTemplate(template).replace(/\r\n/g, '\n');
+  const lines = text
+    .split('\n')
+    .map((line) => (values.link === null ? withoutSentence(line, '{link}') : line))
+    .map((line) => (line !== null && number === '' ? withoutSentence(line, '{number}') : line))
+    .filter((line): line is string => line !== null);
   return lines
     .join('\n')
-    .split('{name}').join(values.name.trim() || 'there')
+    .split('{name}').join(firstName(values.name))
     .split('{due}').join(reminderAmount(values.due))
     .split('{date}').join(dayText(values.date))
     .split('{link}').join(values.link ?? '')
+    .split('{number}').join(number)
     .trim();
 }
 
 /** The customer's own order page on this site (Batch 35 tracking). */
 export function customerOrderLink(origin: string, orderId: string): string {
   return `${origin.replace(/\/+$/, '')}/orders/${encodeURIComponent(orderId)}`;
+}
+
+/** Fix 94: the customer's balance page (every unpaid order), by its secret. */
+export function customerBalanceLink(origin: string, token: string): string {
+  return `${origin.replace(/\/+$/, '')}/balance/${encodeURIComponent(token)}`;
 }
 
 /** https://wa.me/8801…?text=… — null when the phone can't be used. */

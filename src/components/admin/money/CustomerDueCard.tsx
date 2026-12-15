@@ -6,8 +6,8 @@ import { useProducts } from '../../../contexts/ProductContext';
 import { copyToClipboard } from '../../../lib/clipboard';
 import { openExternal } from '../../../lib/expertLinks';
 import { dhakaToday } from '../../../lib/inventory/api';
-import { addDuePayment, deleteDuePayment, fetchCustomerDues, fetchCustomerHistory, recordReminder } from '../../../lib/money/api';
-import { customerOrderLink, dayText, moneyText, parseAmount, reminderMessage, reminderWhatsAppUrl } from '../../../lib/money/format';
+import { addDuePayment, deleteDuePayment, fetchCustomerDues, fetchCustomerHistory, fetchDueLink, recordReminder } from '../../../lib/money/api';
+import { customerBalanceLink, dayText, moneyText, parseAmount, reminderMessage, reminderWhatsAppUrl } from '../../../lib/money/format';
 import type { CustomerDue, CustomerMoneyHistory } from '../../../lib/money/types';
 import { usePayAccounts } from './LotPayments';
 import { ConfirmSheet } from '../OrderActionCards';
@@ -41,11 +41,17 @@ export function useDueReminder({
   const { settings } = useProducts();
   const [due, setDue] = useState<CustomerDue | null>(null);
   const [history, setHistory] = useState<CustomerMoneyHistory | null>(null);
+  const [token, setToken] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [dues, hist] = await Promise.all([fetchCustomerDues(), fetchCustomerHistory(customerKey, phone)]);
+    const [dues, hist, secret] = await Promise.all([
+      fetchCustomerDues(),
+      fetchCustomerHistory(customerKey, phone),
+      fetchDueLink(customerKey),
+    ]);
     setDue(dues.get(customerKey) ?? null);
     setHistory(hist);
+    setToken(secret);
   }, [customerKey, phone]);
 
   useEffect(() => {
@@ -55,10 +61,19 @@ export function useDueReminder({
   const previous = history?.previous_left ?? 0;
   const sitesDue = due?.order_due ?? orderDue;
   const total = sitesDue + previous;
-  // Batch 74: never a link to an old Kaarbar order (the customer can't open it).
+  // Batch 74: the history still notes the latest unpaid website order
+  // (never an old Kaarbar one).
   const orderId = reminderOrderId(sitesDue, due);
-  const link = orderId ? customerOrderLink(window.location.origin, orderId) : null;
-  const text = reminderMessage(settings.due_reminder_template ?? '', { name, due: total, date: dhakaToday(), link });
+  // Fix 94: the link opens the customer's balance page (every unpaid order,
+  // old Kaarbar dues as one earlier balance), by the customer's secret.
+  const link = token && total > 0 ? customerBalanceLink(window.location.origin, token) : null;
+  const text = reminderMessage(settings.due_reminder_template ?? '', {
+    name,
+    due: total,
+    date: dhakaToday(),
+    link,
+    number: settings.shop_bkash_number ?? '',
+  });
   const waUrl = reminderWhatsAppUrl(whatsappPhone || phone, text);
 
   const send = async () => {

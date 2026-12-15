@@ -43,6 +43,7 @@ import {
   ComboPage,
   OrdersListPage,
   OrderDetailPage,
+  BalancePage,
   WalletPage,
   MySkinPage,
   NotFoundPage,
@@ -199,6 +200,8 @@ export default function App() {
                           {/* Batch 72: My skin (signed-in customers; others go to /account). */}
                           <Route path="/my-skin" element={<MySkinPage />} />
                           <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+                          {/* Fix 94: the due reminder's link (every unpaid order of one customer). */}
+                          <Route path="/balance/:token" element={<BalancePage />} />
                           {/* Cart & checkout flow — see src/features/checkout. */}
                           <Route path="/cart" element={<CartPage />} />
                           <Route path="/checkout/delivery" element={<DeliveryDetailsPage />} />

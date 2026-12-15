@@ -1157,10 +1157,14 @@ header.adm-hero {
     border-bottom: 1px solid var(--adm-divider);
   }
 
+  /* Fix 94: a tile never shrinks below its own content (the amount in
+     full); when they do not all fit, they wrap to a second line instead
+     of cutting the number ("৳59,9(" at 1440 px). */
   .hd-today__tile,
   .hd-today__tile:last-child,
   .hd-today__tile:last-child:nth-child(even) {
-    flex: 1 1 160px;
+    flex: 1 0 auto;
+    min-width: 160px;
     border-right: 0;
     box-shadow: 1px 0 0 var(--adm-divider), 0 1px 0 var(--adm-divider);
   }

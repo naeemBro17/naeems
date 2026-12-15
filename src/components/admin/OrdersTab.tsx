@@ -2,8 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useNavigate } from 'react-router-dom';
 import { adminPath, isNewTabClick, openInNewTab } from '../../lib/adminPages';
 import { useUrlParam, useUrlParams } from '../../hooks/useUrlParams';
-import { formatTaka } from '../../lib/format';
-import { ORDER_SOURCE_LABELS, computeMonthlySummary, isKaarbarOrder } from '../../lib/manualOrders';
+import { ORDER_SOURCE_LABELS, isKaarbarOrder } from '../../lib/manualOrders';
 import {
   earliestListMonth,
   loadKaarbarOrders,
@@ -283,8 +282,6 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
     rememberScroll();
     navigate(adminPath.order(order.order_number), { state: { fromList: true } });
   };
-
-  const monthlySummary = useMemo(() => computeMonthlySummary(orders), [orders]);
 
   const monthOf = useMemo(() => new Map(orders.map((o) => [o.id, dhakaMonthKey(o.created_at)])), [orders]);
   const earliestMonth = useMemo(() => {
@@ -773,42 +770,6 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
           {filtered.length} of {orders.length} order{orders.length === 1 ? '' : 's'}
         </p>
       )}
-
-      <div className="admin-panel order-monthly-summary adm-orders__month">
-        <h3 className="admin-panel__title">This month</h3>
-        <div className="checkout-summary-card__row">
-          <span>Orders</span>
-          <span>{monthlySummary.orderCount}</span>
-        </div>
-        {/* Batch 25: money totals follow "See sales figures". */}
-        {canSeeSales && (
-          <>
-            <div className="checkout-summary-card__row">
-              <span>Total sales</span>
-              <span>{formatTaka(monthlySummary.totalSales)}</span>
-            </div>
-            <div className="checkout-summary-card__row">
-              <span>Discount given</span>
-              <span>{formatTaka(monthlySummary.totalDiscount)}</span>
-            </div>
-            <div className="checkout-summary-card__row">
-              <span>Free items (list value)</span>
-              <span>{formatTaka(monthlySummary.freeValue)}</span>
-            </div>
-          </>
-        )}
-        <div className="order-monthly-summary__sources">
-          {SOURCE_OPTIONS.filter((opt) => opt.value !== 'all').map((opt) => {
-            const count = monthlySummary.bySource[opt.value as Order['source']];
-            if (count === 0) return null;
-            return (
-              <span key={opt.value} className="status-badge status-badge--neutral">
-                {opt.label}: {count}
-              </span>
-            );
-          })}
-        </div>
-      </div>
 
       {printMode && selectedForPrint.size > 0 && (
         <BulkBar count={selectedForPrint.size} onClear={() => setSelectedForPrint(new Set())}>
