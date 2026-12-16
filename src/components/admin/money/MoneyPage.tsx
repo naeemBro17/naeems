@@ -5,12 +5,13 @@ import { useSwrLoad } from '../../../hooks/useSwrLoad';
 import { dhakaToday } from '../../../lib/inventory/api';
 import type { LoadState } from '../../../lib/payouts';
 import { fetchSummary } from '../../../lib/money/api';
-import { dayText, moneyText, periodRange, signedMoney, type PeriodKind } from '../../../lib/money/format';
+import { dayText, moneyText, paisaRounding, periodRange, signedMoney, type PeriodKind } from '../../../lib/money/format';
 import type { MoneyPosition, MoneySummary } from '../../../lib/money/types';
 import { AdminPageHeader, ChipRow, EmptyState, ListGroup, ListRow, SkeletonRows } from '../ui/AdminUi';
 import { PayoutsToPlace } from './AccountsView';
 import type { MoneyOpen } from './moneyNav';
 import { MissingCostNote } from '../inventory/MissingCostNote';
+import { PaisaRoundingLine } from './PaisaRoundingLine';
 
 /** Treat sub-paisa rounding as balanced. */
 function effectivelyBalanced(pos: MoneyPosition): boolean {
@@ -200,6 +201,7 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
                 {pos.first_wrong ? ` — first seen ${dayText(pos.first_wrong)}` : ''}
               </p>
             )}
+            {pos.balanced !== null && <PaisaRoundingLine pos={pos} />}
             {pos.balanced !== null && (
               <p className="inv-muted" data-testid="money-check-explain">
                 The site checks that what you have today equals your opening money plus every sale, cost and expense since. Green means
@@ -241,6 +243,7 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
                 <Line label="Count differences" value={pos.since_start.count_differences} sign="=" />
                 <Line label="Old sales changed later, parcels with no order (outside profit)" value={pos.outside} sign="=" />
                 {(pos.previous_corrections ?? 0) !== 0 && <Line label="Previous balances corrected later" value={pos.previous_corrections ?? 0} sign="=" />}
+                <Line label="Paisa rounding" value={paisaRounding(pos)} sign="=" />
                 <Line label="Should be" value={pos.expected ?? 0} sign="=" strong />
               </div>
             )}

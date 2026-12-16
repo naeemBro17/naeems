@@ -1,0 +1,184 @@
+FIX 99 - BALANCE CHECK COUNTS PAISA ROUNDING AS ITS OWN LINE
+Date: 17 Dec 2026. Branch: fix/fix-99-paisa-rounding. Version: 1.85.11
+(Fix 97 took 1.85.10 on its own branch, not yet merged into main).
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+What the Balance check was doing. The Money page compares "what you have minus what you owe"
+with "what it should be" (opening money + profit since). The two sides were ৳0.02 apart. The
+Fix 98 audit showed this was not a wrong record. It was rounding: the shop keeps a product's
+cost to 6 decimals in stock (e.g. ৳1,219.576667 a unit), but profit books each sold line's cost
+rounded to the paisa (৳1,219.58). The tiny leftovers ("crumbs") added up to ৳0.02 and would
+keep growing slowly.
+
+What changed. The Balance check now has one honest line, "Paisa rounding", like an
+accountant's rounding account. In one sentence: "Paisa rounding is the small change left over
+when a cost is split into whole paisa; it is counted openly instead of showing as a
+difference."
+
+In the database (function money_position(), migration-089):
+- The two stock totals (stock in lots, goods on orders not delivered yet) are no longer rounded
+  before they are added. They are rounded to the paisa only where they are shown.
+- The crumbs are added up and counted on the "should be" side:
+    * sold lines: the cost profit booked (rounded per line) minus what really left the lots;
+    * lot rows: units x stored unit cost minus what the lot row really cost.
+- The result also returns this amount as "rounding", so the page can show it.
+No data changed. No profit, stock, cost, payment, wallet, order or campaign figure changed.
+The way costs are rounded when orders are booked did not change. Inventory mode was not touched.
+
+On the Money page, Balance check box: under "All figures match" (or the red line) there is
+now one small grey line, "Paisa rounding ৳0.02", always shown (৳0.00 too). When it is not
+zero, a second grey line says "Tiny rounding from splitting costs. This is normal." In
+"Show the sums" there is a matching "Paisa rounding" line just above "Should be", so the sums
+on screen still add up (Has - owes ৳3,447.63 = Should be ৳3,447.63). No orange, no new card,
+and the green/red rule and its wording are unchanged.
+
+Tests:
+- e2e/sql/fix-99.sql + e2e/fix-99.spec.ts: inside a transaction that is always undone, two
+  made-up lots ("E2E F99"): A = 3 units, buying ৳3,000 + other costs ৳1,000
+  (৳1,333.333333 a unit); B = 4 units, buying ৳4,000 + other costs ৳0.02 (৳1,000.005 a unit).
+  One unit of A and four single units of B are sold on 5 delivered orders. Checked: the
+  difference stays within ±৳0.005 before, after the lots and after every sale; "rounding"
+  grows by the test's crumbs (+৳0.0167) and is not zero; still green; profit books ৳1,333.33
+  and 4 x ৳1,000.01; and with the old rule the difference would have moved by more than
+  ৳0.005. 18 checks, all pass.
+- src/lib/fix99.test.tsx (unit test): a missing "rounding" (old cached answer) is read as 0;
+  the line always shows two decimals (৳0.00 too); the helper only when there is rounding;
+  plain grey text only.
+- Screen captures (live numbers): reports/fix-99-screens/balance-check-{390,1280}-{dark,light}.png
+  and balance-check-sums-390-{dark,light}.png. The test also checks the line has the same grey
+  as the existing helper text and that the page does not scroll sideways.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+None needed. I applied it myself after a dry run passed.
+
+Migration file: supabase/migration-089-fix99-paisa-rounding.sql
+Undo file:      supabase/migration-089-fix99-paisa-rounding-undo.sql (the exact live text of
+                the function from before, taken with pg_get_functiondef).
+
+Dry run (one transaction, old function, then new function, then ROLLBACK):
+  difference ................ 0.02  -> 0.00
+  rounding .................. (new) -> 0.0208  (= sold lines +0.020427 + lots +0.000345)
+  balanced .................. false -> true
+  first_wrong ............... 15 Dec 2026 -> none
+  expected ("Should be") .... 3,447.61 -> 3,447.63  (moves by exactly the rounding line,
+                                                    which is now part of it; this is the point)
+  Every other value, unchanged to the paisa (31 keys), including:
+    accounts 1,16,270 | with Steadfast 12,522 | to receive 33,925 | previous balances 18,245
+    stock at landed cost 1,09,365.15 | goods on open orders 10,128.29 | have 3,00,455.44
+    to give 2,75,893.81 (investors 2,22,260, suppliers 50,966, courier 1,384.81, wallets 1,283,
+    others 0) | advances 0 | open orders 16,936 | sold without stock 4,178 | owe 2,97,007.81
+    net worth (has - owes) 3,447.63 | outside 180.06 | previous corrections 7,555 |
+    wallet corrections -1,000 | Steadfast reported 7,854 | accounts list, opening, profit since.
+  None of the shown totals that used the rounded stock sums moved (stock, goods, have,
+  net worth): the unrounded sums round to the same paisa today.
+
+Proof query (read only; must show 0.000000: sold-line crumbs + lot crumbs + the two
+stock-total roundings minus the old logged difference). Result in the dry run: 0.000000.
+
+  SELECT round(
+    (SELECT sum(round(c.unit_cost_bdt * oi.quantity, 2)) - sum(lx.cost)
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id
+       JOIN order_item_costs c ON c.order_item_id = oi.id
+       JOIN (SELECT x.order_item_id, sum((x.units - x.units_back) * li.landed_unit_cost_bdt) cost
+               FROM order_item_lots x JOIN lot_items li ON li.id = x.lot_item_id GROUP BY 1) lx
+         ON lx.order_item_id = oi.id
+      WHERE o.status = 'delivered' AND o.source <> 'kaarbar')
+  + (SELECT sum(li.qty * li.landed_unit_cost_bdt
+                - CASE WHEN li.buy_value_bdt > 0 THEN li.buy_value_bdt ELSE li.qty * li.unit_price_bdt END
+                - (li.alloc_other_paisa + li.alloc_weight_paisa)::numeric / 100) FROM lot_items li)
+  + (SELECT round(sum(qty_remaining * landed_unit_cost_bdt), 2) - sum(qty_remaining * landed_unit_cost_bdt)
+       FROM lot_items)
+  + (SELECT round(sum((x.units - x.units_back) * li.landed_unit_cost_bdt), 2)
+            - sum((x.units - x.units_back) * li.landed_unit_cost_bdt)
+       FROM order_item_lots x JOIN lot_items li ON li.id = x.lot_item_id JOIN orders o ON o.id = x.order_id
+      WHERE o.status IN ('pending','confirmed','shipped'))
+  - 0.02, 6) AS left_over;
+  (0.02 = the old function's difference. After Fix 99 the log holds 0.00, so this query only
+  proves the old ৳0.02; it is kept here as the record.)
+
+After applying (called once as the admin, as the Money page does):
+  difference 0.00 | rounding 0.0208 | balanced true | stock 1,09,365.15 | net worth 3,447.63 |
+  money_check_log for 17 Dec = 0.00.
+Function header unchanged: SECURITY DEFINER, search_path = public, plpgsql, returns jsonb, no
+arguments. Who may run it unchanged: only the database owner (the Money page reaches it through
+money_summary). Checked: anon = no, authenticated (any signed-in customer) = no.
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+Nothing from the task is left. The full "npm run verify" was not run, as the task said.
+
+Test results:
+- npm run build: passed, zero errors.
+- npm run verify:quick -- e2e/batch-62.spec.ts: build passed; e2e fix-99 2/2 passed;
+  e2e batch-62 21/21 passed; unit tests 1244 passed, 4 failed. The 4 failures were
+  "Test timed out in 5000ms" in PDF-drawing tests (batch43.smart, batch47, batch54.real,
+  statementPdf), which do not touch any Fix 99 code. Re-run on their own they timed out again
+  (the PC was slow); re-run with a 60-second limit all 42 tests in those files passed (the
+  slowest took 4.9 s, right at the 5 s limit). So they are slow, not broken. Suggestion below.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- The audit's sketch was right about the cost rule: Piece A copies profit's booking exactly
+  (inventory_item_costs: round(unit cost x quantity, 2); the sold-without-stock part
+  round(units x unit cost / pack size, 2), the same rule "Sold without stock" uses on the owe
+  side). I did not have to change it.
+- My first dry run used too strict a "does this line agree with its lots" filter (0.0001).
+  Products counted per ml / per g (big pack sizes) have slightly bigger sub-paisa gaps, so two
+  CeraVe refill lines were left out and "rounding" came to 0.0210 instead of 0.0208. Widened to
+  "agrees within 1 paisa"; then it matched the audit exactly. Caught before applying.
+- e2e/batch-62 checks "difference before the test is ৳0.00 (within ৳0.01)". With the live ৳0.02
+  it would have failed; now it passes again. No test expectation needed changing.
+- The admin Home page (DashboardTop / OwnerDashboard) shows only the green/red badge, not the
+  rounding line. That is intended: the line belongs in the Money page's Balance check.
+- Migration numbers: 088 is used three times (fix93, fix94, fix95). Not renumbered.
+- Still open from Fix 98 (not part of this fix): NM-10174 ৳9 above the campaign price, 3
+  Steadfast payouts (৳4,054) not placed in an account, Jarin's ৳800 in Cash vs Bank.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- Why a rounding line and not a one-off ৳0.02 fix, a wider tolerance or 2-decimal unit
+  costs: the crumbs come from a rule, so they keep coming back. A one-off fix hides today's
+  crumbs only, a wider tolerance only hides them until they pass the new limit, and rounding
+  unit costs would move the crumbs into "owed to suppliers". Counting them openly is what an
+  accountant does.
+- Why Piece A copies profit's booking: the rounding line must be exactly the gap between what
+  profit took off (rounded per line) and what really left the lots. Any other rounding would
+  leave a new, smaller crumb.
+- Why unrounded sums inside and rounding only on screen: rounding a total before adding it
+  makes a crumb of its own (Piece C in the audit). Without it, only the honest crumbs (A and B)
+  remain and they are counted.
+- Safety guard: a sold line or lot row counts as "rounding" only when its cost agrees with the
+  lots to within 1 paisa. A real cost mistake (taka, not paisa) still shows as a red
+  difference, so this line can never hide a real problem.
+- "Should be" includes the rounding line, and the sums show it just above "Should be", so the
+  numbers on screen add up line by line.
+- Type field: "rounding" is optional in the TypeScript type (like other later-added keys) and
+  is always read through paisaRounding(), which gives 0 when it is missing.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (NOT IMPLEMENTED)
+======================================================================
+
+1. Alert when the rounding line grows unusually - small. Crumbs are at most half a paisa per
+   sold line, so a jump of more than about ৳1 in a day means something other than rounding.
+   One grey/red note on the Money page would catch it.
+2. Nightly books check with a red line on admin Home - small/medium (from Fix 98, still worth
+   it): you would hear about a real mismatch the next morning.
+3. Write down one rounding rule - small: "money in whole paisa, unit costs up to 6 decimals,
+   totals rounded once at the end". New features would then follow it by default.
+4. Give the PDF-drawing unit tests a longer time limit (e.g. 20 s) - small. They load fonts
+   and take about 5 s on this PC, so they fail by timing alone when the PC is busy.
+5. Show the rounding total in the monthly report export - small, so an accountant reading the
+   PDF sees the same line as the Money page.
