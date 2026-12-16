@@ -38,7 +38,7 @@ export function WholesalerList({ accounts, onReload, readOnly = false }: Wholesa
   const [statusFilter, setStatusFilter] = useUrlParam<StatusFilter>('wstatus', 'pending', STATUS_FILTERS);
   const [busyId, setBusyId] = useState<string | null>(null);
   // Fix 96 Part D: the list's scroll is remembered.
-  useRememberPageScroll('wholesalers.list', accounts.length > 0);
+  useRememberPageScroll('wholesalers.list');
   const [revoking, setRevoking] = useState<WholesalerAccount | null>(null);
   const [rejecting, setRejecting] = useState<WholesalerAccount | null>(null);
 

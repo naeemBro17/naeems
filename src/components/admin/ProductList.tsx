@@ -64,7 +64,7 @@ function noPriceMessage(error: { message?: string }): string | null {
 export function ProductList() {
   const { products, categories, settings, isLoading, refetch, patchProductLocal, adminVariantsFor } = useProducts();
   // Fix 96 Part D: the list's scroll is remembered (filters live in the URL).
-  useRememberPageScroll('products.list', products.length > 0);
+  useRememberPageScroll('products.list');
   const { showToast } = useToast();
   const navigate = useNavigate();
   // Batch 24: deleting a product stays with the Super Admin; moderators

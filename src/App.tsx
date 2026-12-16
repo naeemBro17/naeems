@@ -23,6 +23,7 @@ import { ProtectedRoute } from './components/shared/ProtectedRoute';
 import { ShopDownGate } from './components/shared/ShopDown';
 import { InAppBrowserBar } from './components/shared/InAppBrowserBar';
 import { PageTransition } from './components/shared/PageTransition';
+import { ResumeLocation } from './components/shared/ResumeLocation';
 import { ViewerPage } from './pages/ViewerPage';
 import { HomePage } from './pages/HomePage';
 import { showsBottomNav, shopRedirectFor, type NavTab } from './lib/bottomNav';
@@ -151,6 +152,8 @@ export default function App() {
   return (
     <ThemeProvider>
       <ToastContainer>
+        {/* Fix 97: back to the last place after the phone dropped the app. */}
+        <ResumeLocation />
         <AppUpdatedToast />
         <AuthProvider>
           <ProductProvider>

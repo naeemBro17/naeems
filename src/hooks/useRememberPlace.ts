@@ -1,45 +1,26 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import { getScroller, readPlace, restoreScrollWhenReady, watchScroll, writePlace } from '../lib/placeMemory';
 
 /**
- * Fix 96 Part D: "remember my place" on the admin lists. Small values
- * (search text, the chosen filter, the scroll position) are kept for this
- * browser tab only (sessionStorage: a reload keeps them, closing the tab
- * clears them). Never used for money data. If storage is blocked the lists
- * simply start fresh, as before.
+ * Fix 96 Part D, rebuilt in Fix 97: "remember my place" on the admin lists.
+ * Small values (search text, the chosen filter, the scroll position) are kept
+ * in localStorage for 3 hours (lib/placeMemory.ts), so they survive a reload
+ * and the phone throwing the app away; sign-out forgets them. Never used for
+ * money data. If storage is blocked the lists simply start fresh, as before.
  */
-const PREFIX = 'naeems.place.';
 
-function readSession(key: string): string | null {
-  try {
-    return sessionStorage.getItem(PREFIX + key);
-  } catch {
-    return null;
-  }
-}
+/** How long a screen keeps trying to reach its old spot while its data is
+ *  still arriving. A slow phone can take several seconds for a lot's three
+ *  chained reads; any touch, wheel or key stops it at once. */
+const RESTORE_MAX_MS = 8000;
 
-function writeSession(key: string, value: string): void {
-  try {
-    sessionStorage.setItem(PREFIX + key, value);
-  } catch {
-    return;
-  }
-}
-
-/** Remembers a small value (search text, selected filter, selected tab) for this browser tab. */
+/** Remembers a small value (search text, selected filter, selected tab). */
 export function usePersistedState<T>(key: string, initial: T): [T, (value: T) => void] {
-  const [value, setValue] = useState<T>(() => {
-    const raw = readSession(key);
-    if (raw === null) return initial;
-    try {
-      return JSON.parse(raw) as T;
-    } catch {
-      return initial;
-    }
-  });
+  const [value, setValue] = useState<T>(() => readPlace<T>(`state.${key}`) ?? initial);
   const update = useCallback(
     (next: T) => {
       setValue(next);
-      writeSession(key, JSON.stringify(next));
+      writePlace(`state.${key}`, next);
     },
     [key]
   );
@@ -48,55 +29,46 @@ export function usePersistedState<T>(key: string, initial: T): [T, (value: T) =>
 
 /** The admin pages scroll the whole window (the sidebar is sticky). */
 export function pageScroller(): HTMLElement | null {
-  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+  return getScroller();
 }
 
 /**
- * Remembers how far the admin content area was scrolled for one screen and puts it back
- * when the screen is shown again. `ready` must become true once the list has loaded.
- * `getEl` must return the element that really scrolls (not always the window).
+ * Remembers how far one screen was scrolled and puts it back when the screen
+ * is shown again. The restore starts as soon as the screen mounts and keeps
+ * trying while the data arrives and the page grows. The last position seen
+ * while the screen was on show is written when it is left (a layout effect
+ * cleanup runs before the old content is removed), never a position the
+ * browser clamped while removing it. `getEl` must be stable (useCallback)
+ * and return the element that really scrolls (not always the window).
  */
-export function useRememberScroll(key: string, getEl: () => HTMLElement | null, ready: boolean): void {
-  const restored = useRef(false);
-
+export function useRememberScroll(key: string, getEl: () => HTMLElement | null): void {
   useLayoutEffect(() => {
-    if (!ready || restored.current) return;
-    const el = getEl();
-    if (!el) return;
-    const saved = Number(readSession(`scroll.${key}`));
-    if (Number.isFinite(saved) && saved > 0) {
-      el.scrollTop = Math.min(saved, Math.max(0, el.scrollHeight - el.clientHeight));
-    }
-    restored.current = true;
-  }, [key, getEl, ready]);
-
-  useEffect(() => {
-    const el = getEl();
-    if (!el) return undefined;
-    // The page's own scroller sends its scroll events to the window.
-    const target: HTMLElement | Window = el === document.scrollingElement || el === document.documentElement ? window : el;
-    let timer = 0;
-    const onScroll = (): void => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => writeSession(`scroll.${key}`, String(el.scrollTop)), 150);
-    };
-    target.addEventListener('scroll', onScroll, { passive: true });
+    const saved = readPlace<number>(`scroll.${key}`);
+    let restoring = saved !== null && saved > 0;
+    const stopRestore = restoring
+      ? restoreScrollWhenReady(getEl, saved ?? 0, RESTORE_MAX_MS, () => {
+          restoring = false;
+        })
+      : () => undefined;
+    const stopWatch = watchScroll(
+      getEl,
+      (top) => writePlace(`scroll.${key}`, Math.round(top)),
+      () => restoring
+    );
     return () => {
-      window.clearTimeout(timer);
-      target.removeEventListener('scroll', onScroll);
+      stopRestore();
+      stopWatch();
     };
   }, [key, getEl]);
 }
 
 /** Saves the page's scroll at once (right before opening a detail screen,
- *  so a quick tap after scrolling is not lost to the short wait above). */
+ *  so a quick tap after scrolling is not lost to the short wait). */
 export function savePageScrollNow(key: string): void {
-  const el = pageScroller();
-  if (el) writeSession(`scroll.${key}`, String(el.scrollTop));
+  writePlace(`scroll.${key}`, Math.round(getScroller().scrollTop));
 }
 
 /** The usual case: the admin page itself scrolls. */
-export function useRememberPageScroll(key: string, ready: boolean): void {
-  const getEl = useCallback(() => pageScroller(), []);
-  useRememberScroll(key, getEl, ready);
+export function useRememberPageScroll(key: string): void {
+  useRememberScroll(key, pageScroller);
 }

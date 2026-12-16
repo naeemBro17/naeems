@@ -40,7 +40,7 @@ export function SuppliersListScreen({
   onAdd: () => void;
 }) {
   // Fix 96 Part D: Back from a supplier finds the list where it was.
-  useRememberPageScroll('suppliers.list', true);
+  useRememberPageScroll('suppliers.list');
   const rows = [...summaries].sort((a, b) => b.owed - a.owed || a.row.name.localeCompare(b.row.name));
   return (
     <section className="sup" aria-label="Suppliers" data-testid="sup-list">

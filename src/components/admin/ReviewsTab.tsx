@@ -174,7 +174,7 @@ export function ReviewsTab() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   // Fix 96 Part D: the list's scroll is remembered.
-  useRememberPageScroll('reviews.list', !isLoading);
+  useRememberPageScroll('reviews.list');
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState<ReviewFormData | null>(null);
   /** Row being edited, or null when the form is creating a new review. */
