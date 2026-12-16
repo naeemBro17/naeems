@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AddressFormFields, type AddressFieldErrors, type AddressPart } from '../checkout/AddressFormFields';
 import type { DeliveryAddress } from '../../features/checkout/types';
 
@@ -21,6 +21,9 @@ interface CustomerDetailsFieldsProps {
   /** Batch 63, 'contact' only: shown between the phone and the alternative
    *  phone (New order's fraud check and "Account found"). */
   afterPhone?: ReactNode;
+  /** Fix 96, 'contact' only: the alternative phone hides behind
+   *  "+ Add alternative phone" until tapped (shown open when it has a value). */
+  altPhoneLink?: boolean;
 }
 
 const noErrors: AddressFieldErrors = {};
@@ -44,7 +47,9 @@ export function CustomerDetailsFields({
   thanaExtra,
   part = 'all',
   afterPhone,
+  altPhoneLink = false,
 }: CustomerDetailsFieldsProps) {
+  const [altOpen, setAltOpen] = useState(false);
   if (part === 'address') {
     return (
       <AddressFormFields
@@ -64,21 +69,28 @@ export function CustomerDetailsFields({
       <>
         <AddressFormFields form={address} errors={errors} onChange={onAddressChange} idPrefix={idPrefix} part="contact" />
         {afterPhone}
-        <div className="form-field">
-          <label className="form-label" htmlFor={`${idPrefix}-alt-phone`}>
-            Alternative phone (optional)
-          </label>
-          <input
-            id={`${idPrefix}-alt-phone`}
-            type="tel"
-            inputMode="tel"
-            className="form-input"
-            value={altPhone}
-            onChange={(e) => onAltPhoneChange(e.target.value)}
-            placeholder="Another number to call"
-            autoComplete="off"
-          />
-        </div>
+        {altPhoneLink && !altOpen && altPhone.trim() === '' ? (
+          <button type="button" className="f96-link-btn" onClick={() => setAltOpen(true)} data-testid="f96-add-alt-phone">
+            + Add alternative phone
+          </button>
+        ) : (
+          <div className="form-field">
+            <label className="form-label" htmlFor={`${idPrefix}-alt-phone`}>
+              Alternative phone (optional)
+            </label>
+            <input
+              id={`${idPrefix}-alt-phone`}
+              type="tel"
+              inputMode="tel"
+              className="form-input"
+              value={altPhone}
+              onChange={(e) => onAltPhoneChange(e.target.value)}
+              placeholder="Another number to call"
+              autoComplete="off"
+              autoFocus={altPhoneLink && altOpen && altPhone === ''}
+            />
+          </div>
+        )}
       </>
     );
   }

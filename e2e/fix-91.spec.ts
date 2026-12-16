@@ -128,8 +128,9 @@ test('Part 1 screen: Create order sends the campaign price and the typed price e
   const creates = await mockRpc(page, 'admin_create_order_v2', () => [{ order_id: ID.order, order_number: 'NM-9191' }]);
   page.on('dialog', (dialog) => void dialog.accept());
 
-  // The form filled from a draft on this device: the sale product at the
-  // price the screen offers, and the other product with a typed price.
+  // The form filled from a draft on this device (Fix 96: put back by itself,
+  // without prices): the sale product at the price the screen offers; the
+  // other product's price is typed after.
   const key = `naeems.newOrderDraft.${admin.userId}`;
   // Written from another page: the open form would save its own draft over it.
   await page.goto('/admin');
@@ -137,19 +138,19 @@ test('Part 1 screen: Create order sends the campaign price and the typed price e
   await page.evaluate(
     ([k, sale, plain]) => {
       const address = { fullName: 'E2E F91 Buyer', phone: '01799000911', division: '', district: '', thana: '', fullAddress: 'House 91' };
-      const line = (productId: string, typed: string) => ({ productId, variantId: null, quantity: 1, soldUnit: null, soldPriceInput: typed, reason: null, reasonNote: '' });
+      const line = (productId: string) => ({ productId, variantId: null, quantity: 1, soldUnit: null, hadCustomPrice: false });
       const data = {
-        source: 'facebook', address, altPhone: '', pickedCustomer: null, customerQuery: '', lines: [line(sale, '740'), line(plain, '555')],
+        source: 'facebook', address, altPhone: '', pickedCustomer: null, customerQuery: '', lines: [line(sale), line(plain)],
         zone: 'inside_dhaka', zoneTouched: false, zoneFromSource: false, feeInput: '70', orderDiscountInput: '0', discountReason: null, discountNote: '',
         paidNowInput: '', paidMethod: null, paidTrxId: '', collectMode: 'cod', markDelivered: false, adminNote: '',
       };
-      localStorage.setItem(k, JSON.stringify({ v: 1, savedAt: Date.now() - 60_000, data }));
+      localStorage.setItem(k, JSON.stringify({ v: 2, savedAt: Date.now() - 60_000, data }));
     },
     [key, ID.sale, ID.plain]
   );
   await page.goto('/admin/orders/new');
   await expect(page.getByTestId('new-order-form')).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('new-order-draft-bar').getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByTestId('new-order-draft-bar')).toContainText('Draft restored.', { timeout: 30_000 });
   const lines = page.getByTestId('new-order-line');
   await expect(lines).toHaveCount(2);
   // The sale product's price on the screen is the campaign price.
@@ -157,7 +158,8 @@ test('Part 1 screen: Create order sends the campaign price and the typed price e
   await expect(lines.filter({ hasText: 'F91 Sale Gel' }).locator('.manual-order-line__list-price')).toHaveCount(0);
   await expect(lines.filter({ hasText: 'F91 Sale Gel' }).locator('.manual-order-line__price-input')).toHaveValue('740');
 
-  await page.locator('.adm-fpage__dock-btn').click();
+  await lines.filter({ hasNotText: 'F91 Sale Gel' }).locator('.manual-order-line__price-input').fill('555');
+  await page.getByTestId('f96-bar-create').click();
   await expect.poll(() => creates.length).toBe(1);
   const items = creates[0].p_items as { product_id: string; sold_price: number | null }[];
   const sent = new Map(items.map((i) => [i.product_id, i.sold_price]));

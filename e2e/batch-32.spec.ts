@@ -172,7 +172,8 @@ test('Part 1: payment section — summary, Full amount, method chips, inline err
     // More than the total: inline error, Create order stays off.
     await page.getByTestId('paid-now-input').fill(String(total + 1));
     await expect(page.getByTestId('paid-now-error')).toHaveText(`Paid now can be at most ${taka(total)}.`);
-    await expect(page.getByRole('button', { name: 'Create order' })).toBeDisabled();
+    // Fix 96: the button stays tappable (aria-disabled) and saves nothing.
+    await expect(page.getByRole('button', { name: 'Create order' })).toHaveAttribute('aria-disabled', 'true');
 
     // An advance: method chips, summary follows, remaining with two choices.
     await page.getByTestId('paid-now-input').fill('100');

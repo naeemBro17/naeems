@@ -8,25 +8,30 @@ import type { DiscountReason, OrderSource } from '../types';
 /**
  * Batch 64 Part 6b: a half-typed New order survives a reload. While Naeem
  * types, the form is kept on his own device (localStorage), one draft per
- * staff login, for 12 hours. Opening New order with a draft shows a bar
- * (Restore / Discard); nothing is filled silently. Smart paste text is not
- * kept. Every storage call is wrapped: if storage fails, New order works
- * exactly as before, just without a draft.
+ * staff login. Smart paste text is not kept. Every storage call is wrapped:
+ * if storage fails, New order works exactly as before, just without a draft.
+ *
+ * Fix 96 Part D2: the draft is put back by itself ("Draft restored.", with
+ * Discard draft), kept for 24 hours, deleted on sign-out, and holds NO
+ * prices: each item is only product, option, quantity and loose units. On
+ * restore every item is added again the way the search adds it, so today's
+ * price, campaign price and stock rules apply. A line that had a typed
+ * price is only flagged, so the banner can ask him to check the prices.
  */
 
-export const DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+export const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const PREFIX = 'naeems.newOrderDraft.';
-const VERSION = 1;
+// Version 1 drafts held typed prices; they are never read (deleted on sight).
+const VERSION = 2;
 
-/** One item as typed: which product, how many, and his own price. */
+/** One item: which product, which option, how many (no price). */
 export interface DraftLine {
   productId: string;
   variantId: string | null;
   quantity: number;
   soldUnit: StockUnitWord | null;
-  soldPriceInput: string;
-  reason: DiscountReason | null;
-  reasonNote: string;
+  /** He had typed his own price (it is not kept; the banner says so). */
+  hadCustomPrice: boolean;
 }
 
 export interface NewOrderDraftData {
@@ -96,6 +101,21 @@ export function saveDraft(userId: string, data: NewOrderDraftData, now: number =
   }
 }
 
+/** Fix 96: sign-out deletes every New order draft on this device. */
+export function clearAllDrafts(storage: Storage | null = storageOrNull()): void {
+  if (!storage) return;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const k = storage.key(i);
+      if (k && k.startsWith(PREFIX)) keys.push(k);
+    }
+    for (const k of keys) storage.removeItem(k);
+  } catch {
+    // Nothing to do.
+  }
+}
+
 export function clearDraft(userId: string, storage: Storage | null = storageOrNull()): void {
   if (!storage) return;
   try {
@@ -161,9 +181,18 @@ export function restorableLines<T>(lines: DraftLine[], find: (line: DraftLine) =
   return { kept, dropped };
 }
 
-/** "1 item was left out because it is no longer available." */
+/** "1 item could not be restored." */
 export function droppedItemsText(count: number): string {
-  return count === 1
-    ? '1 item was left out because it is no longer available.'
-    : `${count} items were left out because they are no longer available.`;
+  return count === 1 ? '1 item could not be restored.' : `${count} items could not be restored.`;
+}
+
+/** Fix 96: the banner after a restore. */
+export function restoredNote(dropped: number, hadCustomPrice: boolean): string {
+  return [
+    'Draft restored.',
+    dropped > 0 ? droppedItemsText(dropped) : null,
+    hadCustomPrice ? 'Custom prices were not restored. Please check the prices.' : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }

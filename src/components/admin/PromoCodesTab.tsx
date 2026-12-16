@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useRememberPageScroll } from '../../hooks/useRememberPlace';
 import { supabase } from '../../lib/supabase';
 import { PROMO_CODE_ADMIN_SELECT, emptyPromoCodeForm, promoCodeToForm } from '../../lib/promoCodes';
 import { useToast } from '../../hooks/useToast';
@@ -21,6 +22,8 @@ export function PromoCodesTab() {
 
   const [codes, setCodes] = useState<PromoCode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Fix 96 Part D: the list's scroll is remembered.
+  useRememberPageScroll('promos.list', !isLoading);
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState<PromoCodeFormData | null>(null);
   /** Row being edited, or null when the form is creating a new code. */

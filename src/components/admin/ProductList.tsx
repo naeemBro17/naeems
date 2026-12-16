@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useUrlParam } from '../../hooks/useUrlParams';
+import { useRememberPageScroll } from '../../hooks/useRememberPlace';
 import { supabase, STORAGE_BUCKET, storagePathFromUrl } from '../../lib/supabase';
 import { useProducts } from '../../contexts/ProductContext';
 import { useToast } from '../../hooks/useToast';
@@ -62,6 +63,8 @@ function noPriceMessage(error: { message?: string }): string | null {
 
 export function ProductList() {
   const { products, categories, settings, isLoading, refetch, patchProductLocal, adminVariantsFor } = useProducts();
+  // Fix 96 Part D: the list's scroll is remembered (filters live in the URL).
+  useRememberPageScroll('products.list', products.length > 0);
   const { showToast } = useToast();
   const navigate = useNavigate();
   // Batch 24: deleting a product stays with the Super Admin; moderators

@@ -275,7 +275,7 @@ test.describe('Part 6: New order', () => {
   });
 
   for (const width of [390, 1440]) {
-    test(`6b at ${width} px: a reload keeps the half-typed order; Restore fills it back, Discard removes it`, async ({ page }) => {
+    test(`6b at ${width} px: a reload keeps the half-typed order; it is put back by itself, Discard draft removes it`, async ({ page }) => {
       test.setTimeout(120_000);
       await openNewOrder(page, width);
       const key = `naeems.newOrderDraft.${admin?.userId ?? ''}`;
@@ -290,24 +290,19 @@ test.describe('Part 6: New order', () => {
 
       await page.reload();
       await expect(page.getByTestId('new-order-form')).toBeVisible({ timeout: 30_000 });
+      // Fix 96: the draft is put back by itself, with a "Draft restored." banner.
       const bar = page.getByTestId('new-order-draft-bar');
       await expect(bar).toBeVisible({ timeout: 20_000 });
-      await expect(bar).toContainText(/^You have an unsaved order from \d{1,2}:\d{2} (AM|PM)\./);
-      // Nothing is filled until Restore.
-      await expect(page.locator('#manual-order-name')).toHaveValue('');
+      await expect(bar).toContainText('Draft restored.');
       await page.screenshot({ path: `${SHOTS}/part6b-draft-bar-${width}.png` });
-      await bar.getByRole('button', { name: 'Restore' }).click();
-      await expect(bar).toHaveCount(0);
       await expect(page.locator('#manual-order-name')).toHaveValue('E2E B64 Draft');
       await expect(page.locator('#manual-order-phone')).toHaveValue('01799000641');
       await expect(page.locator('#manual-order-address')).toHaveValue('House 64, Road 1');
       await expect(page.getByRole('button', { name: 'WhatsApp' })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByTestId('new-order-line')).toContainText('B64 Night Cream');
 
-      // Discard on the bar removes it for good.
-      await page.reload();
-      await expect(page.getByTestId('new-order-draft-bar')).toBeVisible({ timeout: 30_000 });
-      await page.getByTestId('new-order-draft-bar').getByRole('button', { name: 'Discard' }).click();
+      // Discard draft removes it for good and empties the form.
+      await bar.getByRole('button', { name: 'Discard draft' }).click();
       await expect(page.getByTestId('new-order-draft-bar')).toHaveCount(0);
       await expect(page.locator('#manual-order-name')).toHaveValue('');
       await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), key), { timeout: 5_000 }).toBeNull();
@@ -318,7 +313,7 @@ test.describe('Part 6: New order', () => {
     });
   }
 
-  test('6b: "Discard changes?" → Discard deletes the draft; Create order deletes it too; a gone product is left out', async ({ page }) => {
+  test('6b: "Discard changes?" → Discard deletes the draft; Create order deletes it too; a gone product is left out, a typed price is not kept', async ({ page }) => {
     test.setTimeout(120_000);
     const creates = await openNewOrder(page, 390);
     const key = `naeems.newOrderDraft.${admin?.userId ?? ''}`;
@@ -333,23 +328,24 @@ test.describe('Part 6: New order', () => {
     await page.evaluate(
       ([k, cream]) => {
         const address = { fullName: 'E2E B64 Gone', phone: '01799000642', division: '', district: '', thana: '', fullAddress: 'House 1' };
-        const line = (productId: string) => ({ productId, variantId: null, quantity: 1, soldUnit: null, soldPriceInput: '850', reason: null, reasonNote: '' });
+        const line = (productId: string) => ({ productId, variantId: null, quantity: 1, soldUnit: null, hadCustomPrice: true });
         const data = {
           source: 'whatsapp', address, altPhone: '', pickedCustomer: null, customerQuery: '', lines: [line(cream), line('00000000-0000-4000-8000-00000000dead')],
           zone: 'inside_dhaka', zoneTouched: false, zoneFromSource: false, feeInput: '70', orderDiscountInput: '0', discountReason: null, discountNote: '',
           paidNowInput: '', paidMethod: null, paidTrxId: '', collectMode: 'cod', markDelivered: false, adminNote: 'B64 note',
         };
-        localStorage.setItem(k, JSON.stringify({ v: 1, savedAt: Date.now() - 60_000, data }));
+        localStorage.setItem(k, JSON.stringify({ v: 2, savedAt: Date.now() - 60_000, data }));
       },
       [key, ID.cream]
     );
     await page.goto('/admin/orders/new');
-    await page.getByTestId('new-order-draft-bar').getByRole('button', { name: 'Restore' }).click();
-    await expect(page.locator('.toast').first()).toContainText('1 item was left out because it is no longer available.');
+    // Fix 96: put back by itself; the gone product and the typed price are named in the banner.
+    await expect(page.getByTestId('new-order-draft-bar')).toContainText('1 item could not be restored.', { timeout: 30_000 });
+    await expect(page.getByTestId('new-order-draft-bar')).toContainText('Custom prices were not restored. Please check the prices.');
     await expect(page.getByTestId('new-order-line')).toHaveCount(1);
-    // His typed price is kept.
-    await expect(page.getByTestId('new-order-line').locator('.manual-order-line__price-input')).toHaveValue('850');
-    await page.locator('.adm-fpage__dock-btn').click();
+    // Today's price, not the typed one.
+    await expect(page.getByTestId('new-order-line').locator('.manual-order-line__price-input')).toHaveValue('900');
+    await page.getByTestId('f96-bar-create').click();
     await expect.poll(() => creates.length).toBe(1);
     await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), key), { timeout: 5_000 }).toBeNull();
   });

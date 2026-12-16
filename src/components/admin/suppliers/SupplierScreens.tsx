@@ -1,4 +1,5 @@
 import type { FormEvent } from 'react';
+import { useRememberPageScroll } from '../../../hooks/useRememberPlace';
 import { moneyText } from '../../../lib/money/format';
 import { OPENING_CODE, cleanAmountInput, parsePayAmount, type PaymentPreview } from '../../../lib/suppliers/allocate';
 import { sharesText, shortDate, unpaidText, type SupplierSummary } from '../../../lib/suppliers/summary';
@@ -38,6 +39,8 @@ export function SuppliersListScreen({
   onOpenSupplier: (id: string) => void;
   onAdd: () => void;
 }) {
+  // Fix 96 Part D: Back from a supplier finds the list where it was.
+  useRememberPageScroll('suppliers.list', true);
   const rows = [...summaries].sort((a, b) => b.owed - a.owed || a.row.name.localeCompare(b.row.name));
   return (
     <section className="sup" aria-label="Suppliers" data-testid="sup-list">

@@ -3,6 +3,7 @@ import { readSwr, writeSwr } from '../../lib/swrCache';
 import { bdPhoneKey, phoneSearchCore } from '../../lib/phone';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useUrlParam } from '../../hooks/useUrlParams';
+import { useRememberPageScroll } from '../../hooks/useRememberPlace';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchCustomersV3, type CustomerRow } from '../../lib/adminData';
 import { AdminIcon } from './ui/AdminIcon';
@@ -152,6 +153,9 @@ export function CustomersTab({ split = false, selectedKey = null, refresh = 0 }:
   const [rows, setRows] = useState<CustomerRow[]>(() => copy?.rows ?? []);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(copy === null);
+  // Fix 96 Part D: the list's scroll is remembered (filters live in the URL).
+  // Not in the computer's split view, whose list scrolls on its own.
+  useRememberPageScroll(split ? 'customers.split' : 'customers.list', !split && !isLoading);
   const [search, setSearch] = useUrlParam<string>('cq', '');
   const [sort, setSort] = useUrlParam<SortKey>('csort', 'recent', SORT_KEYS);
   const [tagFilter, setTagFilter] = useUrlParam<string>('ctag', '');

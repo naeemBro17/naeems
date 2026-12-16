@@ -50,11 +50,14 @@ export function PaymentSummaryRows({
   alreadyPaid = 0,
   rowClass,
   strongClass,
+  courierLabel = 'Courier collects (COD)',
 }: {
   plan: PaymentPlan;
   alreadyPaid?: number;
   rowClass: string;
   strongClass: string;
+  /** Fix 96: New order's summary says "Courier collects". */
+  courierLabel?: string;
 }) {
   return (
     <>
@@ -69,7 +72,7 @@ export function PaymentSummaryRows({
         <span data-testid="summary-paid-now">{formatTaka(plan.paidNow)}</span>
       </div>
       <div className={rowClass}>
-        <span>Courier collects (COD)</span>
+        <span>{courierLabel}</span>
         <span data-testid="summary-courier">{formatTaka(plan.courierCollects)}</span>
       </div>
       <div className={`${rowClass} ${strongClass}`}>

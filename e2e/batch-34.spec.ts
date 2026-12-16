@@ -547,8 +547,10 @@ const ADMIN_CONTROLS: Control[] = [
   { name: 'Admin: Activity Log person filter', open: goto('/admin?tab=activity', (p) => p.getByLabel('Filter by person')) },
   { name: 'Admin: Activity Log date field', open: goto('/admin?tab=activity', (p) => p.getByLabel('From date')) },
   { name: 'Admin: Team segmented control', open: goto('/admin?tab=team', (p) => p.locator('.adm-segment__tab').first()) },
-  { name: 'Admin: New order → product search', open: goto('/admin/orders/new', (p) => p.getByPlaceholder('Search product name...')) },
   { name: 'Admin: New order → customer search', open: goto('/admin/orders/new', (p) => p.locator('#manual-order-customer')) },
+  // Fix 96: on a phone a tap on the product search opens the full-screen
+  // search (it covers the form), so it is checked after the customer search.
+  { name: 'Admin: New order → product search', open: goto('/admin/orders/new', (p) => p.getByPlaceholder('Search product name...')) },
   { name: 'Admin: Settings field', open: goto('/admin?tab=settings&sset=order-number', (p) => p.locator('.adm .form-input').first()) },
   { name: 'Admin: Settings → Security Set up button', open: goto('/admin?tab=settings&sset=security', (p) => p.getByTestId('two-step-card').getByRole('button').first()) },
   { name: 'Admin: page menu (kebab) button', open: goto('/admin?tab=orders', (p) => p.locator('.adm-kebab').first()) },

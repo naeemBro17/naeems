@@ -103,6 +103,55 @@ export async function fetchMovements(itemIds: readonly string[]): Promise<StockM
   return (data ?? []) as StockMovement[];
 }
 
+/** Fix 96: which of these order numbers (the `reference` of "Sold" stock
+ *  movements) are real orders — order number → order id. A number with no
+ *  order behind it (deleted order) is left out, so it gets no link. */
+export async function fetchOrdersByNumber(orderNumbers: readonly string[]): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const unique = [...new Set(orderNumbers.filter((n) => n.trim() !== ''))];
+  for (let i = 0; i < unique.length; i += 100) {
+    const { data } = await supabase.from('orders').select('id, order_number').in('order_number', unique.slice(i, i + 100));
+    for (const row of (data ?? []) as { id: string; order_number: string }[]) map.set(row.order_number, row.id);
+  }
+  return map;
+}
+
+/** Fix 96 Part B: one lot an order line took units from. */
+export interface OrderLineLot {
+  lotId: string;
+  code: string;
+  units: number;
+}
+
+/** Fix 96 Part B: per order line, the lots its units came from (units still
+ *  taken: given-back units do not count) and whether units are still
+ *  waiting as "Sold without stock". Staff with "View profit & costs" only
+ *  (the same table rules as the order's cost); anyone else gets nothing. */
+export async function fetchOrderLineLots(orderId: string): Promise<{ lots: Map<string, OrderLineLot[]>; waiting: Set<string> }> {
+  const lots = new Map<string, OrderLineLot[]>();
+  const waiting = new Set<string>();
+  const [taken, short] = await Promise.all([
+    supabase.from('order_item_lots').select('order_item_id, units, units_back, lot_items(lot_id, lots(code))').eq('order_id', orderId).order('seq'),
+    supabase.from('stock_shortfalls').select('order_item_id').eq('order_id', orderId).eq('status', 'open'),
+  ]);
+  type LotRef = { code: string };
+  type ItemRef = { lot_id: string; lots: LotRef | LotRef[] | null };
+  type Row = { order_item_id: string; units: number; units_back: number; lot_items: ItemRef | ItemRef[] | null };
+  for (const row of (taken.data ?? []) as unknown as Row[]) {
+    const left = Number(row.units) - Number(row.units_back);
+    const item = Array.isArray(row.lot_items) ? row.lot_items[0] : row.lot_items;
+    const lot = item ? (Array.isArray(item.lots) ? item.lots[0] : item.lots) : null;
+    if (left <= 0 || !item || !lot) continue;
+    const list = lots.get(row.order_item_id) ?? [];
+    const same = list.find((l) => l.lotId === item.lot_id);
+    if (same) same.units += left;
+    else list.push({ lotId: item.lot_id, code: lot.code, units: left });
+    lots.set(row.order_item_id, list);
+  }
+  for (const row of (short.data ?? []) as { order_item_id: string }[]) waiting.add(row.order_item_id);
+  return { lots, waiting };
+}
+
 export async function fetchOpeningLotId(): Promise<string | null> {
   const { data } = await supabase.from('lots').select('id').eq('kind', 'opening').maybeSingle();
   return (data as { id: string } | null)?.id ?? null;

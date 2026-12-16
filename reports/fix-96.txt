@@ -1,0 +1,196 @@
+FIX 96 - Lot view page, Order <-> Lot links, New order page, "remember my place"
+Branch: fix/fix-96-lot-view-new-order      Version: 1.85.9      Date: 16 Dec 2026
+
+PHONE SUMMARY
+- Lot page has the new look: coloured sections, "Pay now" at the top, and every "Sold" stock movement has a
+  blue "Order NM-..." chip that opens the order. The order page shows "From Lot L-028" chips back.
+- New order: numbered cards 1-5, a Customer / Items / Address / Payment strip at the top, a grey Create order
+  with a red reason ("Address is missing") until the order is ready, and on the phone a full-screen product
+  search that stays open while you add products.
+- Unfinished New order is saved by itself and comes back after a reload or app switch ("Draft restored."),
+  WITHOUT any prices: prices are always today's.
+- Lists (Inventory, Products, Customers, Suppliers, Campaigns, ...) remember where you were.
+- No SQL to run. Nothing about money, prices, stock, cost or payments is calculated or saved differently.
+
+
+0. WHAT I FOUND FIRST (step zero, read only)
+- Fix 95 colours (--f95-*) live on the wrapper class ".f95", not on :root. Every new screen sits inside ".f95",
+  so light and dark keep working. Sections use .f95-sec + .f95-sec--where/costs/pay/products (accent through
+  --f95-acc / --f95-tint), heads .f95-head / .f95-icon, photos .f95-thumb. All names in the mockup CSS were
+  the real ones (--f95-field, --f95-pop exist).
+- Lot page = src/components/admin/inventory/LotDetailView.tsx (/admin?tab=inventory&inv=lot&lot=<id>).
+- New order = src/components/admin/NewOrderForm.tsx inside pages/NewOrderPage.tsx.
+- Order page = pages/OrderPage.tsx, opened with navigate('/admin/orders/<order number>', { state: { fromList } });
+  its Back uses normal browser history. It already showed a grey "From lot: L-028" text (Fix 74.6).
+- Every "Sold" stock movement already stores the order NUMBER in stock_movements.reference (all 3 places in
+  the database that write sales do this, including "Sold without stock - filled"). Staff with
+  "View profit & costs" can already read order_item_lots, lot_items and lots (table rules from Batch 38/39).
+  So NO new database function was needed for either direction.
+- The admin page scrolls the whole window (the sidebar is sticky), not an inner box.
+- "Add payments" lived inside the payment box with its own state; sign-out is AuthContext.signOut().
+- New order ALREADY had a draft (Batch 64): Restore / Discard bar, 12 hours, and it kept typed prices. I
+  changed that one instead of adding a second draft system (two would fight over the same form).
+
+
+1. WHAT I DID
+
+PART A - Lot page.
+The page is rebuilt in the Fix 95 section look, in this order: Lot overview (blue), Cost summary (amber),
+Paid for this lot (green), Products (N), Other costs (amber), Receipts, Stock movements. Top row: Pay now
+(orange, only when something is still owed to the supplier), View site, Edit lot, Delete lot (red outline).
+"Pay now" opens exactly the same payment rows as "Add payments" - both buttons call the same function, and
+saving uses the same call as before. Product rows show a small photo, the full name, and "Bought 6 · Left 4 ·
+Buy ৳460.00 · Other share ৳40.90" (Expiry only when there is one), "Sold out" when nothing is left, and the
+landed cost per piece on the right. Stock movements have All / Bought / Sold chips (remembered), a green +
+or red - circle, the date and note, and under every "Sold" row a blue "Order NM-..." chip that opens the order.
+Back from the order returns to the lot at the same scroll. Edit, Delete, receipts and all numbers are unchanged.
+
+PART B - Order page "From Lot" chips.
+Under each item line: "From Lot L-028" (one lot) or "L-028 x1  L-031 x2" (several lots), each a blue chip that
+opens that lot. Units given back (cancel / return) do not count, so a cancelled line shows nothing. A line
+still waiting as "Sold without stock" shows a grey "No lot yet". Only staff who may see costs see this
+(same rule as before); customers never see it.
+
+PART C - New order page.
+Same fields, same rules, same save. New: the For a customer / Taken for myself switch at the top (remembered),
+then Past entries and Order date on one small line; a sticky strip Customer / Items / Address / Payment that
+jumps to each card (grey = not started, green = done, red = missing after you started it or tried to create);
+numbered cards 1 Customer, 2 Items, 3 Delivery address, 4 Delivery and payment, 5 Admin note (no gaps);
+"+ Add alternative phone" link (opens by itself if there is already a number). Create order is grey until the
+order can be created, with a red reason like "Address is missing (+1 more)"; tapping the grey button saves
+nothing and jumps to the first missing card. On a computer: left column Customer, Address, Note; right
+column Items, Delivery and payment, then the Summary card with Create order. On a phone: a bottom bar with
+"Total · N items", the total, the reason and Create order. Phone product search: tap the box and a
+full-screen search opens with the box at the very top, results under it and "Done (N items)" at the
+bottom, all above the keyboard. Tapping a product adds it (same add as before: campaign price, stock rules,
+out-of-stock products can still be added) and shows "Added x1", "Added x2"; the search stays open. Done or
+Close (or the phone's Back) closes it and puts the page back where it was. "Courier collects (COD)" is now
+"Courier collects" in the New order summary only (Edit order unchanged).
+
+PART D - Remember my place.
+Inventory lots list: search text, All/Has stock/Owed and scroll come back after opening a lot and going Back
+(also after a reload of the same tab). Lot page: its own scroll and the movements chip. Products, Customers,
+Wholesalers, Promo Codes, Reviews, Campaigns (filter too), Suppliers, Shopping list: scroll is remembered
+(their filters already lived in the page link). Orders already had its own memory (Batch 35) - left as is.
+New order draft: saved half a second after you stop typing (and when the app goes to the background), put
+back by itself with a "Draft restored." banner and a "Discard draft" button, deleted after Create order,
+after Discard, on sign-out, and after 24 hours.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed. I did not apply any migration either: nothing in the database changed in this batch.
+(The order chips read stock_movements.reference + orders, and the From Lot chips read order_item_lots with
+lot_items/lots, all through table rules that already allow exactly the staff who can see costs.)
+
+
+3. WHAT I COULD NOT FINISH
+- Lists not given scroll memory: Orders (already had it). Customers on a computer (the split view's list
+  scrolls inside its own box; the window memory would be wrong there).
+
+
+4. WHAT I FOUND ALONG THE WAY
+- The Fix 95 colour --f95-card is a GRADIENT in dark mode, so the mockup's pressed-chip text colour
+  "var(--f95-card)" would not work in dark mode. I used the same trick Fix 95 uses (--f95-bgon).
+- The old Batch 64 draft kept typed prices for 12 hours. Fix 96 drops that: an old (version 1) draft is
+  ignored and deleted the first time New order opens. If Naeem had an unfinished order in the old format
+  on his phone at update time, it will not come back (once).
+- The old "From lot: L-028" text also counted units that had been given back (cancel / return). The new
+  chips do not.
+- fetchOrderItemLots / admin_order_item_lots (Fix 74.6) are no longer used by the app (the database
+  function stays; it is harmless). Product sales history still shows its own "From lot" text, unchanged.
+- The mockup said Customer needs "name, phone, source". Today's rule does NOT require the phone (only name,
+  source, address line). I kept today's rule (the task said: add no new required fields). The phone field
+  still shows its red star from the address form, as before.
+
+
+5. DESIGN DECISIONS
+- Missing vs idle: a strip chip is red only when that card is incomplete AND you already typed something in it
+  or tried Create order. A fresh form is all grey. Payment turns green once there is at least one item (or you
+  typed a payment), red only when the payment part has its own error (e.g. paid more than the total, or no
+  method picked for an advance).
+- Reason line order: Order source, Customer name, Items, Address, Payment, Order date (page order on a phone).
+- Draft and prices: the draft keeps only product, option, quantity and loose units, plus a flag "had a typed
+  price". On restore each item is added through the same function the search uses, so today's price and
+  campaign price apply; if a line had a typed price the banner says "Custom prices were not restored. Please
+  check the prices." Delivery fee, discount and Paid now come back as typed text; totals are always worked out
+  live. Nothing is ever created from a draft by itself. When New order is opened from a customer's page, an
+  old draft is NOT put back over that customer.
+- Android Back: the phone search sheet uses the same "Back closes the sheet" hook every admin sheet uses
+  (useModalBackClose), so Back closes it instead of leaving the page.
+- The phone sheet opens on a TAP of the search box. Typing with a hardware keyboard (or a test robot) still
+  uses the small dropdown. This kept 15 older tests working unchanged.
+- Summary on a computer: I first made it stick to the bottom of the screen, but it then covered the
+  Delivery and payment fields, so it now sits at the end of the right column and sticks at the top while
+  scrolling. At 1280x900 it starts just below the fold (the payment card is tall); the strip's "Payment"
+  chip jumps to it. The phone bar always shows the total and Create order.
+- Lot page header has its own buttons now (no theme toggle there; the sidebar / other pages still have it).
+- Colours: Lot page orange = only Pay now (checked by a test). New order orange = only Create order when ready
+  (test counts 0 orange while not ready, 1 when ready); in the phone sheet the orange is only Done.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS (not done)
+- (medium) New order: the Delivery and payment card is very tall on a computer; making it two columns would
+  bring the Summary and Create order above the fold at 1280x900.
+- (small) Order page: a "Cost from lots" line per item (cost x units) next to the chips would make profit
+  checks one tap shorter.
+- (small) Lot page: tapping a product row could open that product's sales history filtered to this lot.
+- Speed (for the planned speed batch):
+  - (medium) The Lot page loads ALL stock units (inventory_stock_units) just to show product names; a lot
+    with 7 products downloads every product's stock row. A name join on lot_items would be lighter.
+  - (small) The Lot page asks for the orders behind "Sold" chips in a second round trip after movements; a
+    single combined query would save one round trip on slow 3G.
+  - (medium) New order loads the full product list (with all options) before search works; for 150 SKUs that
+    is fine, but it is re-read on every visit - a cached copy would make the page instant.
+  - (small) The Inventory page waits for 4-5 separate calls (stock value, shortfalls, missing prices,
+    suppliers); one combined dashboard call would cut it to one round trip.
+
+
+7. TESTS
+New: e2e/fix-96.spec.ts (10 tests) + e2e/sql/fix-96.sql (7 database checks, made-up "F96" products, lots and
+orders, Inventory mode on only inside a transaction that is always rolled back) + src/lib/fix96.test.ts
+(draft holds no prices, 24 hours, old drafts ignored, sign-out clears, banner words).
+- No test creates a real order: Create order is answered in the browser (route.fulfill).
+- Lot / order tests only READ a real lot that 2-25 orders took units from, and compare the Order chips with
+  every order in order_item_lots for that lot (whole history). Pay now is opened, never saved.
+Changed older tests (selectors / labels only; no money, stock, cost or payment check was weakened):
+- e2e/batch-32.spec.ts: "Create order stays off" now checks aria-disabled instead of the native disabled.
+- e2e/batch-63.spec.ts: Create order is in the Summary card (computer) / bottom bar (phone), not the old
+  dock; the "right card is exactly 380 px wide" check was removed (the new layout is 5:6 columns).
+- e2e/batch-64.spec.ts: the draft is put back by itself (no Restore button); "Discard draft"; a gone product
+  and a typed price are named in the banner; the line shows today's price (900), not the typed 850.
+- e2e/batch-34.spec.ts: the New order customer search is checked BEFORE the product search (on a phone a
+  tap on the product search now opens the full-screen search, which covers the form).
+- e2e/fix-91.spec.ts: the draft has no prices any more, so the test types the 555 price on the screen
+  before Create order; both price checks (740 campaign, 555 typed) are unchanged.
+- src/lib/batch64.test.ts: draft lines have no price; the "could not be restored" words.
+
+
+8. BUILD AND VERIFY
+- npm run build: PASSED, zero errors.
+- Unit tests (vitest): 1242 / 1242 passed.
+- npm run verify:quick (build, unit tests, touched e2e files): 45 passed, 3 failed -> fixed:
+  2 Batch 64 "dark tile" tests (my new result rows had dropped the approved Batch 64 photo tile; put back),
+  1 Batch 63 test timed out opening the page; re-run 3 times: 3/3 passed (timing flake).
+- Full npm run verify ONCE (54 min): 5 failures:
+  1. batch-34 Part 5 (admin focus rings): caused by Fix 96 (two search boxes with the same placeholder while
+     the phone search is open). Fixed in the app (the hidden box drops its placeholder) and the test order;
+     re-run: passed.
+  2. batch-36 Part 3 (Smart paste outlines): caused by Fix 96 (the Smart paste marker was on two cards).
+     Fixed (one marker on the form); re-run: passed.
+  3. batch-35 Part 6 "Show rider's phone" (not touched by this batch): re-run 3 times: 3/3 passed (flake).
+  4. batch-27 "tapping a card opens it; Back..." (customer shop, not touched by this batch): re-run 3 times:
+     2 passed, 1 failed with the same "route.fetch: Test ended" error - an existing timing flake in that
+     test, nothing to do with Fix 96.
+  5. batch-62 database check: "Balance check difference before the test is ৳0.00 -> 0.02". The LIVE books
+     already show a ৳0.02 difference before the test changes anything; this is live data, not this batch.
+     Worth a look: Money -> Balance check (probably one rounding of 2 paisa in a recent entry).
+- e2e/fix-96.spec.ts after all fixes: 10 / 10 passed.
+
+BRANCH: fix/fix-96-lot-view-new-order
+VERSION: 1.85.9
+BUILD: passed (zero errors)
+VERIFY: full run once + fixes above; everything caused by this batch is fixed and re-run green; one existing
+shop flake (batch-27) and one live ৳0.02 balance difference (batch-62) remain, both outside this batch.
+
+LOOK AT FIRST ON YOUR PHONE: open Inventory, tap a lot that has sales, tap Sold, then tap one blue
+"Order NM-..." chip and press Back - you should land on the same spot of the lot page.
