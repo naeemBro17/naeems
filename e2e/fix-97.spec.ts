@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from './helpers/env';
+import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, select, useSessionInPage, type TestSession } from './helpers/api';
 
 // Fix 97: "remember my place" on slow phones, and coming back to the same
@@ -169,4 +169,106 @@ test('A finger on a list row still scrolls the page after a slow Back, and nothi
   // The finger wins: nothing pulls the page back to the old spot.
   await page.waitForTimeout(1500);
   expect(Math.abs((await scrollY(page)) - afterUp)).toBeLessThanOrEqual(2);
+});
+
+/* ------------------------------------------------ coming back after leaving */
+
+const PLACE = 'naeems.place.v2.';
+
+/** Writes the remembered address into this browser once, `ageMs` old, before the app starts. */
+async function seedLocation(page: Page, path: string, ageMs: number, tag: string): Promise<void> {
+  await page.addInitScript(
+    ([key, value, guard]) => {
+      if (window.sessionStorage.getItem(guard)) return;
+      window.sessionStorage.setItem(guard, '1');
+      window.localStorage.setItem(key, value);
+    },
+    [`${PLACE}location`, JSON.stringify({ t: Date.now() - ageMs, v: path }), `f97-seed-${tag}`]
+  );
+}
+
+const HOUR = 60 * 60 * 1000;
+
+test('Cold start in admin: /admin opens the remembered lot; not when it is 4 hours old or a shop address', async ({ page }) => {
+  test.setTimeout(150_000);
+  lotId = lotId ?? (await realLotWithSales());
+  const lotPath = `/admin?tab=inventory&inv=lot&lot=${lotId}`;
+  await page.setViewportSize({ width: 390, height: 800 });
+  await useSessionInPage(page, admin);
+
+  await seedLocation(page, lotPath, 5 * 60 * 1000, 'fresh');
+  await page.goto('/admin');
+  await expect(page.getByTestId('f96-lot-view')).toBeVisible({ timeout: 30_000 });
+  expect(new URL(page.url()).search).toBe(`?tab=inventory&inv=lot&lot=${lotId}`);
+  // Replace, not push: Back does not bounce through the start page.
+  const historyLength = await page.evaluate(() => window.history.length);
+  expect(historyLength).toBeLessThanOrEqual(2);
+
+  for (const [saved, age, tag] of [
+    [lotPath, 4 * HOUR, 'old'],
+    ['/shop', 60 * 1000, 'shop'],
+  ] as const) {
+    await seedLocation(page, saved, age, tag);
+    await page.goto('/admin');
+    await expect(page.locator('.adm').first()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    const url = new URL(page.url());
+    expect(`${url.pathname}${url.search}`, `saved ${saved}, ${age / HOUR} h old`).toBe('/admin');
+  }
+});
+
+interface SlugRow {
+  slug: string | null;
+}
+
+test('Shop start: a normal visit to / is never moved; a reload of / after a product page goes back to it', async ({ page }) => {
+  test.setTimeout(150_000);
+  const rows = await select<SlugRow[]>(admin.accessToken, 'products?select=slug&is_active=eq.true&slug=not.is.null&limit=1');
+  const slug = rows.data?.[0]?.slug;
+  test.skip(!slug, 'No product with a link name.');
+  const productPath = `/product/${slug}`;
+  await page.setViewportSize({ width: 390, height: 800 });
+
+  // A first visit (a link from Facebook or Google) to the shop start stays there.
+  await seedLocation(page, productPath, 60 * 1000, 'shop-first');
+  await page.goto('/');
+  await expect(page.getByTestId('home-page')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(new URL(page.url()).pathname).toBe('/');
+
+  // On a product page; the browser later brings the tab back at the start address.
+  await page.goto(productPath);
+  await expect(page).toHaveURL(new RegExp(`${productPath}$`));
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.history.replaceState(null, '', '/'));
+  await page.reload();
+  await expect(page).toHaveURL(new RegExp(`${productPath}$`), { timeout: 15_000 });
+  // The product page itself is on show, not only its address.
+  await expect(page.locator('h1.product-detail__name')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('home-page')).toHaveCount(0);
+});
+
+test('Sign-out forgets every remembered place', async ({ page }) => {
+  test.setTimeout(120_000);
+  test.skip(!E2E_EMAIL || !E2E_PASSWORD, 'Needs the test customer in .env.e2e.');
+  const customer = await passwordSession(E2E_EMAIL, E2E_PASSWORD);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await useSessionInPage(page, customer);
+  // Only this browser signs out: the server is never asked to end the session.
+  await page.route(/\/auth\/v1\/logout/, (route) => route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }));
+  await page.goto('/account');
+  await expect(page.locator('.b68-out')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate((prefix) => {
+    const t = Date.now();
+    window.localStorage.setItem(`${prefix}location`, JSON.stringify({ t, v: '/shop' }));
+    window.localStorage.setItem(`${prefix}scroll.loc./shop`, JSON.stringify({ t, v: 900 }));
+    window.localStorage.setItem(`${prefix}state.inventory.lots.query`, JSON.stringify({ t, v: 'L-' }));
+  }, PLACE);
+  await page.locator('.b68-out').click();
+  const modal = page.getByRole('dialog', { name: 'Log out?' });
+  await modal.getByRole('button', { name: 'Log out' }).click();
+  await expect(modal).toHaveCount(0, { timeout: 15_000 });
+  await expect
+    .poll(() => page.evaluate((prefix) => Object.keys(window.localStorage).filter((k) => k.startsWith(prefix)).length, PLACE))
+    .toBe(0);
 });
