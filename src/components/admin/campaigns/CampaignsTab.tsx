@@ -32,7 +32,7 @@ export function CampaignsTab() {
   // Fix 96 Part D: the filter and the scroll are remembered.
   const [filter, setFilter] = usePersistedState<Filter>('campaigns.filter', 'all');
   const [now, setNow] = useState(() => Date.now());
-  useRememberPageScroll('campaigns.list', campaigns !== null);
+  useRememberPageScroll('campaigns.list');
 
   const load = useCallback(async () => {
     const result = await fetchAdminCampaigns();

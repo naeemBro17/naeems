@@ -23,7 +23,7 @@ export function PromoCodesTab() {
   const [codes, setCodes] = useState<PromoCode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   // Fix 96 Part D: the list's scroll is remembered.
-  useRememberPageScroll('promos.list', !isLoading);
+  useRememberPageScroll('promos.list');
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState<PromoCodeFormData | null>(null);
   /** Row being edited, or null when the form is creating a new code. */

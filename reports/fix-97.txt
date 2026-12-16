@@ -1,0 +1,151 @@
+FIX 97 — "Remember my place" really works on slow phones + come back to the same place after leaving the app
+Branch: fix/fix-97-remember-place-resume (from main, Fix 96 merged) · Version 1.85.10
+Nothing looks different in this batch. It only changes WHERE you are when you come back.
+
+==================================================================
+LOOK FIRST (what I found before changing anything)
+==================================================================
+1. Fix 96's src/hooks/useRememberPlace.ts had usePersistedState (search / filter / chip) and
+   useRememberScroll / useRememberPageScroll (scroll). Users: Inventory lots list, Lot page,
+   Products, Customers, Wholesalers, Promo codes, Reviews, Campaigns, Suppliers, Shopping list
+   (scroll) and Inventory list, Lot page "All/Bought/Sold", Campaigns filter, New order mode (state).
+   Everything was kept in sessionStorage (lost when the phone throws the tab away).
+2. The admin page scrolls the whole window. Fix 96 DID put the scroll listener on `window`
+   (correct). It restored the scroll ONCE, when it thought the screen was "ready".
+3. Router: React Router through our own history object (src/lib/appHistory.ts, HistoryRouter in
+   main.tsx). Root component: App.tsx. PWA: start_url "/" and scope "/". The admin start page is
+   /admin (the installed app opens "/").
+4. The shop already has its own Back-restores-scroll system (PageTransition's ScrollRestorer +
+   lib/scrollMemory.ts, per history entry). It deliberately starts a reload at the top
+   (Batch 23). I did not touch it; the new code never runs on the shop except for a resume.
+5. Never restored: /admin-access, /wholesaler-access (sign-in), /account (customer sign-in),
+   /balance/<secret>, /checkout/... (including the order success page), and any address carrying
+   code= / token= / access_token= / refresh_token= / type= / otp=.
+
+==================================================================
+1. WHAT I DID
+==================================================================
+PART 1 — "scroll is lost" on real phones (committed on its own first)
+I copied your phone test in a test browser: phone size 390 x 800, every database read slowed
+by 1.5 seconds, Lot page scrolled to the bottom, tap a Sold "Order" chip, press Back.
+  BEFORE the fix: the lot was at 2586 px, after Back it came back at 1525 px.  -> FAILED
+  AFTER the fix:  2586 px -> 2586 px.                                          -> PASSED
+Which cause was real:
+  (a) YES, this was it. The screen put the scroll back once, as soon as the lot itself had
+      loaded. The page was still short (the products and the "Sold" chips arrive a moment
+      later), so the browser could only go to 1525 — and then that wrong 1525 was SAVED over the
+      good 2586. When the rest arrived, the good number was already gone.
+  (b) No. The good number 2586 was still saved while the order page was open.
+  (c) No. Fix 96 listened on the window correctly.
+The fix: a small "restore engine" (src/lib/placeMemory.ts). When a screen opens it keeps trying
+every frame (up to 8 seconds) while the page grows, until it reaches the old spot. The moment you
+touch, scroll or press a key it stops, so it never fights your finger. While it is still trying,
+the half-way positions are NOT saved, and if you did not scroll, nothing is overwritten. When you
+leave a screen, the last real position is written. All places are now kept in the phone's
+permanent storage (localStorage) with a time stamp: forgotten after 3 hours, and all of them on
+sign-out. All ten screens from Fix 96 use it (the Customers split view on a computer remembers its
+own list box). Two little "is it loaded yet" counters that only existed for the old code are gone.
+
+PART 2 — come back to the same place after leaving the app
+One small piece at the root of the app (src/components/shared/ResumeLocation.tsx, rules in
+src/lib/resumeLocation.ts). Once per app start it decides:
+  - Admin: you open /admin (the plain start page) and you were somewhere in admin less than
+    3 hours ago -> it opens that place (e.g. the lot you had open, its tab, its filter), with its
+    scroll.
+  - Shop: you open the shop start "/" AND it is the installed app, or the browser itself reloaded
+    / restored the tab -> it opens the last shop page. A normal visit from a Facebook or Google
+    link is NEVER moved. Any other link (a product link, /shop?cat=...) is never touched.
+  - Never to sign-in pages, the secret balance link, checkout / order success, or tokens.
+After deciding, it saves the address on every page change, when the app goes to the background,
+and when the page is closed. Only the address is remembered: the cart, wallet, sign-in and orders
+are not touched. The unfinished New order draft keeps working as in Fix 96.
+One thing I had to fix on the way: the first version changed the address but the screen stayed on
+admin Home, because it moved before the router was listening. It now decides at the very start
+and moves one moment later. A test checks that the right SCREEN shows, not just the address.
+
+PART 3 — slow phones
+Covered by Part 1: Inventory list and Lot page come back to their spot on a slow network (tested
+with 1.5 s per read). If a list has loaded less than before, it goes as far as it can and does
+not load more on its own. No list fetches data differently.
+
+TESTS
+  src/lib/fix97.test.ts (14 unit tests): every resume rule, the never-restore list, 3-hour
+    expiry, keep at most 80, sign-out clears only our own keys.
+  e2e/fix-97.spec.ts (7 browser tests, phone size, read-only real lot, no orders created,
+    Inventory mode untouched): slow Lot page Back; Inventory list search+filter+scroll after
+    slow Back; reload brings the list back; finger on a lot row still scrolls and nothing pulls
+    it back; cold start /admin opens the lot (not when 4 hours old, not for a shop address,
+    uses replace); shop: normal visit never moved, reload of / goes back to the product page;
+    sign-out clears every place (sign-out is answered inside the test browser, so no real
+    session is ended on the server).
+  The Fix 96 tests (orange count, layouts, chips, New order) still all pass.
+  Visual check: Lot page and Inventory list at 390 px from the Fix 96 build and the Fix 97 build:
+    0 different pixels on both (reports/fix-97-screens/*-before.png / *-after.png).
+  No older test needed changing (none read Fix 96's sessionStorage keys).
+
+==================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+==================================================================
+None needed. Nothing in the database changes.
+
+==================================================================
+3. WHAT I COULD NOT FINISH
+==================================================================
+Nothing left out. I could not test on a real phone; the slow network and "phone dropped the tab"
+were copied in the test browser (slowed reads; reload; a saved address at app start).
+
+==================================================================
+4. WHAT I FOUND ALONG THE WAY
+==================================================================
+- The app has two scroll memories: the shop-wide one (per Back step, 3-second window, kept for
+  this tab only) and the screen one (Fix 96/97). On admin screens both now aim at the same spot,
+  so they agree, but it is two systems doing one job. The shop-wide one also gives up after 3 s,
+  so on a slow phone shop pages can still lose their spot on Back.
+- The Inventory list scrolls the page to the top BEFORE opening a lot (InventoryTab link click).
+  It works, but it is fragile.
+- Old Fix 96 entries in sessionStorage ("naeems.place.*") are simply ignored now; they vanish
+  when the tab closes.
+- Running the Fix 96 browser tests rewrites the screenshots in reports/fix-96-screens (and other
+  batches do the same), which is why git always shows many changed pictures. I did not commit them.
+
+==================================================================
+5. DESIGN DECISIONS
+==================================================================
+- Customers are protected: the shop only resumes in the installed app or when the browser itself
+  reloaded/restored the tab, and only from "/". Anyone arriving through a link lands exactly
+  where the link points.
+- 3 hours: long enough for "I put the phone down and came back", short enough that tomorrow
+  starts fresh and an old filter does not confuse you.
+- Replace, not push: after a resume, Back does not bounce you through the start page first.
+- 8 seconds of restore instead of 3: a lot needs three reads one after another; on a slow phone
+  that took about 3 s in the test. Any touch stops it at once, so a longer window costs nothing.
+- Sign-out forgets everything, so the next person on the phone does not see your places.
+
+==================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not done)
+==================================================================
+1. Lot page makes three database reads one after another (lot + stock list, then movements, then
+   order numbers). One server function returning all of it would make it open ~2x faster on a
+   slow phone. Medium.
+2. Lot page downloads the stock list of EVERY product just to show product names. Read only the
+   lot's products. Small, and it saves Supabase egress.
+3. Inventory list makes 5 reads every time it opens and shows nothing from memory; the Customers
+   list already shows its last copy at once (Batch 62 pattern). Do the same for Inventory and the
+   Lot page. Medium.
+4. Merge the two scroll memories into one (the shop's could use the Fix 97 engine and keep
+   working on slow phones too). Medium.
+5. Keep the never-restore list next to the route table (or mark routes), so a new secret page can
+   never be forgotten there. Small.
+
+==================================================================
+END
+==================================================================
+Branch: fix/fix-97-remember-place-resume
+Version: 1.85.10
+Build (npm run build): PASSED, zero errors.
+verify:quick (build + 1256 unit tests + e2e fix-96 and fix-97): QUICK GREEN, 17 passed, 0 skipped.
+Full npm run verify: NOT run (as asked; it already ran today).
+
+TRY THIS ON YOUR PHONE: open Inventory, scroll, open a lot, tap Sold, tap a blue Order chip, open
+the order, press Back twice, then leave the app for a minute and come back: you should be on the
+same spot.

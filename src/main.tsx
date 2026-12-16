@@ -7,6 +7,7 @@ import { pageForPath, preloadShopPages } from './lib/routePages';
 import { trackInputModality } from './lib/inputModality';
 import { leaveInAppBrowserOnStart } from './lib/inAppBrowser';
 import { dropOtherVersions } from './lib/swrCache';
+import { prunePlaces } from './lib/placeMemory';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/orderTracking.css';
@@ -33,6 +34,9 @@ leaveInAppBrowserOnStart();
 
 // Batch 62: saved screen copies from another app version are removed.
 dropOtherVersions();
+
+// Fix 97: remembered places older than 3 hours (or past the newest 80) go.
+prunePlaces();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

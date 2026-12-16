@@ -10,6 +10,7 @@ import {
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { clearAllDrafts } from '../lib/newOrderDraft';
+import { clearAllPlaces } from '../lib/placeMemory';
 import { clearSwr } from '../lib/swrCache';
 import type { Profile, StaffMember, StaffPermission } from '../types';
 import { fetchOwnStaffMember, logStaffEvent, staffEmail } from '../lib/staff';
@@ -405,6 +406,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearSwr();
     // Fix 96: an unfinished New order never stays on the device after sign-out.
     clearAllDrafts();
+    // Fix 97: nor any remembered place (scroll, search, filter, last address).
+    clearAllPlaces();
     setProfile(null);
     setStaff(null);
   }, [profile]);
