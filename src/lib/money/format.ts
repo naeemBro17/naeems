@@ -21,6 +21,18 @@ export function moneyText(amount: number): string {
   return `${negative ? '−' : ''}${base}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`;
 }
 
+/** Fix 99: the Balance check's paisa rounding (0 when the server did not send it). */
+export function paisaRounding(pos: { rounding?: number | null }): number {
+  const value = Number(pos.rounding ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** Fix 99: always two decimals, ৳0.00 included (৳0.02, −৳0.01). */
+export function paisaRoundingText(amount: number): string {
+  const p = paisa(amount);
+  return `${p < 0 ? '−' : ''}${moneyText(Math.trunc(Math.abs(p) / 100))}.${String(Math.abs(p) % 100).padStart(2, '0')}`;
+}
+
 /** +৳500 / −৳500 (a plus only when asked for). */
 export function signedMoney(amount: number, plus = false): string {
   if (paisa(amount) > 0) return `${plus ? '+' : ''}${moneyText(amount)}`;

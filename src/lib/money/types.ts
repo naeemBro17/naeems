@@ -225,6 +225,8 @@ export interface MoneyPosition {
   outside_unmatched: number;
   outside: number;
   expected: number | null;
+  /** Fix 99: paisa rounding inside "expected" (sub-paisa cost crumbs; absent before migration-089, read it with paisaRounding). */
+  rounding?: number;
   difference: number | null;
   balanced: boolean | null;
   first_wrong: string | null;
