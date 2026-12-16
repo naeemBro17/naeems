@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { usePersistedState, useRememberPageScroll } from '../../../hooks/useRememberPlace';
 import { useNavigate } from 'react-router-dom';
 import { AdminPageHeader, ChipRow, EmptyState, SkeletonRows } from '../ui/AdminUi';
 import { AdminIcon } from '../ui/AdminIcon';
@@ -28,8 +29,10 @@ export function CampaignsTab() {
   const seeMoney = can('view_profit_costs');
   const [campaigns, setCampaigns] = useState<AdminCampaign[] | null>(null);
   const [missing, setMissing] = useState(false);
-  const [filter, setFilter] = useState<Filter>('all');
+  // Fix 96 Part D: the filter and the scroll are remembered.
+  const [filter, setFilter] = usePersistedState<Filter>('campaigns.filter', 'all');
   const [now, setNow] = useState(() => Date.now());
+  useRememberPageScroll('campaigns.list', campaigns !== null);
 
   const load = useCallback(async () => {
     const result = await fetchAdminCampaigns();

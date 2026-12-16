@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { clearAllDrafts } from '../lib/newOrderDraft';
 import { clearSwr } from '../lib/swrCache';
 import type { Profile, StaffMember, StaffPermission } from '../types';
 import { fetchOwnStaffMember, logStaffEvent, staffEmail } from '../lib/staff';
@@ -402,6 +403,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     await supabase.auth.signOut();
     clearSwr();
+    // Fix 96: an unfinished New order never stays on the device after sign-out.
+    clearAllDrafts();
     setProfile(null);
     setStaff(null);
   }, [profile]);

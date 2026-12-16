@@ -1,15 +1,72 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useToast } from '../../../hooks/useToast';
 import { useProducts } from '../../../contexts/ProductContext';
 import { takaExact } from '../../../lib/payouts';
-import { deleteLot, fetchLot, fetchLotDeleteInfo, fetchMovements, fetchStockUnits, monthYear, packsText, unitName } from '../../../lib/inventory/api';
+import { deleteLot, fetchLot, fetchLotDeleteInfo, fetchMovements, fetchOrdersByNumber, fetchStockUnits, monthYear, packsText, unitName } from '../../../lib/inventory/api';
 import type { LotDeleteInfo, LotDetail, StockMovement, StockUnit } from '../../../lib/inventory/types';
 import type { LoadState } from '../../../lib/payouts';
+import { adminPath } from '../../../lib/adminPages';
 import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
+import { AdminIcon, type AdminUiIconName } from '../ui/AdminIcon';
 import { formatLotDate, movementLabel, sourceLabel, taka2 } from './invFormat';
-import { LotPaymentsCard } from '../money/LotPayments';
+import { LotPaymentsBody, useLotPayments } from '../money/LotPayments';
 import { CountryLabel } from './countries';
 import { LotReceipts } from './LotReceipts';
+import { Thumb, thumbKey, useProductThumbs } from './productThumbs';
+import { savePageScrollNow, usePersistedState, useRememberPageScroll } from '../../../hooks/useRememberPlace';
+import '../../../styles/fix95-lot.css';
+import '../../../styles/fix96-admin.css';
+
+type MoveFilter = 'all' | 'bought' | 'sold';
+
+const MOVE_FILTERS: { id: MoveFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'bought', label: 'Bought' },
+  { id: 'sold', label: 'Sold' },
+];
+
+function Section({
+  tone,
+  icon,
+  title,
+  sub,
+  testId,
+  id,
+  children,
+}: {
+  tone: 'where' | 'costs' | 'pay' | 'products';
+  icon: AdminUiIconName;
+  title: string;
+  sub?: string;
+  testId?: string;
+  id?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={`f95-sec f95-sec--${tone} f96-sec`} data-testid={testId} id={id} data-f96-section={title}>
+      <div className="f95-head">
+        <span className="f95-icon" aria-hidden="true">
+          <AdminIcon name={icon} className="adm-icon--sm" />
+        </span>
+        <div>
+          <h2 className="f95-title">{title}</h2>
+          {sub && <p className="f95-sub">{sub}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Row({ k, children, big = false }: { k: string; children: ReactNode; big?: boolean }) {
+  return (
+    <div className="f96-row">
+      <span className="f96-k">{k}</span>
+      <span className={`f96-v${big ? ' f96-v--big' : ''}`}>{children}</span>
+    </div>
+  );
+}
 
 /**
  * Batch 38 Part 3: one lot — its rows with the cost shared out, its bills,
@@ -18,6 +75,8 @@ import { LotReceipts } from './LotReceipts';
  * the opening lot and lots with sales too — can be edited and deleted (one
  * confirmation that says what will happen; the orders stay). Weight is not
  * part of cost. Receipts are listed by name; a file opens only when tapped.
+ * Fix 96: the Fix 95 section look, "Pay now" at the top (the same payment
+ * entry as "Add payments"), and every "Sold" movement links to its order.
  */
 export function LotDetailView({ lotId, onBack, onEdit, onDeleted }: { lotId: string; onBack: () => void; onEdit: () => void; onDeleted: () => void }) {
   const { showToast } = useToast();
@@ -25,21 +84,36 @@ export function LotDetailView({ lotId, onBack, onEdit, onDeleted }: { lotId: str
   const [lot, setLot] = useState<LoadState<LotDetail | null> | null>(null);
   const [units, setUnits] = useState<Map<string, StockUnit>>(new Map());
   const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [movesLoaded, setMovesLoaded] = useState(false);
+  const [orderIds, setOrderIds] = useState<Map<string, string>>(new Map());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteInfo, setDeleteInfo] = useState<LotDeleteInfo | null>(null);
+  const [moveFilter, setMoveFilter] = usePersistedState<MoveFilter>(`lot.${lotId}.moves`, 'all');
+  const pay = useLotPayments(lotId);
+  const thumbs = useProductThumbs();
 
   const load = useCallback(async () => {
     const [detail, stock] = await Promise.all([fetchLot(lotId), fetchStockUnits()]);
     setLot(detail);
     if (stock.kind === 'ready') setUnits(new Map(stock.data.map((u) => [`${u.product_id}:${u.variant_id ?? ''}`, u])));
-    if (detail.kind === 'ready' && detail.data) setMovements(await fetchMovements(detail.data.lot_items.map((i) => i.id)));
+    if (detail.kind === 'ready' && detail.data) {
+      const moves = await fetchMovements(detail.data.lot_items.map((i) => i.id));
+      setMovements(moves);
+      // Every "Sold" movement keeps its order number; which of them are
+      // real orders (a deleted order gets no link).
+      setOrderIds(await fetchOrdersByNumber(moves.filter((m) => m.movement_type === 'sale' && m.reference).map((m) => m.reference as string)));
+    }
+    setMovesLoaded(true);
   }, [lotId]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Fix 96 Part D: each lot remembers its own scroll (Back from an order).
+  useRememberPageScroll(`lot.${lotId}`, lot !== null && movesLoaded && (pay.data !== null || pay.failed));
 
   const data = lot?.kind === 'ready' ? lot.data : null;
   const label = useCallback(
@@ -104,18 +178,51 @@ export function LotDetailView({ lotId, onBack, onEdit, onDeleted }: { lotId: str
     setDeleteInfo(null);
     void fetchLotDeleteInfo(lotId).then(setDeleteInfo);
   };
-  const menu = [
-    { label: 'Edit lot', onSelect: onEdit },
-    { label: 'Delete lot', onSelect: askDelete, danger: true },
-  ];
   const otherOk = totals.otherAlloc === totals.otherBills;
   const otherCosts = data.lot_costs.filter((c) => c.cost_type === 'other');
   const unitsLeaving = deleteInfo?.units_left ?? Math.max(totals.left, 0);
   const soldOrders = deleteInfo?.orders ?? null;
+  const owed = pay.data && !isOpening ? pay.data.owed : 0;
+
+  const payNow = () => {
+    pay.start();
+    const el = document.getElementById('f96-lot-pay');
+    if (el) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    }
+  };
+
+  const shownMoves = movements.filter((m) =>
+    moveFilter === 'all' ? true : moveFilter === 'sold' ? m.movement_type === 'sale' : m.movement_type === 'purchase' || m.movement_type === 'opening'
+  );
 
   return (
-    <section className="inv" aria-label={`Lot ${data.code}`}>
-      <AdminPageHeader title={`Lot ${data.code}`} onBack={onBack} menu={menu} />
+    <section className="inv f95 f96-lot" aria-label={`Lot ${data.code}`} data-testid="f96-lot-view">
+      <header className="f96-top">
+        <div className="f96-top-left">
+          <button type="button" className="adm-icon-btn adm-icon-btn--plain" onClick={onBack} aria-label="Back">
+            <AdminIcon name="chevron-left" />
+          </button>
+          <h1>Lot {data.code}</h1>
+        </div>
+        <div className="f96-actions">
+          {owed > 0 && (
+            <button type="button" className="f96-btn f96-btn--primary" onClick={payNow} data-testid="f96-pay-now">
+              Pay now
+            </button>
+          )}
+          <Link to="/" target="_blank" rel="noopener" className="f96-btn">
+            View site <AdminIcon name="external" className="adm-icon--sm" />
+          </Link>
+          <button type="button" className="f96-btn" onClick={onEdit} data-testid="f96-edit-lot">
+            Edit lot
+          </button>
+          <button type="button" className="f96-btn f96-btn--danger" onClick={askDelete} data-testid="f96-delete-lot">
+            Delete lot
+          </button>
+        </div>
+      </header>
 
       {confirmDelete && (
         <div className="adm-ocard inv-stack inv-danger-box" role="alertdialog" aria-label="Delete lot">
@@ -138,188 +245,205 @@ export function LotDetailView({ lotId, onBack, onEdit, onDeleted }: { lotId: str
         </div>
       )}
 
-      <div className="adm-ocard inv-stack" data-testid="inv-lot-details">
-        <div className="inv-line">
-          <span>Kind</span>
-          <span>{isOpening ? 'Opening stock' : `${sourceLabel(data.source_type)} lot`}</span>
-        </div>
+      <Section tone="where" icon="truck" title="Lot overview" testId="inv-lot-details">
+        <Row k="Kind">{isOpening ? 'Opening stock' : `${sourceLabel(data.source_type)} lot`}</Row>
         {!isOpening && (
           <>
-            <div className="inv-line">
-              <span>Country · supplier</span>
-              <span>
-                {data.country.trim() ? <CountryLabel text={data.country} /> : null}
-                {data.country.trim() && data.supplier.trim() ? ' · ' : ''}
-                {data.supplier.trim() || (data.country.trim() ? '' : '—')}
-              </span>
-            </div>
-            <div className="inv-line">
-              <span>Currency</span>
-              <span>
-                {data.currency}
-                {data.currency !== 'BDT' ? ` at ৳${data.exchange_rate}` : ''}
-              </span>
-            </div>
+            <Row k="Country / supplier">
+              {data.country.trim() ? <CountryLabel text={data.country} /> : null}
+              {data.country.trim() && data.supplier.trim() ? ' · ' : ''}
+              {data.supplier.trim() || (data.country.trim() ? '' : '—')}
+            </Row>
+            <Row k="Currency">
+              {data.currency}
+              {data.currency !== 'BDT' ? ` at ৳${data.exchange_rate}` : ''}
+            </Row>
           </>
         )}
-        <div className="inv-line">
-          <span>Date</span>
-          <span>{formatLotDate(data.lot_date)}</span>
-        </div>
-        <div className="inv-line">
-          <span>Created by</span>
-          <span>{data.created_by_username || '—'}</span>
-        </div>
+        <Row k="Date">{formatLotDate(data.lot_date)}</Row>
+        <Row k="Created by">{data.created_by_username || '—'}</Row>
         {data.costs_pending && (
-          <p>
+          <p className="f96-empty">
             <span className="inv-badge">Costs pending</span> Some bills have not arrived yet.
           </p>
         )}
-        {data.notes && <p className="inv-muted">{data.notes}</p>}
-      </div>
+        {data.notes && <p className="f96-empty">{data.notes}</p>}
+      </Section>
 
-      <div className="adm-ocard inv-stack" data-testid="inv-lot-totals">
-        <div className="inv-line">
-          <span>Units</span>
-          <span>{totals.pieces}</span>
-        </div>
-        <div className="inv-line">
-          <span>Units left</span>
-          <span>{totals.left}</span>
-        </div>
-        <div className="inv-line">
-          <span>Buy price (all units)</span>
-          <span>{takaExact(totals.buyPaisa)}</span>
-        </div>
-        {!isOpening && (
-          <div className="inv-line">
-            <span>Other costs</span>
-            <span>{takaExact(totals.otherBills)}</span>
-          </div>
-        )}
-        <div className="inv-line inv-line--total">
-          <span>Landed cost</span>
-          <span>{takaExact(totals.buyPaisa + totals.otherAlloc)}</span>
-        </div>
+      <Section tone="costs" icon="briefcase" title="Cost summary" testId="inv-lot-totals">
+        <Row k="Units">{totals.pieces}</Row>
+        <Row k="Units left">{totals.left}</Row>
+        <Row k="Buy price (all units)">{takaExact(totals.buyPaisa)}</Row>
+        {!isOpening && <Row k="Other costs">{takaExact(totals.otherBills)}</Row>}
+        <Row k="Landed cost" big>
+          {takaExact(totals.buyPaisa + totals.otherAlloc)}
+        </Row>
         {totals.otherBills > 0 &&
           (otherOk ? (
-            <p className="inv-ok" data-testid="inv-detail-allocated-ok">
+            <p className="f96-ok" data-testid="inv-detail-allocated-ok">
+              <AdminIcon name="check" className="adm-icon--sm" />
               Allocated total matches the lot total
             </p>
           ) : (
-            <p className="inv-error">Allocated total does not match the lot total — open Edit and save again.</p>
+            <p className="f96-bad">Allocated total does not match the lot total — open Edit and save again.</p>
           ))}
-      </div>
+      </Section>
 
       {/* Batch 41 Part 3.3: what was paid and what is still owed. */}
-      <LotPaymentsCard lotId={lotId} isOpening={isOpening} />
+      {pay.data && (
+        <Section tone="pay" icon="card" title="Paid for this lot" id="f96-lot-pay">
+          <LotPaymentsBody pay={pay} isOpening={isOpening} />
+        </Section>
+      )}
 
-      <h2 className="inv-section">Products</h2>
-      <div className="inv-stack">
+      <Section tone="products" icon="box" title={`Products (${data.lot_items.length})`} testId="f96-lot-products">
         {data.lot_items.map((i) => {
           const unit = units.get(`${i.product_id}:${i.variant_id ?? ''}`);
           const word = unit?.stock_unit ?? 'pcs';
           const pack = Math.max(1, Number(i.pack_size) || 1);
           const per = pack > 1 ? word : 'piece';
+          const name = label(i.product_id, i.variant_id);
+          const counted = (n: number) => (pack > 1 ? `${n} ${word}` : String(n));
           return (
-          <div key={i.id} className="inv-item" data-testid="inv-detail-item">
-            <span className="inv-item__name">{label(i.product_id, i.variant_id)}</span>
-            <div className="inv-line">
-              <span>{pack > 1 ? `Units (${word}) · left` : 'Pieces · left'}</span>
-              <span>
-                {i.qty} · {i.qty_remaining}
-              </span>
-            </div>
-            {pack > 1 && (
-              <div className="inv-line">
-                <span>In packs of {pack}</span>
-                <span>{packsText(i.qty_remaining, word, pack)} left</span>
+            <div key={i.id} className="f96-prod" data-testid="inv-detail-item">
+              <Thumb url={thumbs.get(thumbKey(i.product_id, i.variant_id)) ?? null} name={name} />
+              <div className="f96-prod-main">
+                <div className="f96-prod-name">{name}</div>
+                <div className="f96-prod-meta">
+                  <span>
+                    Bought <b>{counted(i.qty)}</b>
+                  </span>
+                  {i.qty_remaining <= 0 ? (
+                    <span className="f96-tag" data-testid="f96-sold-out">
+                      Sold out
+                    </span>
+                  ) : (
+                    <span>
+                      Left <b data-testid="f96-left">{counted(i.qty_remaining)}</b>
+                    </span>
+                  )}
+                  {pack > 1 && (
+                    <span>
+                      Packs of {pack}: <b>{packsText(i.qty_remaining, word, pack)} left</b>
+                    </span>
+                  )}
+                  <span>
+                    Buy{' '}
+                    <b>
+                      {!isOpening && data.currency !== 'BDT' ? `${data.currency} ${Number(i.unit_price_foreign)} = ` : ''}
+                      {taka2(Number(i.unit_price_bdt))}
+                    </b>
+                  </span>
+                  {pack > 1 && (i.entry_unit === 'pack' || isOpening) && (
+                    <span>
+                      Typed per pack <b>{taka2(Number(i.unit_price_foreign))}</b>
+                    </span>
+                  )}
+                  {Number(i.alloc_other_bdt) !== 0 && (
+                    <span>
+                      Other share <b>{taka2(Number(i.alloc_other_bdt))}</b>
+                    </span>
+                  )}
+                  {i.expiry_date && (
+                    <span>
+                      Expiry <b>{monthYear(i.expiry_date)}</b>
+                    </span>
+                  )}
+                  {isOpening && i.opening_source && (
+                    <span>
+                      Source <b>{sourceLabel(i.opening_source)}</b>
+                    </span>
+                  )}
+                </div>
               </div>
-            )}
-            <div className="inv-line">
-              <span>Expiry</span>
-              <span>{monthYear(i.expiry_date)}</span>
-            </div>
-            {isOpening && i.opening_source && (
-              <div className="inv-line">
-                <span>Source</span>
-                <span>{sourceLabel(i.opening_source)}</span>
+              <div className="f96-prod-cost">
+                <small>Landed cost per {per}</small>
+                <strong data-testid="inv-landed-unit">{taka2(Number(i.landed_unit_cost_bdt))}</strong>
               </div>
-            )}
-            <div className="inv-line">
-              <span>Buy price per {per}</span>
-              <span>
-                {!isOpening && data.currency !== 'BDT' ? `${data.currency} ${Number(i.unit_price_foreign)} = ` : ''}
-                {taka2(Number(i.unit_price_bdt))}
-              </span>
             </div>
-            {pack > 1 && (i.entry_unit === 'pack' || isOpening) && (
-              <div className="inv-line">
-                <span>Typed per pack</span>
-                <span>{taka2(Number(i.unit_price_foreign))}</span>
-              </div>
-            )}
-            {Number(i.alloc_other_bdt) !== 0 && (
-              <div className="inv-line">
-                <span>+ other share</span>
-                <span>{taka2(Number(i.alloc_other_bdt))}</span>
-              </div>
-            )}
-            <div className="inv-line inv-line--total">
-              <span>Landed cost per {per}</span>
-              <span data-testid="inv-landed-unit">{taka2(Number(i.landed_unit_cost_bdt))}</span>
-            </div>
-          </div>
           );
         })}
-      </div>
+      </Section>
 
       {!isOpening && (
-        <>
-          <h2 className="inv-section">Other costs</h2>
+        <Section tone="costs" icon="briefcase" title="Other costs">
           {otherCosts.length === 0 ? (
-            <p className="inv-muted">No other costs.</p>
+            <p className="f96-empty">No other costs.</p>
           ) : (
-            <div className="adm-ocard inv-stack">
-              {otherCosts.map((c) => (
-                <div key={c.id} className="inv-line">
-                  <span>
-                    Other cost
-                    {c.cost_date ? ` · ${formatLotDate(c.cost_date)}` : ''}
-                    {c.note ? ` · ${c.note}` : ''}
-                  </span>
-                  <span>{takaExact(Math.round(Number(c.amount_bdt) * 100))}</span>
-                </div>
-              ))}
-            </div>
+            otherCosts.map((c) => (
+              <div key={c.id} className="f96-row">
+                <span className="f96-k">
+                  Other cost
+                  {c.cost_date ? ` · ${formatLotDate(c.cost_date)}` : ''}
+                  {c.note ? ` · ${c.note}` : ''}
+                </span>
+                <span className="f96-v">{takaExact(Math.round(Number(c.amount_bdt) * 100))}</span>
+              </div>
+            ))
           )}
-        </>
+        </Section>
       )}
 
-      <h2 className="inv-section">Receipts</h2>
-      <div className="adm-ocard">
-        <LotReceipts lotId={lotId} />
-      </div>
+      <Section tone="products" icon="receipt" title="Receipts">
+        <div className="f96-pad">
+          <LotReceipts lotId={lotId} />
+        </div>
+      </Section>
 
-      <h2 className="inv-section">Stock movements</h2>
-      <div className="adm-ocard inv-stack" data-testid="inv-movements">
-        {movements.length === 0 ? (
-          <p className="inv-muted">None.</p>
+      <Section tone="products" icon="restock" title="Stock movements" testId="inv-movements">
+        <div className="f96-filters" role="group" aria-label="Show movements">
+          {MOVE_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className="f96-chip"
+              aria-pressed={moveFilter === f.id}
+              onClick={() => setMoveFilter(f.id)}
+              data-testid={`f96-moves-${f.id}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {shownMoves.length === 0 ? (
+          <p className="f96-empty">None.</p>
         ) : (
-          movements.map((m) => {
+          shownMoves.map((m) => {
             const item = data.lot_items.find((i) => i.id === m.lot_item_id);
+            const isIn = m.qty > 0;
+            const orderNumber = m.movement_type === 'sale' && m.reference && orderIds.has(m.reference) ? m.reference : null;
             return (
-              <div key={m.id} className="inv-line">
-                <span>
-                  {formatLotDate(m.created_at.slice(0, 10))} · {movementLabel(m.movement_type)} · {item ? label(item.product_id, item.variant_id) : ''}
-                  {m.reason ? ` · ${m.reason}` : ''}
+              <div key={m.id} className="f96-move" data-testid="f96-move" data-type={m.movement_type}>
+                <span className={`f96-dot-io f96-dot-io--${isIn ? 'in' : 'out'}`} aria-hidden="true">
+                  {isIn ? '+' : '−'}
                 </span>
-                <span>{m.qty > 0 ? `+${m.qty}` : m.qty}</span>
+                <div className="f96-move-body">
+                  <div className="f96-move-title">
+                    {movementLabel(m.movement_type)}
+                    {item ? ` · ${label(item.product_id, item.variant_id)}` : ''}
+                  </div>
+                  <div className="f96-move-sub">
+                    {formatLotDate(m.created_at.slice(0, 10))}
+                    {m.reason ? ` · ${m.reason}` : ''}
+                  </div>
+                  {orderNumber && (
+                    <Link
+                      className="f96-link"
+                      to={adminPath.order(orderNumber)}
+                      state={{ fromList: true }}
+                      onClick={() => savePageScrollNow(`lot.${lotId}`)}
+                      data-testid="f96-move-order"
+                    >
+                      Order {orderNumber}
+                    </Link>
+                  )}
+                </div>
+                <span className={`f96-move-qty f96-move-qty--${isIn ? 'in' : 'out'}`}>{isIn ? `+${m.qty}` : `-${Math.abs(m.qty)}`}</span>
               </div>
             );
           })
         )}
-      </div>
+      </Section>
     </section>
   );
 }

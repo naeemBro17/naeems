@@ -197,7 +197,7 @@ describe('Batch 64 Part 6b: the New order draft', () => {
   const typed = draft({
     source: 'facebook',
     address: { fullName: 'Rahima', phone: '01711111111', division: 'Dhaka', district: 'Dhaka', thana: 'Mirpur', fullAddress: 'Road 1' },
-    lines: [{ productId: 'p1', variantId: null, quantity: 2, soldUnit: null, soldPriceInput: '950', reason: 'promotion', reasonNote: '' }],
+    lines: [{ productId: 'p1', variantId: null, quantity: 2, soldUnit: null, hadCustomPrice: true }],
     adminNote: 'Call first',
   });
 
@@ -259,7 +259,8 @@ describe('Batch 64 Part 6b: the New order draft', () => {
     const { kept, dropped } = restorableLines(lines, (l) => (l.productId === 'p1' ? { id: 'p1' } : null));
     expect(kept.map((k) => k.option.id)).toEqual(['p1']);
     expect(dropped).toBe(1);
-    expect(droppedItemsText(1)).toBe('1 item was left out because it is no longer available.');
-    expect(droppedItemsText(2)).toBe('2 items were left out because they are no longer available.');
+    // Fix 96: the banner's words.
+    expect(droppedItemsText(1)).toBe('1 item could not be restored.');
+    expect(droppedItemsText(2)).toBe('2 items could not be restored.');
   });
 });

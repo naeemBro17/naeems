@@ -24,17 +24,63 @@ function PhotoRow({
   onTap,
   optionId,
   selected = false,
+  f96 = false,
+  added = 0,
 }: {
   group: SellableProduct;
   onTap: () => void;
   /** Batch 64: set when the list has arrow keys (a listbox row). */
   optionId?: string;
   selected?: boolean;
+  /** Fix 96: New order's look (Batch 64's small photo tile, 2-line name) and "Added x2". */
+  f96?: boolean;
+  added?: number;
 }) {
   const single = group.options.length === 1 ? group.options[0] : null;
   const thumb = single ? single.thumbUrl : (group.options[0]?.thumbUrl ?? null);
   const stock = single ? stockLine(single.stockQuantity) : null;
   const isOut = stock?.tone === 'out';
+  if (f96) {
+    return (
+      <button
+        type="button"
+        className={`f96-res${selected ? ' is-active' : ''}`}
+        onClick={onTap}
+        data-testid="manual-product-result"
+        {...(optionId ? { id: optionId, role: 'option', 'aria-selected': selected, tabIndex: -1 } : {})}
+      >
+        <span className="nord-thumb nord-thumb--sm">
+          {thumb ? <img src={thumb} alt="" width={44} height={44} loading="lazy" decoding="async" /> : <BottleIcon />}
+        </span>
+        <span className="f96-res-main">
+          <span className="f96-res-name">{single ? single.label : group.name}</span>
+          <span className="f96-res-sub">
+            {single ? (
+              stock && (
+                <span className={isOut ? 'f96-stock-out' : 'f96-stock-ok'} data-testid="manual-product-stock">
+                  {stock.text}
+                </span>
+              )
+            ) : (
+              `${group.options.length} sizes · from ${formatTaka(Math.min(...group.options.map((o) => o.listPrice)))}`
+            )}
+          </span>
+          {added > 0 && (
+            <span className="f96-added" data-testid="f96-added">
+              Added x{added}
+            </span>
+          )}
+        </span>
+        {single ? (
+          <span className="f96-res-price" data-testid="manual-product-price">
+            {formatTaka(single.listPrice)}
+          </span>
+        ) : (
+          <AdminIcon name="chevron-right" className="nord-res__go" />
+        )}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -87,6 +133,8 @@ export function ProductResults({
   photos = false,
   label,
   keyboard,
+  f96 = false,
+  addedCount,
 }: {
   results: SellableProduct[];
   onAdd: (option: SellableOption, quantity: number) => void;
@@ -96,6 +144,9 @@ export function ProductResults({
   label?: string;
   /** Batch 64: arrow keys and Enter from the search box (photo rows only). */
   keyboard?: ListKeyboard;
+  /** Fix 96: New order's row look, and how many of a product are on the order. */
+  f96?: boolean;
+  addedCount?: (group: SellableProduct) => number;
 }) {
   const [picking, setPicking] = useState<SellableProduct | null>(null);
   const keys = photos ? keyboard : undefined;
@@ -128,6 +179,8 @@ export function ProductResults({
                   onTap={() => tap(group)}
                   optionId={keys?.optionId(index)}
                   selected={keys !== undefined && keys.active === index}
+                  f96={f96}
+                  added={addedCount ? addedCount(group) : 0}
                 />
               ) : (
               <button

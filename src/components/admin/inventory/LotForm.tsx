@@ -3,7 +3,7 @@ import { useToast } from '../../../hooks/useToast';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useProducts } from '../../../contexts/ProductContext';
 import { smartSearch } from '../../../lib/smartSearch';
-import { coverImage, isSmallCopy } from '../../../lib/productImages';
+import { Thumb, useProductThumbs } from './productThumbs';
 import { allocateLot, rowUnits } from '../../../lib/inventory/allocation';
 import {
   dhakaToday,
@@ -145,21 +145,6 @@ function draftFromUnit(unit: StockUnit, qty = '1', price = '', expiry = ''): Ite
 
 const unitKey = (productId: string, variantId: string | null) => `${productId}:${variantId ?? ''}`;
 
-/** "BA" for "Bioderma Atoderm" — the photo placeholder. */
-function initials(name: string): string {
-  const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
-  return (words.slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
-}
-
-function Thumb({ url, name }: { url: string | null; name: string }) {
-  if (url) return <img className="f95-thumb" src={url} alt="" loading="lazy" decoding="async" width={34} height={34} data-testid="f95-thumb" />;
-  return (
-    <span className="f95-thumb" aria-hidden="true" data-testid="f95-thumb">
-      {initials(name)}
-    </span>
-  );
-}
-
 function SectionHead({ icon, title, sub, end }: { icon: AdminUiIconName; title: string; sub: string; end?: ReactNode }) {
   return (
     <div className="f95-head">
@@ -197,7 +182,7 @@ export function LotForm({
 }) {
   const { showToast } = useToast();
   const { isAdmin } = useAuth();
-  const { products, adminVariantsFor, refetch: refetchProducts } = useProducts();
+  const { refetch: refetchProducts } = useProducts();
   const [units, setUnits] = useState<StockUnit[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
@@ -353,19 +338,7 @@ export function LotForm({
   }, [payAccount, payAccounts]);
 
   /** The small photo of each product / size; never the full-size photo. */
-  const thumbs = useMemo(() => {
-    const map = new Map<string, string | null>();
-    for (const p of products) {
-      const cover = coverImage(p);
-      const productThumb = isSmallCopy(cover, p.image_urls_thumb?.[0]) ? (p.image_urls_thumb?.[0] as string) : null;
-      map.set(unitKey(p.id, null), productThumb);
-      for (const v of adminVariantsFor(p.id)) {
-        const own = v.image_url && isSmallCopy(v.image_url, v.image_url_thumb) ? (v.image_url_thumb as string) : null;
-        map.set(unitKey(p.id, v.id), own ?? productThumb);
-      }
-    }
-    return map;
-  }, [products, adminVariantsFor]);
+  const thumbs = useProductThumbs();
 
   /** Buying price per unit (৳) of the newest lot with each product / size
    *  (this lot left out). */

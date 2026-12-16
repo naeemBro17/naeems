@@ -1,6 +1,7 @@
 import { adminPath } from '../../lib/adminPages';
 import { ActionLink } from '../shared/ActionLink';
 import { useState } from 'react';
+import { useRememberPageScroll } from '../../hooks/useRememberPlace';
 import { useToast } from '../../hooks/useToast';
 import { shoppingRowName, shoppingTotals, type ShoppingLoad } from '../../lib/shoppingList';
 import { AdminPageHeader, EmptyState, SkeletonRows } from './ui/AdminUi';
@@ -22,6 +23,8 @@ interface ShoppingListTabProps {
 export function ShoppingListTab({ list, onReload, onOpenOrder }: ShoppingListTabProps) {
   const { showToast } = useToast();
   const [isMaking, setIsMaking] = useState(false);
+  // Fix 96 Part D: the list's scroll is remembered.
+  useRememberPageScroll('shopping.list', list !== null);
   const rows = list?.kind === 'ready' ? list.rows : [];
   const totals = shoppingTotals(rows);
 

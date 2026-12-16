@@ -27,6 +27,7 @@ import { AdminIcon } from '../ui/AdminIcon';
 import { formatLotDate } from './invFormat';
 import '../../../styles/adminInventory.css';
 import '../../../styles/fix95-lot.css';
+import { savePageScrollNow, usePersistedState, useRememberPageScroll } from '../../../hooks/useRememberPlace';
 
 /**
  * Admin → Inventory (Batch 38; Batch 39: sales from lots, Sold without
@@ -87,24 +88,31 @@ function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNa
   const [owedByLot, setOwedByLot] = useState<Map<string, number> | null>(null);
   const [openShortfalls, setOpenShortfalls] = useState<number | null>(null);
   const [missingPrices, setMissingPrices] = useState<number | null>(null);
-  const [filter, setFilter] = useState<LotFilter>('all');
-  const [query, setQuery] = useState('');
+  // Fix 96 Part D: the filter, the search and the scroll are remembered
+  // (Back from a lot finds the list where it was).
+  const [filter, setFilter] = usePersistedState<LotFilter>('inventory.lots.filter', 'all');
+  const [query, setQuery] = usePersistedState('inventory.lots.query', '');
+  // Put back once everything above the list has arrived too (the numbers
+  // change the height above the rows).
+  const [readsLeft, setReadsLeft] = useState(isAdmin ? 5 : 4);
+  const done = () => setReadsLeft((n) => n - 1);
+  useRememberPageScroll('inventory.lots', readsLeft <= 0);
 
   useEffect(() => {
     let alive = true;
     void fetchLots().then((answer) => {
       if (alive) setLots(answer);
-    });
+    }).finally(done);
     const today = dhakaToday();
     void fetchSummary(today, today).then((answer) => {
       if (alive && answer.kind === 'ready') setStockValue(Number(answer.data.position.stock_value));
-    });
+    }).finally(done);
     void fetchShortfalls().then((answer) => {
       if (alive && answer.kind === 'ready') setOpenShortfalls(answer.data.filter((r) => r.status === 'open').length);
-    });
+    }).finally(done);
     void fetchMissingBuyingPrices().then((answer) => {
       if (alive && answer.kind === 'ready') setMissingPrices(answer.data.length);
-    });
+    }).finally(done);
     if (isAdmin) {
       void fetchSuppliersData().then((answer) => {
         if (!alive || answer.kind !== 'ready') return;
@@ -114,11 +122,13 @@ function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNa
           for (const lot of summarise(row).alloc.lots) if (lot.id) byLot.set(lot.id, lot.left);
         }
         setOwedByLot(byLot);
-      });
+      }).finally(done);
     }
     return () => {
       alive = false;
     };
+    // `done` only counts down; it never changes what is read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin]);
 
   const list = useMemo(() => (lots?.kind === 'ready' ? lots.data : []), [lots]);
@@ -265,7 +275,10 @@ function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNa
             const isOwed = owed !== null && owed > 0.004;
             return (
               // Batch 47: a real link (Ctrl+click / "Open in new tab" work).
-              <Link key={lot.id} to={lotHref('lot', lot.id)} className="f95-lot" onClick={() => window.scrollTo(0, 0)} data-testid="inv-lot-link">
+              <Link key={lot.id} to={lotHref('lot', lot.id)} className="f95-lot" onClick={() => {
+                  savePageScrollNow('inventory.lots');
+                  window.scrollTo(0, 0);
+                }} data-testid="inv-lot-link">
                 <span className="f95-lot__code">
                   {lot.code}
                   {lot.costs_pending && <span className="f95-lot__tag">Costs pending</span>}

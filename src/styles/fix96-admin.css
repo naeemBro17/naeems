@@ -1,0 +1,166 @@
+/* ===== Fix 96: Lot view, New order, remember my place =====
+   The approved style. The --f95-* colours live on the .f95 wrapper (Fix 95),
+   so every Fix 96 screen sits inside a .f95 element. One change from the
+   mockup file: a pressed chip uses --f95-bgon for its text (in dark mode
+   --f95-card is a gradient, which cannot be a text colour). */
+:root{--f96-link:#2f5fd0;--f96-link-bg:rgba(47,95,208,.10)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--f96-link:#8db0ff;--f96-link-bg:rgba(111,157,255,.14)}}
+:root[data-theme="dark"]{--f96-link:#8db0ff;--f96-link-bg:rgba(111,157,255,.14)}
+
+/* buttons */
+.f96-btn{border:1px solid var(--f95-line);background:var(--f95-card);color:var(--f95-fg);padding:8px 14px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.f96-btn--primary{background:var(--f95-org);border-color:var(--f95-org);color:#1a0d06;font-weight:800}
+.f96-btn--danger{color:var(--f95-red);border-color:var(--f95-red)}
+.f96-btn--wide{display:flex;justify-content:center;align-items:center;gap:8px;width:calc(100% - 32px);margin:12px 16px 16px;padding:11px;border-radius:12px;border-style:dashed}
+
+/* lot view header */
+.f96-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.f96-top-left{display:flex;align-items:center;gap:10px;min-width:0}
+.f96-top-left h1{font-size:20px;font-weight:800;margin:0}
+.f96-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* a Fix 95 section used as a list (rows run edge to edge) */
+.f95-sec.f96-sec{padding:18px 0 4px}
+.f96-sec > .f95-head{padding:0 16px 0 20px;margin-bottom:12px}
+
+/* rows inside a section */
+.f96-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--f95-line)}
+.f96-k{color:var(--f95-mut)}
+.f96-v{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.f96-v--big{font-size:17px;font-weight:800}
+.f96-v--owed{color:var(--f95-red)}
+.f96-ok{display:flex;align-items:center;gap:6px;padding:10px 16px;color:var(--f95-grn);font-weight:600;font-size:12.5px}
+.f96-bad{padding:10px 16px;color:var(--f95-red);font-weight:600;font-size:12.5px;margin:0}
+.f96-empty{padding:12px 16px;color:var(--f95-mut);font-size:13px;margin:0}
+.f96-pad{padding:8px 16px 12px}
+
+/* product rows on the lot view */
+.f96-prod{display:flex;gap:12px;padding:12px 16px;border-top:1px solid var(--f95-line);flex-wrap:wrap;align-items:flex-start}
+.f96-prod-main{flex:1 1 220px;min-width:0}
+.f96-prod-name{font-weight:700;font-size:13.5px;line-height:1.3;margin-bottom:4px}
+.f96-prod-meta{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:12px;color:var(--f95-mut)}
+.f96-prod-meta b{color:var(--f95-fg);font-weight:600}
+.f96-prod-cost{text-align:right;flex-shrink:0;margin-left:auto}
+.f96-prod-cost small{display:block;font-size:11px;color:var(--f95-mut)}
+.f96-prod-cost strong{font-size:15px;font-weight:800}
+.f96-tag{display:inline-block;font-size:11px;font-weight:700;color:var(--f95-mut);border:1px solid var(--f95-line);border-radius:999px;padding:1px 8px}
+
+/* filter chips and link chips */
+.f96-filters{display:flex;gap:8px;padding:0 16px 12px;flex-wrap:wrap}
+.f96-chip{font-size:12px;padding:6px 12px;border-radius:999px;border:1px solid var(--f95-line);background:transparent;color:var(--f95-mut);cursor:pointer;font-weight:600}
+.f96-chip[aria-pressed="true"]{background:var(--f95-fg);border-color:var(--f95-fg);color:var(--f95-bgon,#111)}
+:root[data-theme='light'] .f96-chip[aria-pressed="true"]{--f95-bgon:#fff}
+@media (prefers-color-scheme:light){:root:not([data-theme='dark']) .f96-chip[aria-pressed="true"]{--f95-bgon:#fff}}
+.f96-link{display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:11.5px;font-weight:700;color:var(--f96-link);background:var(--f96-link-bg);padding:4px 10px;border-radius:999px;border:0;cursor:pointer;text-decoration:none;min-height:26px}
+.f96-links{display:flex;flex-wrap:wrap;gap:6px}
+
+/* stock movement rows */
+.f96-move{display:flex;gap:12px;padding:11px 16px;border-top:1px solid var(--f95-line);align-items:flex-start}
+.f96-dot-io{width:26px;height:26px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;margin-top:1px}
+.f96-dot-io--in{background:rgba(79,211,138,.14);color:var(--f95-grn)}
+.f96-dot-io--out{background:rgba(255,107,107,.14);color:var(--f95-red)}
+.f96-move-body{flex:1;min-width:0}
+.f96-move-title{font-size:13px;font-weight:600;line-height:1.3}
+.f96-move-sub{font-size:11.5px;color:var(--f95-mut);margin-top:2px}
+.f96-move-qty{font-weight:800;font-size:13.5px;flex-shrink:0}
+.f96-move-qty--in{color:var(--f95-grn)}
+.f96-move-qty--out{color:var(--f95-red)}
+
+/* ---------- New order page ---------- */
+.f96-no{max-width:1400px;margin:0 auto;padding:12px 12px 130px}
+.f96-no-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.f96-card{background:var(--f95-card);border:1px solid var(--f95-line);border-radius:16px;padding:14px;scroll-margin-top:72px}
+.f96-card-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.f96-card-head h2{font-size:15px;margin:0;font-weight:700}
+.f96-card-head .f96-hint{margin-left:auto;font-size:12px;color:var(--f95-mut)}
+.f96-num{width:24px;height:24px;border-radius:50%;background:var(--f95-pop);border:1px solid var(--f95-line);color:var(--f95-mut);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.f96-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.f96-three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media (max-width:640px){.f96-three{grid-template-columns:1fr}}
+.f96-link-btn{background:none;border:0;padding:0;margin-top:10px;color:var(--f95-mut);font-size:13px;font-weight:600;border-bottom:1px dashed var(--f95-line);cursor:pointer}
+.f96-modeline{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;font-size:12.5px;color:var(--f95-mut)}
+.f96-modeline .own-date{margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.f96-modeline .own-date .form-label{margin:0;font-size:12.5px}
+.f96-modeline .own-date .form-input{padding:4px 8px;min-height:32px;width:auto}
+
+/* progress strip (shortcuts, not tabs: the whole form stays on one page) */
+.f96-strip{position:sticky;top:0;z-index:20;display:flex;gap:6px;padding:8px 12px;background:var(--f95-card);border-bottom:1px solid var(--f95-line);overflow-x:auto;scrollbar-width:none;margin:0 -12px 12px}
+.f96-strip::-webkit-scrollbar{display:none}
+.f96-step{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--f95-line);background:var(--f95-card);color:var(--f95-fg);font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;min-height:32px}
+.f96-dot{width:8px;height:8px;border-radius:50%;background:var(--f95-mut);flex-shrink:0;opacity:.6}
+.f96-step--ok .f96-dot{background:var(--f95-grn);opacity:1}
+.f96-step--missing{border-color:var(--f95-red)}
+.f96-step--missing .f96-dot{background:var(--f95-red);opacity:1}
+.f96-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* draft banner */
+.f96-draft{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;border:1px solid var(--f95-line);border-radius:12px;background:var(--f95-card);font-size:13px}
+.f96-draft span{flex:1 1 200px;min-width:0}
+
+/* product results inside New order (dropdown and phone sheet) */
+.f96-res{display:flex;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid var(--f95-line);cursor:pointer;background:transparent;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left;color:var(--f95-fg);font:inherit}
+.f96-res:first-child{border-top:0}
+.f96-res:hover,.f96-res.is-active{background:rgba(111,157,255,.10)}
+.f96-res-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.f96-res-name{font-weight:600;font-size:13.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.f96-res-sub{font-size:12px;color:var(--f95-mut)}
+.f96-res-price{margin-left:auto;font-weight:700;flex-shrink:0}
+.f96-stock-ok{color:var(--f95-grn);font-weight:600}
+.f96-stock-out{color:var(--f95-red);font-weight:600}
+.f96-added{color:var(--f95-grn);font-weight:700;font-size:11.5px}
+.f96-drop{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:30;border:1px solid var(--f95-fieldline);border-radius:14px;background:var(--f95-pop);box-shadow:0 20px 50px rgba(0,0,0,.35);max-height:380px;overflow-y:auto;list-style:none;margin:0;padding:0}
+.f96-opts{padding:4px 12px 10px 56px;display:flex;flex-wrap:wrap;gap:6px}
+
+/* summary: desktop sticky card, phone sticky bottom bar */
+.f96-sum{position:sticky;top:64px}
+.f96-sum-row{display:flex;justify-content:space-between;padding:6px 0;color:var(--f95-mut)}
+.f96-sum-row b{color:var(--f95-fg);font-weight:600}
+.f96-sum-total{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--f95-line);margin-top:6px}
+.f96-sum-total .f96-t{font-weight:700;font-size:15px}
+.f96-sum-total .f96-v2{font-weight:800;font-size:24px}
+.f96-sum-box{background:var(--f95-field);border:1px solid var(--f95-line);border-radius:12px;padding:6px 12px;margin-top:4px}
+.f96-sum-box .nord-kv{display:flex;justify-content:space-between;padding:6px 0}
+.f96-cta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+.f96-why{font-size:12.5px;color:var(--f95-red);font-weight:600;min-width:0}
+.f96-go{background:var(--f95-org);color:#1a0d06;font-weight:800;border:0;border-radius:12px;padding:13px 22px;font-size:14.5px;cursor:pointer;min-height:44px;white-space:nowrap}
+.f96-go[aria-disabled="true"]{background:var(--f95-pop);color:var(--f95-mut);box-shadow:inset 0 0 0 1px var(--f95-line)}
+.f96-bar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px max(10px,env(safe-area-inset-bottom,0px));background:var(--f95-card);background-color:var(--f95-pop);border-top:1px solid var(--f95-line)}
+.f96-bar-lead{min-width:0;display:flex;flex-direction:column}
+.f96-bar .f96-bt{font-size:11px;color:var(--f95-mut)}
+.f96-bar .f96-bv{font-weight:800;font-size:18px}
+.f96-bar .f96-why{font-size:11.5px}
+
+@media (min-width:1024px){
+  .f96-no{padding:20px 24px 40px}
+  .f96-no-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:20px;align-items:start}
+  .f96-bar{display:none}
+  .f96-strip{padding:10px 24px;margin:0 -24px 16px}
+}
+@media (max-width:1023px){.f96-sum{display:none}}
+
+/* full-screen product search (phones only) */
+.f96-sheet{position:fixed;left:0;right:0;top:var(--f96-vt,0px);height:var(--f96-vh,100dvh);z-index:250;display:flex;flex-direction:column;background:var(--f95-pop);color:var(--f95-fg);animation:f96-up .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes f96-up{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.f96-sheet{animation:none}}
+.f96-sheet-top{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--f95-line);flex-shrink:0}
+.f96-sheet-top input{flex:1;min-width:0;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--f95-fieldline);background:var(--f95-field);color:var(--f95-fg)}
+.f96-sheet-list{flex:1;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.f96-sheet-foot{padding:10px 12px;border-top:1px solid var(--f95-line);flex-shrink:0}
+
+/* New order: the strip and the summary sit under the page's own sticky top
+   bar (its height is measured into --f96-bar-h). */
+.f96-no .f96-strip{top:var(--f96-bar-h,0px)}
+.f96-no .f96-card{scroll-margin-top:calc(var(--f96-bar-h,0px) + 60px)}
+.f96-no .f96-sum{top:calc(var(--f96-bar-h,0px) + 64px)}
+.f96-no .f96-hint{margin-left:auto;font-size:12px;color:var(--f95-mut)}
+.f96-no .nord-fine{text-align:center}
+
+/* Mode switch, then Past entries and Order date on one small line. */
+.f96-no .f96-modes{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;justify-items:start;gap:8px 16px;margin-bottom:12px}
+.f96-modes .own-mode{display:contents}
+.f96-modes .adm-segment{grid-column:1 / -1}
+.f96-no .f96-modeline .own-date{flex-direction:row;align-items:center}
+.f96-modes .own-date .form-hint,.f96-modes .own-date .form-error{flex-basis:100%;margin:2px 0 0}
+/* Four shortcuts fit a 360 px phone. */
+@media (max-width:420px){.f96-strip{gap:4px;padding:8px 10px}.f96-step{padding:6px 9px;font-size:12px;gap:5px}}
+.f96-sheet-top input:focus-visible{outline:2px solid var(--f96-link);outline-offset:2px}

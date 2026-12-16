@@ -5,7 +5,7 @@
 // payment, and save. Saved through admin_create_order() (migration-028) —
 // every price/stock check happens in the database, never trusted from this
 // form; this component only shapes the input and shows a live preview.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useLiveCampaigns } from '../../contexts/CampaignContext';
 import { freeDeliveryRule, qualifiesForFreeDelivery } from '../../lib/freeDelivery';
 import '../../styles/batch78-admin.css';
@@ -43,17 +43,13 @@ import { FraudCheckCard } from './FraudCheckCard';
 import { SmartPasteCard, placeFor, type SmartPastePatch } from './SmartPasteCard';
 import { useListKeyboard } from './useListKeyboard';
 import { useLeaveGuard } from './LeaveGuard';
-import {
-  clearDraft,
-  draftTimeLabel,
-  droppedItemsText,
-  loadDraft,
-  restorableLines,
-  saveDraft,
-  type DraftLine,
-  type NewOrderDraft,
-  type NewOrderDraftData,
-} from '../../lib/newOrderDraft';
+import { clearDraft, loadDraft, restorableLines, restoredNote, saveDraft, type DraftLine, type NewOrderDraftData } from '../../lib/newOrderDraft';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { usePersistedState } from '../../hooks/useRememberPlace';
+import { StepStrip, jumpToSection, type StepItem, type StepState } from './newOrder/StepStrip';
+import { SearchSheet } from './newOrder/SearchSheet';
+import '../../styles/fix95-lot.css';
+import '../../styles/fix96-admin.css';
 import type { ParsedOrderMessage, ThanaOption } from '../../lib/smartPaste';
 import { bdPhoneKey } from '../../lib/phone';
 import { isTestCustomer, isTestViewer } from '../../lib/testData';
@@ -89,6 +85,8 @@ interface NewOrderFormProps {
   /** Fix 74.1: opened with a customer's New order button — that customer
    *  is picked at once and their delivery number goes in the phone field. */
   pickCustomer?: NewOrderPick | null;
+  /** Fix 96: "Discard draft" — the page opens a fresh, empty form. */
+  onReset?: () => void;
 }
 
 export interface NewOrderPick {
@@ -188,12 +186,12 @@ function PlusIcon() {
  * the Batch 22 sheet's form, unchanged inside; the page around it has the
  * Back button and the Create order button.
  */
-export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }: NewOrderFormProps) {
+export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, onReset }: NewOrderFormProps) {
   // Batch 24: custom prices, "Free" and order discounts are money changes —
   // Super Admin only. A moderator's manual order is always at the real
   // price (admin_create_order() refuses anything else from them).
   const { isAdmin, staff, can, session } = useAuth();
-  const { markDirty, setOnDiscard } = useLeaveGuard();
+  const { markDirty, markClean, setOnDiscard } = useLeaveGuard();
   const canSeeCost = can('view_profit_costs');
   const hideTestCustomers = !isTestViewer(staff);
   const { products, adminVariantsFor, settings, refetch: refetchProducts } = useProducts();
@@ -276,7 +274,8 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
   const ownerAccess = useOwnerUseAccess(session?.user.id ?? null);
   const canOwnerUse = ownerAccess?.ready === true && ownerAccess.canUse;
   const showOrderDate = ownerAccess?.ready === true && isAdmin;
-  const [mode, setMode] = useState<OrderMode>('customer');
+  // Fix 96: "For a customer" / "Taken for myself" is remembered in this tab.
+  const [mode, setMode] = usePersistedState<OrderMode>('newOrder.mode', 'customer');
   const ownerMode = canOwnerUse && mode === 'owner';
   const [orderDate, setOrderDate] = useState(dhakaToday);
   const [dateError, setDateError] = useState<string | null>(null);
@@ -286,10 +285,13 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
   // Batch 39: stock unit and pack size (staff only). A product with a pack
   // size above 1 can be sold in whole packs or in loose units.
   const [packs, setPacks] = useState<Map<string, PackUnit>>(new Map());
+  const [packsLoaded, setPacksLoaded] = useState(false);
   useEffect(() => {
     let alive = true;
     void fetchPackUnits().then((map) => {
-      if (alive) setPacks(map);
+      if (!alive) return;
+      setPacks(map);
+      setPacksLoaded(true);
     });
     return () => {
       alive = false;
@@ -889,13 +891,16 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
   );
   const productKeys = useListKeyboard(searchResults.length, productList.open);
 
-  // Batch 64 Part 6b: the form is kept on this device while he types (at
-  // most once a second, and when the page is hidden), one draft per staff
-  // login. A draft found on opening is offered, never filled silently;
-  // nothing is saved while that offer is open.
+  // Batch 64 Part 6b: the form is kept on this device while he types, one
+  // draft per staff login, and when the page is hidden. Fix 96 Part D2: a
+  // draft found on opening is put back by itself, item by item through the
+  // same addLine the search uses (today's price, campaign price and stock
+  // rules), with no typed prices; a banner says so. Nothing is saved until
+  // that check is done, so an empty form never wipes the draft first.
   const draftUser = session?.user.id ?? null;
-  const [draftOffer, setDraftOffer] = useState<NewOrderDraft | null>(() => (draftUser ? loadDraft(draftUser) : null));
   const draftDone = useRef(false);
+  const [draftChecked, setDraftChecked] = useState(false);
+  const [restoreNote, setRestoreNote] = useState<string | null>(null);
   const draftJson = JSON.stringify({
     source,
     address,
@@ -908,9 +913,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
         variantId: l.variantId,
         quantity: l.quantity,
         soldUnit: l.soldUnit,
-        soldPriceInput: l.soldPriceInput,
-        reason: l.reason,
-        reasonNote: l.reasonNote,
+        hadCustomPrice: l.soldPrice !== l.listPrice,
       })
     ),
     zone,
@@ -931,18 +934,17 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
   const latestDraft = useRef(draftJson);
   latestDraft.current = draftJson;
   const draftTimer = useRef<number>();
-  const draftPaused = draftOffer !== null;
   useEffect(() => {
-    if (!draftUser || draftPaused || draftDone.current) return;
+    if (!draftUser || !draftChecked || draftDone.current) return;
     const flush = () => {
       window.clearTimeout(draftTimer.current);
       draftTimer.current = undefined;
       if (!draftDone.current) saveDraft(draftUser, JSON.parse(latestDraft.current) as NewOrderDraftData);
     };
-    if (draftTimer.current === undefined) draftTimer.current = window.setTimeout(flush, 1000);
+    if (draftTimer.current === undefined) draftTimer.current = window.setTimeout(flush, 500);
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
-  }, [draftJson, draftUser, draftPaused]);
+  }, [draftJson, draftUser, draftChecked]);
   useEffect(() => () => window.clearTimeout(draftTimer.current), []);
   useEffect(() => {
     if (!draftUser) return;
@@ -953,44 +955,23 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
     return () => setOnDiscard(null);
   }, [draftUser, setOnDiscard]);
 
-  const handleRestoreDraft = () => {
-    if (!draftOffer) return;
-    const d = draftOffer.data;
+  const restoreDraft = (d: NewOrderDraftData) => {
     const options = sellableProducts.flatMap((g) => g.options);
     const { kept, dropped } = restorableLines(
       d.lines,
       (dl) => options.find((o) => o.productId === dl.productId && o.variantId === dl.variantId) ?? null
     );
-    setLines(
-      kept.map(({ line: dl, option }) => {
-        const pack = packs.get(packKey(option.productId, option.variantId));
-        const packSize = pack?.pack_size ?? 1;
-        const soldUnit = packSize > 1 ? dl.soldUnit : null;
-        // His typed price is kept; the list price is today's.
-        const listPrice = soldUnit ? Math.round((option.listPrice / packSize) * 100) / 100 : option.listPrice;
-        const typed = Number(dl.soldPriceInput);
-        return {
-          key: option.key,
-          productId: option.productId,
-          variantId: option.variantId,
-          productName: option.productName,
-          variantLabel: option.variantLabel,
-          imageUrl: option.imageUrl,
-          thumbUrl: option.thumbUrl ?? option.imageUrl,
-          listPrice,
-          soldPrice: Number.isFinite(typed) && typed >= 0 ? typed : listPrice,
-          soldPriceInput: dl.soldPriceInput,
-          quantity: Math.max(1, Math.floor(dl.quantity) || 1),
-          reason: dl.reason,
-          reasonNote: dl.reasonNote,
-          stockQuantity: option.stockQuantity,
-          packSize,
-          stockUnit: pack?.stock_unit ?? 'pcs',
-          packListPrice: option.listPrice,
-          soldUnit,
-        };
-      })
-    );
+    for (const { line: dl, option } of kept) {
+      const quantity = Math.max(1, Math.floor(dl.quantity) || 1);
+      const packSize = packs.get(packKey(option.productId, option.variantId))?.pack_size ?? 1;
+      if (dl.soldUnit && packSize > 1) {
+        addLine(option, 1);
+        setLineSoldUnit(option.key, dl.soldUnit);
+        setLineQuantity(option.key, quantity);
+      } else {
+        addLine(option, quantity);
+      }
+    }
     setSource(d.source);
     setAddress(d.address);
     setAltPhone(d.altPhone);
@@ -1010,72 +991,170 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
     setCollectMode(d.collectMode);
     setMarkDelivered(d.markDelivered);
     setAdminNote(d.adminNote);
-    setDraftOffer(null);
     markDirty();
-    if (dropped > 0) showToast(droppedItemsText(dropped), 'error');
+    setRestoreNote(restoredNote(dropped, d.lines.some((l) => l.hadCustomPrice)));
   };
+
+  // Once the products and pack sizes are there. Opened for one customer
+  // (from their page) the draft is not put back over that customer.
+  useEffect(() => {
+    if (draftChecked || !draftUser || products.length === 0 || !packsLoaded) return;
+    const found = pickCustomer ? null : loadDraft(draftUser);
+    if (found) restoreDraft(found.data);
+    setDraftChecked(true);
+    // restoreDraft is a plain function of this render; this runs once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftChecked, draftUser, products.length, packsLoaded]);
 
   const handleDiscardDraft = () => {
+    draftDone.current = true;
+    window.clearTimeout(draftTimer.current);
     if (draftUser) clearDraft(draftUser);
-    setDraftOffer(null);
+    setRestoreNote(null);
+    markClean();
+    onReset?.();
   };
 
-  return (
-    <>
-      <form
-        id={formId}
-        className="form manual-order-form"
-        data-testid="new-order-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleSave(false);
-        }}
-      >
-        {draftOffer && products.length > 0 && (
-          <div className="nord-draft" role="status" data-testid="new-order-draft-bar">
-            <p className="nord-draft__text">You have an unsaved order from {draftTimeLabel(draftOffer.savedAt)}.</p>
-            <div className="nord-draft__actions">
-              <button type="button" className="adm-btn adm-btn--ghost nord-draft__restore" onClick={handleRestoreDraft} data-own-save>
-                Restore
-              </button>
-              <button type="button" className="nord-draft__discard" onClick={handleDiscardDraft} data-own-save>
-                Discard
-              </button>
-            </div>
+  // ------------------------------------------------------------ Fix 96
+  // Layout only: the same fields, rules and save as before, in numbered
+  // cards with a strip of shortcuts, a reason line under Create order and,
+  // on a phone, a full-screen product search.
+  const isWide = useMediaQuery('(min-width: 1024px)');
+  const isPhone = useMediaQuery('(max-width: 767px)');
+  const [attempted, setAttempted] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // What stops Create order today (the same checks as canSave), in page order.
+  const missing: { id: string; text: string }[] = [];
+  if (!ownerMode) {
+    if (source === null) missing.push({ id: 'customer', text: 'Order source is missing' });
+    if (address.fullName.trim() === '') missing.push({ id: 'customer', text: 'Customer name is missing' });
+  }
+  if (lines.length === 0) missing.push({ id: 'items', text: 'Add at least 1 item' });
+  if (!ownerMode) {
+    if (address.fullAddress.trim() === '') missing.push({ id: 'address', text: 'Address is missing' });
+    if (methodMissing) missing.push({ id: 'payment', text: 'Payment method is missing' });
+    else if (plan.error !== null) missing.push({ id: 'payment', text: plan.error });
+  }
+  if (dateProblem) missing.push({ id: 'date', text: dateProblem });
+  const reason = shownCanSave || isSaving || missing.length === 0 ? null : `${missing[0].text}${missing.length > 1 ? ` (+${missing.length - 1} more)` : ''}`;
+
+  const stepState = (ok: boolean, touched: boolean): StepState => (ok ? 'ok' : touched || attempted ? 'missing' : 'idle');
+  const paymentOk = plan.error === null && !methodMissing;
+  const steps: StepItem[] = [
+    {
+      id: 'customer',
+      label: 'Customer',
+      state: stepState(
+        source !== null && address.fullName.trim() !== '',
+        source !== null || address.fullName.trim() !== '' || address.phone.trim() !== '' || altPhone.trim() !== '' || pickedCustomer !== null
+      ),
+    },
+    { id: 'items', label: 'Items', state: stepState(lines.length > 0, false) },
+    {
+      id: 'address',
+      label: 'Address',
+      state: stepState(address.fullAddress.trim() !== '', Boolean(address.division || address.district || address.thana || address.fullAddress.trim())),
+    },
+    {
+      id: 'payment',
+      label: 'Payment',
+      state: !paymentOk
+        ? 'missing'
+        : lines.length > 0 || attempted || paidNowInput.trim() !== '' || paidMethod !== null || paidTrxId.trim() !== ''
+          ? 'ok'
+          : 'idle',
+    },
+  ];
+
+  /** Create order (and the phone bar's button): saves when ready; else
+   *  saves nothing, goes to the first missing part and marks the strip. */
+  const tapCreate = () => {
+    if (isSaving) return;
+    if (ownerMode) {
+      if (ownerCanSave) void handleSave(false);
+      return;
+    }
+    if (shownCanSave) {
+      void handleSave(false);
+      return;
+    }
+    setAttempted(true);
+    if (missing[0]) jumpToSection(missing[0].id);
+  };
+
+  // The sticky strip sits under the page's own top bar.
+  useLayoutEffect(() => {
+    const bar = document.querySelector('.adm-fpage__bar');
+    const form = formRef.current;
+    if (!bar || !form) return undefined;
+    const apply = () => form.style.setProperty('--f96-bar-h', `${Math.round(bar.getBoundingClientRect().height)}px`);
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+
+  // Phone: the product search opens full screen (on a tap) and stays open
+  // while products are added; Done or Close puts the page back where it was.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetScroll = useRef(0);
+  const openSheet = () => {
+    if (sheetOpen) return;
+    sheetScroll.current = window.scrollY;
+    setSheetOpen(true);
+  };
+  const closeSheet = () => {
+    setSheetOpen(false);
+    setQuery('');
+    const y = sheetScroll.current;
+    window.requestAnimationFrame(() => window.scrollTo(0, y));
+  };
+  const addFromSheet = (option: SellableOption, quantity: number) => {
+    const keep = query;
+    addLine(option, quantity);
+    setQuery(keep);
+  };
+  const addedCount = (group: SellableProduct) => lines.filter((l) => l.productId === group.productId).reduce((n, l) => n + l.quantity, 0);
+
+  const head = (n: number, title: ReactNode, titleId: string, hint?: ReactNode) => (
+    <div className="f96-card-head">
+      <span className="f96-num" aria-hidden="true">
+        {n}
+      </span>
+      <h2 id={titleId}>{title}</h2>
+      {hint}
+    </div>
+  );
+
+  const topSection =
+    canOwnerUse || showOrderDate ? (
+      <div className="f96-modes" data-testid="nord-card-top" id="f96-sec-date">
+        {canOwnerUse && <OrderModeSwitch mode={mode} onMode={setMode} onOpenHistory={() => setHistoryOpen(true)} />}
+        {showOrderDate && (
+          <div className="f96-modeline">
+            <OrderDateField
+              id="manual-order-date"
+              value={orderDate}
+              onChange={(next) => {
+                setOrderDate(next);
+                setDateError(null);
+              }}
+              error={dateError ?? dateProblem}
+              hint={ownerMode ? 'The products are taken on this day.' : 'The order is saved on this day (12:00 noon).'}
+            />
           </div>
         )}
-        {(canOwnerUse || showOrderDate) && (
-          <section className="nord-card own-top" data-testid="nord-card-top">
-            {canOwnerUse && <OrderModeSwitch mode={mode} onMode={setMode} onOpenHistory={() => setHistoryOpen(true)} />}
-            {showOrderDate && (
-              <OrderDateField
-                id="manual-order-date"
-                value={orderDate}
-                onChange={(next) => {
-                  setOrderDate(next);
-                  setDateError(null);
-                }}
-                error={dateError ?? dateProblem}
-                hint={ownerMode ? 'The products are taken on this day.' : 'The order is saved on this day (12:00 noon).'}
-              />
-            )}
-          </section>
-        )}
-        <div className="nord-grid">
-          <div
-            className="nord-col smart-guess"
-            data-guess-name={guesses.name ? '' : undefined}
-            data-guess-address={guesses.address ? '' : undefined}
-            data-guess-thana={guesses.thana ? '' : undefined}
-          >
-            {!ownerMode && (
-            <>
-            <section className="nord-card" data-testid="nord-card-customer">
-              <div className="nord-card__head">
-                <span className="nord-step" aria-hidden="true">1</span>
-                <h2 className="nord-card__title" id="nord-card-customer">Customer</h2>
-              </div>
+      </div>
+    ) : null;
 
+  const customerSection = ownerMode ? null : (
+    <section
+      className="f96-card"
+      id="f96-sec-customer"
+      data-testid="nord-card-customer"
+    >
+      {head(1, 'Customer', 'nord-card-customer')}
               <SmartPasteCard
                 startCollapsed
                 onStart={handleSmartStart}
@@ -1243,6 +1322,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
               <CustomerDetailsFields
                 {...customerFieldProps}
                 part="contact"
+                altPhoneLink
                 afterPhone={
                   <>
                     <FraudCheckCard phone={address.phone} />
@@ -1273,60 +1353,75 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
                   </>
                 }
               />
-            </section>
+    </section>
+  );
 
-            <section className="nord-card" data-testid="nord-card-address">
-              <div className="nord-card__head">
-                <span className="nord-step" aria-hidden="true">2</span>
-                <h2 className="nord-card__title" id="nord-card-address">Delivery address</h2>
-              </div>
-              <CustomerDetailsFields {...customerFieldProps} part="address" thanaExtra={thanaChips} />
-            </section>
-            </>
-            )}
+  const addressSection = ownerMode ? null : (
+    <section
+      className="f96-card"
+      id="f96-sec-address"
+      data-testid="nord-card-address"
+    >
+      {head(3, 'Delivery address', 'nord-card-address')}
+      <CustomerDetailsFields {...customerFieldProps} part="address" thanaExtra={thanaChips} />
+    </section>
+  );
 
-            <section className="nord-card" data-testid="nord-card-items">
-              <div className="nord-card__head">
-                <span className="nord-step" aria-hidden="true">{ownerMode ? 1 : 3}</span>
-                <h2 className="nord-card__title" id="nord-card-items">Items</h2>
-                {lines.length > 0 && (
-                  <span className="nord-card__hint" data-testid="nord-items-hint">
-                    {itemsWord(lines.length)}
-                  </span>
-                )}
-              </div>
-              <div className="nord-search" ref={productBox} onKeyDown={productList.onKeyDown}>
-                <div className="search-bar">
-                  <svg className="search-bar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="M21 21l-4.35-4.35" />
-                  </svg>
-                  <input
-                    type="search"
-                    className="search-bar__input"
-                    placeholder="Search product name..."
-                    aria-label="Search products"
-                    value={query}
-                    onChange={(e) => {
-                      setQuery(e.target.value);
-                      productList.show();
-                      productKeys.reset();
-                    }}
-                    onFocus={productList.show}
-                    onClick={productList.show}
-                    autoComplete="off"
-                    {...productKeys.inputProps}
-                  />
-                </div>
-                <ProductResults
-                  results={productList.open ? searchResults : []}
-                  onAdd={addLine}
-                  className="nord-drop"
-                  photos
-                  label="Products"
-                  keyboard={productKeys}
-                />
-              </div>
+  const itemsSection = (
+    <section className="f96-card" id="f96-sec-items" data-testid="nord-card-items">
+      {head(
+        ownerMode ? 1 : 2,
+        'Items',
+        'nord-card-items',
+        lines.length > 0 ? (
+          <span className="f96-hint" data-testid="nord-items-hint">
+            {itemsWord(lines.length)}
+          </span>
+        ) : undefined
+      )}
+      <div className="nord-search" ref={productBox} onKeyDown={productList.onKeyDown}>
+        <div className="search-bar">
+          <svg className="search-bar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="M21 21l-4.35-4.35" />
+          </svg>
+          <input
+            type="search"
+            className="search-bar__input"
+            placeholder={sheetOpen ? undefined : 'Search product name...'}
+            aria-label="Search products"
+            value={sheetOpen ? '' : query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              productList.show();
+              productKeys.reset();
+            }}
+            onFocus={productList.show}
+            onClick={(e) => {
+              if (isPhone) {
+                e.currentTarget.blur();
+                openSheet();
+                return;
+              }
+              productList.show();
+            }}
+            autoComplete="off"
+            {...productKeys.inputProps}
+          />
+        </div>
+        {!sheetOpen && (
+          <ProductResults
+            results={productList.open ? searchResults : []}
+            onAdd={addLine}
+            className="nord-drop"
+            photos
+            f96
+            label="Products"
+            keyboard={productKeys}
+            addedCount={addedCount}
+          />
+        )}
+      </div>
 
               {lines.length > 0 && (
                 <ul className="nord-lines manual-order-lines">
@@ -1481,39 +1576,16 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
                   })}
                 </ul>
               )}
-            </section>
+    </section>
+  );
 
-            {!ownerMode && (
-            <section className="nord-card" data-testid="nord-card-note">
-              <div className="nord-card__head">
-                <span className="nord-step" aria-hidden="true">4</span>
-                <h2 className="nord-card__title" id="nord-card-note">
-                  <label htmlFor="manual-order-note">Admin note</label>
-                </h2>
-                <span className="nord-card__hint">Only you see this</span>
-              </div>
-              <div className="form-field">
-                <input
-                  id="manual-order-note"
-                  type="text"
-                  className="form-input"
-                  value={adminNote}
-                  onChange={(e) => setAdminNote(e.target.value)}
-                  placeholder="Anything to remember about this order"
-                />
-              </div>
-            </section>
-            )}
-          </div>
-
-          <div className="nord-side">
-            {ownerMode ? (
-            <section className="nord-card" data-testid="nord-card-owner">
-              <div className="nord-card__head">
-                <h2 className="nord-card__title" id="nord-card-owner">
-                  <label htmlFor="owner-use-note">Note (optional)</label>
-                </h2>
-              </div>
+  const ownerSection = (
+    <section className="f96-card" data-testid="nord-card-owner">
+      <div className="f96-card-head">
+        <h2 id="nord-card-owner">
+          <label htmlFor="owner-use-note">Note (optional)</label>
+        </h2>
+      </div>
               <div className="form-field">
                 <input
                   id="owner-use-note"
@@ -1547,13 +1619,54 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
                 </button>
                 <p className="nord-fine">It is not a sale: no customer, no order, no money moves.</p>
               </div>
-            </section>
-            ) : (
-            <section className="nord-card" data-testid="nord-card-pay">
-              <div className="nord-card__head">
-                <h2 className="nord-card__title" id="nord-card-pay">Delivery and payment</h2>
+    </section>
+  );
+
+  const totalsBlock = (
+    <>
+              <div data-testid="new-order-totals">
+                <div className="nord-kv">
+                  <span>Subtotal</span>
+                  <b>{formatTaka(totals.subtotal)}</b>
+                </div>
+                {totals.lineDiscount > 0 && (
+                  <div className="nord-kv">
+                    <span>Item discounts</span>
+                    <b>-{formatTaka(totals.lineDiscount)}</b>
+                  </div>
+                )}
+                {totals.freeValue > 0 && (
+                  <div className="nord-kv">
+                    <span>Free items (list value)</span>
+                    <b>{formatTaka(totals.freeValue)}</b>
+                  </div>
+                )}
+                <div className="nord-kv">
+                  <span>Delivery</span>
+                  <b>{formatTaka(totals.deliveryFee)}</b>
+                </div>
+                {totals.orderDiscount > 0 && (
+                  <div className="nord-kv">
+                    <span>Order discount</span>
+                    <b>-{formatTaka(totals.orderDiscount)}</b>
+                  </div>
+                )}
+                <div className="nord-kv nord-kv--total">
+                  <span>Total</span>
+                  <b data-testid="new-order-total">{formatTaka(totals.total)}</b>
+                </div>
               </div>
 
+              <div className="nord-cod" aria-live="polite" data-testid="payment-summary">
+                <PaymentSummaryRows plan={plan} rowClass="nord-kv" strongClass="nord-kv--strong" courierLabel="Courier collects" />
+              </div>
+
+    </>
+  );
+
+  const paymentSection = ownerMode ? null : (
+    <section className="f96-card" id="f96-sec-payment" data-testid="nord-card-pay">
+      {head(4, 'Delivery and payment', 'nord-card-pay')}
               <div className="form-field">
                 <span className="form-label">Delivery</span>
                 <div className="chip-group" role="group" aria-label="Delivery zone">
@@ -1675,62 +1788,145 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null }
                 </div>
               )}
 
-              <div className="nord-div" />
+      {!isWide && (
+        <>
+          <div className="nord-div" />
+          {totalsBlock}
+          <p className="nord-fine">Nothing is saved until you tap Create order</p>
+        </>
+      )}
+    </section>
+  );
 
-              <div data-testid="new-order-totals">
-                <div className="nord-kv">
-                  <span>Subtotal</span>
-                  <b>{formatTaka(totals.subtotal)}</b>
-                </div>
-                {totals.lineDiscount > 0 && (
-                  <div className="nord-kv">
-                    <span>Item discounts</span>
-                    <b>-{formatTaka(totals.lineDiscount)}</b>
-                  </div>
-                )}
-                {totals.freeValue > 0 && (
-                  <div className="nord-kv">
-                    <span>Free items (list value)</span>
-                    <b>{formatTaka(totals.freeValue)}</b>
-                  </div>
-                )}
-                <div className="nord-kv">
-                  <span>Delivery</span>
-                  <b>{formatTaka(totals.deliveryFee)}</b>
-                </div>
-                {totals.orderDiscount > 0 && (
-                  <div className="nord-kv">
-                    <span>Order discount</span>
-                    <b>-{formatTaka(totals.orderDiscount)}</b>
-                  </div>
-                )}
-                <div className="nord-kv nord-kv--total">
-                  <span>Total</span>
-                  <b data-testid="new-order-total">{formatTaka(totals.total)}</b>
-                </div>
-              </div>
+  const noteSection = ownerMode ? null : (
+    <section className="f96-card" data-testid="nord-card-note">
+      {head(
+        5,
+        <label htmlFor="manual-order-note">Admin note</label>,
+        'nord-card-note',
+        <span className="f96-hint">Only you see this</span>
+      )}
+      <div className="form-field">
+        <input
+          id="manual-order-note"
+          type="text"
+          className="form-input"
+          value={adminNote}
+          onChange={(e) => setAdminNote(e.target.value)}
+          placeholder="Anything to remember about this order"
+        />
+      </div>
+    </section>
+  );
 
-              <div className="nord-cod" aria-live="polite" data-testid="payment-summary">
-                <PaymentSummaryRows plan={plan} rowClass="nord-kv" strongClass="nord-kv--strong" />
-              </div>
+  const createButton = (testId: string) => (
+    <button
+      type="button"
+      className="f96-go"
+      aria-disabled={!(ownerMode ? ownerCanSave : shownCanSave) || isSaving ? true : undefined}
+      aria-busy={isSaving || undefined}
+      onClick={tapCreate}
+      data-testid={testId}
+    >
+      {isSaving ? <span className="spinner" aria-hidden="true" /> : ownerMode ? 'Save' : 'Create order'}
+    </button>
+  );
 
-              <div className="nord-create-wrap">
-                <button
-                  type="submit"
-                  className="adm-btn adm-btn--primary nord-create"
-                  disabled={!canSave || isSaving}
-                  aria-busy={isSaving || undefined}
-                  data-testid="nord-create"
-                >
-                  {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Create order'}
-                </button>
-                <p className="nord-fine">Nothing is saved until you tap Create order</p>
-              </div>
-            </section>
-            )}
+  const summaryCard = ownerMode ? null : (
+    <section className="f96-card f96-sum" data-testid="f96-summary">
+      <div className="f96-card-head">
+        <h2>Summary</h2>
+      </div>
+      {totalsBlock}
+      <div className="f96-cta">
+        <span className="f96-why" role="status" data-testid="f96-why">
+          {reason}
+        </span>
+        {createButton('nord-create')}
+      </div>
+      <p className="nord-fine">Nothing is saved until you tap Create order</p>
+    </section>
+  );
+
+  const phoneBar = (
+    <div className="f96-bar" data-testid="f96-bar">
+      <div className="f96-bar-lead" data-testid="nord-dock-lead">
+        <span className="f96-bt">
+          {ownerMode ? 'Total at cost' : 'Total'} · {itemsWord(lines.length)}
+        </span>
+        <b className="f96-bv">{formatTaka(shownTotal)}</b>
+        {reason && (
+          <span className="f96-why" role="status" data-testid="f96-bar-why">
+            {reason}
+          </span>
+        )}
+      </div>
+      {createButton('f96-bar-create')}
+    </div>
+  );
+
+  const draftBanner = restoreNote ? (
+    <div className="f96-draft" role="status" data-testid="new-order-draft-bar">
+      <span>{restoreNote}</span>
+      <button type="button" className="f96-btn" onClick={handleDiscardDraft} data-own-save>
+        Discard draft
+      </button>
+    </div>
+  ) : null;
+
+  return (
+    <>
+      <form
+        id={formId}
+        ref={formRef}
+        className="form manual-order-form f95 f96-no smart-guess"
+        data-testid="new-order-form"
+        data-guess-name={guesses.name ? '' : undefined}
+        data-guess-address={guesses.address ? '' : undefined}
+        data-guess-thana={guesses.thana ? '' : undefined}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleSave(false);
+        }}
+      >
+        {topSection}
+        {!ownerMode && <StepStrip steps={steps} onJump={jumpToSection} />}
+        {draftBanner}
+        {isWide ? (
+          <div className="f96-no-grid">
+            <div className="f96-no-col">
+              {customerSection}
+              {addressSection}
+              {noteSection}
+              {ownerMode && itemsSection}
+            </div>
+            <div className="f96-no-col">
+              {!ownerMode && itemsSection}
+              {ownerMode ? ownerSection : paymentSection}
+              {summaryCard}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="f96-no-col">
+            {customerSection}
+            {itemsSection}
+            {addressSection}
+            {ownerMode ? ownerSection : paymentSection}
+            {noteSection}
+          </div>
+        )}
+        {!isWide && phoneBar}
       </form>
+
+      <SearchSheet open={sheetOpen} query={query} onQuery={setQuery} onClose={closeSheet} doneLabel={`Done (${itemsWord(lines.length)})`}>
+        {query.trim() === '' ? (
+          <p className="f96-empty">Type a product name.</p>
+        ) : searchResults.length === 0 ? (
+          <p className="f96-empty">No products found.</p>
+        ) : (
+          <ProductResults results={searchResults} onAdd={addFromSheet} className="f96-sheet-results" photos f96 addedCount={addedCount} />
+        )}
+      </SearchSheet>
 
       {canOwnerUse && (
         <OwnerUseHistorySheet isOpen={historyOpen} onClose={() => setHistoryOpen(false)} onUndone={() => void refetchProducts()} />

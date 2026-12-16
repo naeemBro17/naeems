@@ -97,8 +97,10 @@ export function LotPaymentRows({
   );
 }
 
-/** The lot page: what was paid, what is still owed, and changing it. */
-export function LotPaymentsCard({ lotId, isOpening }: { lotId: string; isOpening: boolean }) {
+/** Fix 96: the lot page's payments — loaded once, and one `start` that both
+ *  "Pay now" (top of the page) and "Add payments" open, so saving is the
+ *  same either way. */
+export function useLotPayments(lotId: string) {
   const { showToast } = useToast();
   const accounts = usePayAccounts();
   const [data, setData] = useState<LotPayments | null>(null);
@@ -118,18 +120,8 @@ export function LotPaymentsCard({ lotId, isOpening }: { lotId: string; isOpening
     void load();
   }, [load]);
 
-  if (failed || !data) return null;
-
-  if (isOpening) {
-    return (
-      <div className="adm-ocard inv-stack" data-testid="lot-payments">
-        <h2 className="adm-ocard__title">Paid for this lot</h2>
-        <p className="inv-muted">The opening stock was paid before the start date — nothing is owed for it.</p>
-      </div>
-    );
-  }
-
   const start = () => {
+    if (!data) return;
     setDrafts(
       data.rows.length > 0
         ? data.rows.map((r) => ({ ...newPayDraft(r.account_id, r.date), amount: String(r.amount) }))
@@ -157,37 +149,57 @@ export function LotPaymentsCard({ lotId, isOpening }: { lotId: string; isOpening
     showToast('Payments saved');
   };
 
+  return { accounts, data, failed, editing, drafts, setDrafts, saving, error, start, save, cancel: () => setEditing(false) };
+}
+
+export type LotPaymentsState = ReturnType<typeof useLotPayments>;
+
+/** The lot page's "Paid for this lot" section body (Fix 96 look; the same
+ *  rows, owed amount and buttons as before). */
+export function LotPaymentsBody({ pay, isOpening }: { pay: LotPaymentsState; isOpening: boolean }) {
+  const { data, failed, editing, drafts, setDrafts, accounts, saving, error, start, save, cancel } = pay;
+  if (failed || !data) return null;
+
+  if (isOpening) {
+    return (
+      <div data-testid="lot-payments">
+        <p className="f96-empty">The opening stock was paid before the start date — nothing is owed for it.</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="adm-ocard inv-stack" data-testid="lot-payments">
-      <h2 className="adm-ocard__title">Paid for this lot</h2>
+    <div data-testid="lot-payments">
       {!editing && (
         <>
           {data.rows.length === 0 ? (
-            <p className="inv-muted">No payments recorded for this lot.</p>
+            <p className="f96-empty">No payments recorded for this lot.</p>
           ) : (
             data.rows.map((r) => (
-              <div key={r.id} className="inv-line">
-                <span>
+              <div key={r.id} className="f96-row">
+                <span className="f96-k">
                   {r.account} · {dayText(r.date)}
                 </span>
-                <span>{moneyText(r.amount)}</span>
+                <span className="f96-v">{moneyText(r.amount)}</span>
               </div>
             ))
           )}
-          <div className="inv-line inv-line--total">
-            <span>Still owed to the supplier</span>
-            <b data-testid="lot-owed">{moneyText(data.owed)}</b>
+          <div className="f96-row">
+            <span className="f96-k">Still owed to the supplier</span>
+            <b className={`f96-v${data.owed > 0 ? ' f96-v--owed' : ''}`} data-testid="lot-owed">
+              {moneyText(data.owed)}
+            </b>
           </div>
           {data.rows.length === 0 && data.owed === 0 && (
-            <p className="inv-muted">A lot from before your start date with no payments counts as paid before the start date.</p>
+            <p className="f96-empty">A lot from before your start date with no payments counts as paid before the start date.</p>
           )}
-          <button type="button" className="adm-btn" onClick={start} data-testid="lot-pay-change">
+          <button type="button" className="f96-btn f96-btn--wide" onClick={start} data-testid="lot-pay-change">
             {data.rows.length === 0 ? 'Add payments' : 'Change payments'}
           </button>
         </>
       )}
       {editing && (
-        <>
+        <div className="f96-pad">
           <LotPaymentRows drafts={drafts} accounts={accounts} onChange={setDrafts} landed={data.landed} />
           {error && (
             <p className="inv-error" role="alert">
@@ -195,14 +207,14 @@ export function LotPaymentsCard({ lotId, isOpening }: { lotId: string; isOpening
             </p>
           )}
           <div className="inv-actions">
-            <button type="button" className="adm-btn" onClick={() => setEditing(false)}>
+            <button type="button" className="adm-btn" onClick={cancel}>
               Cancel
             </button>
             <button type="button" className="adm-btn" onClick={() => void save()} disabled={saving} data-testid="lot-pay-save">
               {saving ? <span className="spinner" aria-hidden="true" /> : 'Save payments'}
             </button>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useUrlParam } from '../../hooks/useUrlParams';
+import { useRememberPageScroll } from '../../hooks/useRememberPlace';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../hooks/useToast';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -36,6 +37,8 @@ export function WholesalerList({ accounts, onReload, readOnly = false }: Wholesa
   // In the URL so it survives leaving the admin panel and coming Back.
   const [statusFilter, setStatusFilter] = useUrlParam<StatusFilter>('wstatus', 'pending', STATUS_FILTERS);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Fix 96 Part D: the list's scroll is remembered.
+  useRememberPageScroll('wholesalers.list', accounts.length > 0);
   const [revoking, setRevoking] = useState<WholesalerAccount | null>(null);
   const [rejecting, setRejecting] = useState<WholesalerAccount | null>(null);
 

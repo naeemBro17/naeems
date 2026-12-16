@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AdminFormPage, type PagePrimaryAction } from '../AdminFormPage';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { useToast } from '../../../hooks/useToast';
@@ -13,9 +13,9 @@ import {
   adminReopenOrder,
   adminMarkOrderReturned,
   isEarlyStageOrder,
-  fetchOrderItemLots,
 } from '../../../lib/orders';
-import { lotCodesLabel } from '../../../lib/searchFormat';
+import { fetchOrderLineLots, type OrderLineLot } from '../../../lib/inventory/api';
+import '../../../styles/fix96-admin.css';
 import { OrderProfitBox } from '../inventory/OrderProfitBox';
 import { useCourierCostsRefresh } from '../../../lib/inventory/courierLabel';
 import { lineQuantityText, orderItemCount, soldInUnits } from '../../../lib/orderLines';
@@ -119,7 +119,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // Batch 73: items with no buying price (from the Profit card).
   const [noPriceItems, setNoPriceItems] = useState<string[]>([]);
   // Fix 74.6: which lot(s) each item came from ("View profit & costs" only).
-  const [itemLots, setItemLots] = useState<Map<string, string[]>>(() => new Map());
+  // Fix 96: with each lot's id and units (a link to the lot), and the lines
+  // still waiting as "Sold without stock".
+  const [itemLots, setItemLots] = useState<{ lots: Map<string, OrderLineLot[]>; waiting: Set<string> }>(() => ({ lots: new Map(), waiting: new Set() }));
   // Batch 53: read the payout again when the page comes back into view or
   // the Payouts page refreshes; a changed courier row re-reads the profit.
   const courierTick = useCourierCostsRefresh();
@@ -188,13 +190,13 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   useEffect(() => {
     if (!canSeeCosts || !order?.id) return;
     let alive = true;
-    void fetchOrderItemLots(order.id).then((map) => {
-      if (alive) setItemLots(map);
+    void fetchOrderLineLots(order.id).then((answer) => {
+      if (alive) setItemLots(answer);
     });
     return () => {
       alive = false;
     };
-  }, [canSeeCosts, order?.id]);
+  }, [canSeeCosts, order?.id, order?.status]);
 
   const steadfastBooked = !!order?.steadfast_consignment_id;
   useEffect(() => {
@@ -821,9 +823,26 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                           No buying price yet
                         </span>
                       )}
-                      {canSeeCosts && lotCodesLabel(itemLots.get(item.id)) && (
-                        <span className="adm-oitem__lot" data-testid="order-item-lot">
-                          From lot: {lotCodesLabel(itemLots.get(item.id))}
+                      {canSeeCosts && (itemLots.lots.get(item.id)?.length ?? 0) > 0 && (
+                        <span className="f96-links" data-testid="order-item-lot">
+                          {(itemLots.lots.get(item.id) ?? []).map((l, _i, all) => (
+                            <Link
+                              key={l.lotId}
+                              className="f96-link"
+                              to={`/admin?tab=inventory&inv=lot&lot=${encodeURIComponent(l.lotId)}`}
+                              state={{ fromList: true }}
+                              data-testid="order-item-lot-link"
+                            >
+                              {all.length === 1 ? `From Lot ${l.code}` : `${l.code} x${l.units}`}
+                            </Link>
+                          ))}
+                        </span>
+                      )}
+                      {canSeeCosts && (itemLots.lots.get(item.id)?.length ?? 0) === 0 && itemLots.waiting.has(item.id) && (
+                        <span className="f95 f96-links">
+                          <span className="f96-tag" data-testid="order-item-no-lot">
+                            No lot yet
+                          </span>
                         </span>
                       )}
                     </span>

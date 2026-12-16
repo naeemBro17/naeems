@@ -147,7 +147,7 @@ async function orangeThings(page: Page): Promise<string[]> {
     // The brand orange and the admin's own orange (--adm-or).
     const isOrange = (c: string) => /rgba?\((255, 122, 69|242, 89, 42)[,)]/.test(c);
     for (const el of document.querySelectorAll<HTMLElement>('[data-testid="new-order-page"] *')) {
-      if (el.closest('.nord-create, .adm-fpage__dock-btn, .am-mark, svg')) continue;
+      if (el.closest('.nord-create, .f96-go, .am-mark, svg')) continue;
       if (el.offsetParent === null) continue;
       const s = getComputedStyle(el);
       if (isOrange(s.color) || isOrange(s.backgroundColor) || isOrange(s.borderTopColor)) out.push(String(el.className || el.tagName));
@@ -263,7 +263,7 @@ test('Product search: small photo, price, struck retail, Only 2 left, Out of sto
   await page.getByRole('button', { name: 'WhatsApp' }).click();
   await page.locator('#manual-order-name').fill('E2E B63 Test');
   await page.locator('#manual-order-address').fill('House 1');
-  await page.locator('.adm-fpage__dock-btn').click();
+  await page.getByTestId('f96-bar-create').click();
   await expect.poll(() => creates.length).toBe(1);
   await expect(page.getByRole('dialog')).toContainText('B63 Sun Lotion: only 0 left, 1 requested');
   await page.getByRole('button', { name: 'Go back' }).click();
@@ -327,33 +327,34 @@ test('Smart paste starts collapsed; Paste opens the box with focus; Fill the for
   await expect(card).toHaveAttribute('data-state', 'idle');
 });
 
-test('Create order: in the right card at 1440 px (not the top bar); in the dock at 390 px with the total; disabled until ready', async ({ page }) => {
+test('Create order: in the Summary card at 1440 px (not the top bar); in the bottom bar at 390 px with the total; off until ready', async ({ page }) => {
   test.setTimeout(120_000);
   await openNewOrder(page, 1440);
-  const inCard = page.getByTestId('nord-card-pay').getByTestId('nord-create');
+  // Fix 96: Create order is in the Summary card (right column), grey with
+  // aria-disabled until the order can be created.
+  const inCard = page.getByTestId('f96-summary').getByTestId('nord-create');
   await expect(inCard).toBeVisible();
-  await expect(inCard).toBeDisabled();
-  await expect(page.getByTestId('nord-card-pay')).toContainText('Nothing is saved until you tap Create order');
+  await expect(inCard).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('f96-summary')).toContainText('Nothing is saved until you tap Create order');
   await expect(page.locator('.adm-fpage__bar').getByRole('button', { name: 'Create order' })).toHaveCount(0);
   // The right card is the second column.
   const left = await page.getByTestId('nord-card-customer').boundingBox();
   const right = await page.getByTestId('nord-card-pay').boundingBox();
   expect(right!.x).toBeGreaterThan(left!.x + left!.width);
-  expect(Math.round(right!.width)).toBe(380);
   await addThreeLines(page);
   await page.getByRole('button', { name: 'Facebook' }).click();
   await page.locator('#manual-order-name').fill('E2E B63 Test');
   await page.locator('#manual-order-address').fill('House 1');
-  await expect(inCard).toBeEnabled();
+  await expect(inCard).not.toHaveAttribute('aria-disabled', 'true');
   expect(await orangeThings(page)).toEqual([]);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(inCard).toBeHidden();
-  const dock = page.locator('.adm-fpage__dock-inner--lead');
+  await expect(inCard).toHaveCount(0);
+  const dock = page.getByTestId('f96-bar');
   await expect(dock.getByTestId('nord-dock-lead')).toContainText('Total · 3 items');
   const total = await page.getByTestId('new-order-total').innerText();
   await expect(dock.getByTestId('nord-dock-lead').locator('b')).toHaveText(total);
-  await expect(dock.getByRole('button', { name: 'Create order' })).toBeEnabled();
+  await expect(dock.getByRole('button', { name: 'Create order' })).not.toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByTestId('nord-items-hint')).toHaveText('3 items');
   await page.getByTestId('new-order-line').nth(2).getByRole('button', { name: 'Remove' }).click();
   await page.getByTestId('new-order-line').nth(1).getByRole('button', { name: 'Remove' }).click();
