@@ -24,7 +24,7 @@ export function ShoppingListTab({ list, onReload, onOpenOrder }: ShoppingListTab
   const { showToast } = useToast();
   const [isMaking, setIsMaking] = useState(false);
   // Fix 96 Part D: the list's scroll is remembered.
-  useRememberPageScroll('shopping.list', list !== null);
+  useRememberPageScroll('shopping.list');
   const rows = list?.kind === 'ready' ? list.rows : [];
   const totals = shoppingTotals(rows);
 

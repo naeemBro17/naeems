@@ -84,7 +84,6 @@ export function LotDetailView({ lotId, onBack, onEdit, onDeleted }: { lotId: str
   const [lot, setLot] = useState<LoadState<LotDetail | null> | null>(null);
   const [units, setUnits] = useState<Map<string, StockUnit>>(new Map());
   const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [movesLoaded, setMovesLoaded] = useState(false);
   const [orderIds, setOrderIds] = useState<Map<string, string>>(new Map());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -105,7 +104,6 @@ export function LotDetailView({ lotId, onBack, onEdit, onDeleted }: { lotId: str
       // real orders (a deleted order gets no link).
       setOrderIds(await fetchOrdersByNumber(moves.filter((m) => m.movement_type === 'sale' && m.reference).map((m) => m.reference as string)));
     }
-    setMovesLoaded(true);
   }, [lotId]);
 
   useEffect(() => {
@@ -113,7 +111,7 @@ export function LotDetailView({ lotId, onBack, onEdit, onDeleted }: { lotId: str
   }, [load]);
 
   // Fix 96 Part D: each lot remembers its own scroll (Back from an order).
-  useRememberPageScroll(`lot.${lotId}`, lot !== null && movesLoaded && (pay.data !== null || pay.failed));
+  useRememberPageScroll(`lot.${lotId}`);
 
   const data = lot?.kind === 'ready' ? lot.data : null;
   const label = useCallback(

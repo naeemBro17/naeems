@@ -92,27 +92,24 @@ function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNa
   // (Back from a lot finds the list where it was).
   const [filter, setFilter] = usePersistedState<LotFilter>('inventory.lots.filter', 'all');
   const [query, setQuery] = usePersistedState('inventory.lots.query', '');
-  // Put back once everything above the list has arrived too (the numbers
-  // change the height above the rows).
-  const [readsLeft, setReadsLeft] = useState(isAdmin ? 5 : 4);
-  const done = () => setReadsLeft((n) => n - 1);
-  useRememberPageScroll('inventory.lots', readsLeft <= 0);
+  // Fix 97: put back while the list and the numbers above it arrive.
+  useRememberPageScroll('inventory.lots');
 
   useEffect(() => {
     let alive = true;
     void fetchLots().then((answer) => {
       if (alive) setLots(answer);
-    }).finally(done);
+    });
     const today = dhakaToday();
     void fetchSummary(today, today).then((answer) => {
       if (alive && answer.kind === 'ready') setStockValue(Number(answer.data.position.stock_value));
-    }).finally(done);
+    });
     void fetchShortfalls().then((answer) => {
       if (alive && answer.kind === 'ready') setOpenShortfalls(answer.data.filter((r) => r.status === 'open').length);
-    }).finally(done);
+    });
     void fetchMissingBuyingPrices().then((answer) => {
       if (alive && answer.kind === 'ready') setMissingPrices(answer.data.length);
-    }).finally(done);
+    });
     if (isAdmin) {
       void fetchSuppliersData().then((answer) => {
         if (!alive || answer.kind !== 'ready') return;
@@ -122,13 +119,11 @@ function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNa
           for (const lot of summarise(row).alloc.lots) if (lot.id) byLot.set(lot.id, lot.left);
         }
         setOwedByLot(byLot);
-      }).finally(done);
+      });
     }
     return () => {
       alive = false;
     };
-    // `done` only counts down; it never changes what is read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin]);
 
   const list = useMemo(() => (lots?.kind === 'ready' ? lots.data : []), [lots]);
