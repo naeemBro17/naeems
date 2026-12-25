@@ -17,52 +17,73 @@ function input(over: Partial<ResumeInput>): ResumeInput {
   };
 }
 
-describe('Fix 97: decideResume', () => {
-  it('admin start with a saved admin place goes to it', () => {
-    expect(decideResume(input({}))).toBe(LOT);
+describe('Fix 97 / Fix 147: decideResume', () => {
+  it('admin start after a reload or a history restore goes to the saved admin place', () => {
     expect(decideResume(input({ navType: 'reload' }))).toBe(LOT);
+    expect(decideResume(input({ navType: 'back_forward' }))).toBe(LOT);
+  });
+
+  it('Fix 147: a fresh launch never resumes, in the admin or in the shop, installed or not', () => {
+    for (const navType of ['navigate', 'prerender', 'unknown'] as const) {
+      for (const standalone of [false, true]) {
+        expect(decideResume(input({ navType, standalone })), `admin ${navType} ${standalone}`).toBeNull();
+        expect(
+          decideResume(input({ pathname: '/', saved: '/product/vitamin-c-serum', navType, standalone })),
+          `shop ${navType} ${standalone}`,
+        ).toBeNull();
+      }
+    }
+  });
+
+  it('Fix 147: "View site" (a full load of /) with a saved admin place opens the shop Home', () => {
+    expect(decideResume(input({ pathname: '/', saved: LOT, navType: 'navigate' }))).toBeNull();
+    expect(decideResume(input({ pathname: '/', saved: LOT, navType: 'navigate', standalone: true }))).toBeNull();
+  });
+
+  it('Fix 147: a saved admin place is never offered on the shop start', () => {
+    for (const navType of ['reload', 'back_forward'] as const) {
+      expect(decideResume(input({ pathname: '/', saved: LOT, navType }))).toBeNull();
+      expect(decideResume(input({ pathname: '/', saved: '/admin', navType, standalone: true }))).toBeNull();
+    }
   });
 
   it('admin start with no saved place (missing or expired) stays', () => {
-    expect(decideResume(input({ saved: null }))).toBeNull();
+    expect(decideResume(input({ saved: null, navType: 'reload' }))).toBeNull();
   });
 
   it('admin start with a saved shop place stays on the admin start', () => {
-    expect(decideResume(input({ saved: '/product/vitamin-c-serum' }))).toBeNull();
+    expect(decideResume(input({ saved: '/product/vitamin-c-serum', navType: 'reload' }))).toBeNull();
+    expect(decideResume(input({ saved: '/product/vitamin-c-serum', navType: 'back_forward' }))).toBeNull();
   });
 
-  it('shop start in a normal browser visit is never moved', () => {
-    expect(decideResume(input({ pathname: '/', saved: '/product/vitamin-c-serum' }))).toBeNull();
-    expect(decideResume(input({ pathname: '/', saved: '/product/vitamin-c-serum', navType: 'unknown' }))).toBeNull();
-    expect(decideResume(input({ pathname: '/', saved: '/product/vitamin-c-serum', navType: 'prerender' }))).toBeNull();
-  });
-
-  it('shop start after a reload, a browser restore or in the installed app goes back', () => {
+  it('shop start after a reload or a browser restore goes back', () => {
     const shop = { pathname: '/', saved: '/product/vitamin-c-serum' };
     expect(decideResume(input({ ...shop, navType: 'reload' }))).toBe('/product/vitamin-c-serum');
     expect(decideResume(input({ ...shop, navType: 'back_forward' }))).toBe('/product/vitamin-c-serum');
-    expect(decideResume(input({ ...shop, standalone: true }))).toBe('/product/vitamin-c-serum');
+    expect(decideResume(input({ ...shop, navType: 'reload', standalone: true }))).toBe('/product/vitamin-c-serum');
   });
 
   it('a never-resume saved place is never opened', () => {
     for (const saved of ['/balance/abc123secret', '/checkout/success', '/admin-access', '/account', '/shop?code=xyz']) {
-      expect(decideResume(input({ pathname: '/', saved, standalone: true })), saved).toBeNull();
+      expect(decideResume(input({ pathname: '/', saved, navType: 'reload' })), saved).toBeNull();
     }
   });
 
   it('a saved place equal to here does nothing', () => {
-    expect(decideResume(input({ search: '?tab=inventory&inv=lot&lot=11111111-2222-4333-8444-555555555555' }))).toBeNull();
+    expect(
+      decideResume(input({ search: '?tab=inventory&inv=lot&lot=11111111-2222-4333-8444-555555555555', navType: 'reload' })),
+    ).toBeNull();
   });
 
   it('any other address (a shared link) is never moved', () => {
     expect(decideResume(input({ pathname: '/product/other', navType: 'reload', standalone: true }))).toBeNull();
-    expect(decideResume(input({ pathname: '/admin', search: '?tab=orders' }))).toBeNull();
+    expect(decideResume(input({ pathname: '/admin', search: '?tab=orders', navType: 'reload' }))).toBeNull();
     expect(decideResume(input({ pathname: '/', search: '?utm_source=facebook', navType: 'reload' }))).toBeNull();
-    expect(decideResume(input({ pathname: '/', hash: '#top', standalone: true, saved: '/shop' }))).toBeNull();
+    expect(decideResume(input({ pathname: '/', hash: '#top', navType: 'reload', saved: '/shop' }))).toBeNull();
   });
 
   it('decides only once', () => {
-    expect(decideResume(input({ alreadyDecided: true }))).toBeNull();
+    expect(decideResume(input({ alreadyDecided: true, navType: 'reload' }))).toBeNull();
   });
 });
 

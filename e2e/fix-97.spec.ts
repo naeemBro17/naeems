@@ -189,27 +189,47 @@ async function seedLocation(page: Page, path: string, ageMs: number, tag: string
 
 const HOUR = 60 * 60 * 1000;
 
-test('Cold start in admin: /admin opens the remembered lot; not when it is 4 hours old or a shop address', async ({ page }) => {
-  test.setTimeout(150_000);
+test('Fix 147: a fresh start of /admin or / stays there; a reload of /admin opens the remembered lot, not when 4 hours old or a shop address', async ({ page }) => {
+  test.setTimeout(180_000);
   lotId = lotId ?? (await realLotWithSales());
   const lotPath = `/admin?tab=inventory&inv=lot&lot=${lotId}`;
   await page.setViewportSize({ width: 390, height: 800 });
   await useSessionInPage(page, admin);
 
-  await seedLocation(page, lotPath, 5 * 60 * 1000, 'fresh');
+  // A fresh launch (the app cleared from recent apps) opens the admin start.
+  await seedLocation(page, lotPath, 5 * 60 * 1000, 'fresh-admin');
   await page.goto('/admin');
+  await expect(page.locator('.adm').first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(new URL(page.url()).search).toBe('');
+  await expect(page.getByTestId('f96-lot-view')).toHaveCount(0);
+
+  // "View site" (a full load of /) with a remembered admin place opens the shop Home.
+  await seedLocation(page, lotPath, 5 * 60 * 1000, 'view-site');
+  await page.goto('/');
+  await expect(page.getByTestId('home-page')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  expect(new URL(page.url()).pathname).toBe('/');
+
+  // A reload of the admin start goes back to the remembered lot.
+  await page.goto('/admin');
+  await expect(page.locator('.adm').first()).toBeVisible({ timeout: 30_000 });
+  await seedLocation(page, lotPath, 5 * 60 * 1000, 'reload');
+  const historyBefore = await page.evaluate(() => window.history.length);
+  await page.reload();
   await expect(page.getByTestId('f96-lot-view')).toBeVisible({ timeout: 30_000 });
   expect(new URL(page.url()).search).toBe(`?tab=inventory&inv=lot&lot=${lotId}`);
   // Replace, not push: Back does not bounce through the start page.
-  const historyLength = await page.evaluate(() => window.history.length);
-  expect(historyLength).toBeLessThanOrEqual(2);
+  expect(await page.evaluate(() => window.history.length)).toBe(historyBefore);
 
   for (const [saved, age, tag] of [
     [lotPath, 4 * HOUR, 'old'],
     ['/shop', 60 * 1000, 'shop'],
   ] as const) {
-    await seedLocation(page, saved, age, tag);
     await page.goto('/admin');
+    await expect(page.locator('.adm').first()).toBeVisible({ timeout: 30_000 });
+    await seedLocation(page, saved, age, tag);
+    await page.reload();
     await expect(page.locator('.adm').first()).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(1500);
     const url = new URL(page.url());
