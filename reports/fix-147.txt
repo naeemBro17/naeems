@@ -1,0 +1,372 @@
+FIX 147 - APP STARTS AT THE START, NO PURCHASE TOTALS ON THE CUSTOMER PAGE,
+NEW VERSION RULE, AND REPAIR OF THE DELETED-PAYMENT LEFTOVER
+Date: 25 Dec 2026. Branch: fix/fix-147-start-and-payment-repair (from main). Version: 1.147.0.
+
+STATUS: Part A is finished and pushed. Part B is finished: the cause is found, the fix is
+written (you need to run the SQL in section 2), and Mursalin Alam is repaired on the live shop.
+
+Before starting: the folder was on fix/fix-102-lot-pages-compact. That branch is already merged
+into main (PR #145), so it was finished. The leftover changed files there (old report
+screenshots, sample PDFs, sitemap.xml, tsconfig.tsbuildinfo, some untracked reports and
+scripts/audit-nov-2026) are files the build and the tests write again. I left them exactly as
+they were, and none of them is in a commit. I also unlinked the new branch from origin/main, so
+a plain "git push" can never go to main.
+
+======================================================================
+0. WHAT YOU WILL NOTICE
+======================================================================
+- If you clear the app from recent apps and open it again, it now opens Home (shop) or the
+  admin start, never an old order. A reload (pulling down, or the phone dropping the tab)
+  still brings you back to where you were.
+- "View site" opens the shop Home and stays there.
+- The phone Customer page no longer shows "12 orders · ৳35,955 bought". "Customer since ..."
+  stays where it was.
+- Mursalin Alam: NM-3314 shows Paid ৳0 and Due ৳1,490. It no longer says "Refunded" and the
+  −৳3,510 line is gone. His To receive is ৳13,525 (it was ৳17,035).
+- After you run the SQL in section 2: if you try to delete or lower a payment whose extra
+  money went into the wallet and is no longer there, the app tells you so and changes nothing.
+  Before, it silently left a "Back to the customer's wallet" line behind.
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+PART A1 - THE APP JUMPED BACK TO AN OLD ADMIN ORDER
+Cause (confirmed in src/lib/resumeLocation.ts): decideResume() went back to the saved place
+every time /admin was opened. It did not check HOW the page was opened, so a fresh launch also
+went back to the last order. The saved place is kept for 3 hours, counted again from each use.
+On the shop side, it went back whenever the app was installed, and could even send you to an
+/admin address.
+Fix (only decideResume changed): the saved place is used only when the page was reloaded or
+came back from the browser history (reload / back_forward). A fresh launch never goes back.
+On the shop start, a saved /admin place is never used. On the admin start, a saved shop place
+is never used. "standalone" stays in the input type, so nothing that calls the function broke.
+I did not change the "View site" links. A unit test proves that a full load of "/" with a
+saved /admin place stays on Home.
+Honest limit: if the phone itself closes the app in the background, the next launch also opens
+at the start. That is the intended behaviour now.
+
+PART A2 - CUSTOMER PAGE TOTALS
+I removed only the line "N orders · ৳X bought" in src/components/admin/pages/CustomerPage.tsx
+(phone layout). "Customer since ..." keeps its place and its style. Nothing else moved, and
+every data-testid is kept. Frame captures at 390 px, light and dark: reports/fix-147-screens/.
+
+PART A3 - VERSION RULE
+package.json and the two top "version" fields of package-lock.json are now 1.147.0. In
+CLAUDE.md, the old "Each batch N ..." line is replaced with the new prompt-number rule. The
+version tests only check the pattern "x.y.z", so none of them needed a change.
+
+PART B - THE "BACK TO THE CUSTOMER'S WALLET" LEFTOVER
+
+How payments and the wallet are stored, in plain words:
+- Every payment on an order is a row in the "order_payments" table (amount, method, and
+  whether it is a payment or a refund).
+- When an order is paid above its total, the database function store_wallet_sync_order()
+  moves the extra into the customer's wallet. It writes TWO rows:
+  1) an order_payments row with method "store_wallet" and kind "refund" (this is the
+     "Back to the customer's wallet" line you see on the order), and
+  2) a "store_wallet_entries" row of kind "overpaid" (plus the amount) that points to it.
+- The wallet balance is the sum of that customer's store_wallet_entries rows. A wallet
+  correction (Super Admin) is simply one more entry, of kind "correction".
+- Paid on an order = all of its order_payments rows (refund rows count as minus).
+  Due = total minus Paid. To receive on the Customer page = the sum of the dues of the
+  customer's orders, plus any previous balance (Mursalin has none).
+
+What happened to Mursalin (from the database rows and the order history):
+- 22 Dec 10:05  A ৳5,000 cash payment was added to NM-3314 (total ৳1,490). The system wrote
+                the −৳3,510 wallet line and a +৳3,510 wallet entry.
+- 22 Dec 10:16  A wallet correction of −৳3,510 (note "Gg") set his wallet to ৳0.
+- 22 Dec 10:17  An ৳850 cash payment was added to NM-9059.
+- 22 Dec 20:07  The ৳5,000 payment was deleted. The system tried to take the ৳3,510 back
+                from the wallet, found ৳0 (because of the correction), took nothing, and
+                silently left the −৳3,510 line. NM-3314 became Paid −৳3,510, Due ৳5,000,
+                "Refunded".
+- 22 Dec 20:09  The ৳850 payment was deleted.
+So "Receive payment" did not split the ৳5,000 into ৳1,490 + ৳850. It was one ৳5,000 payment
+on NM-3314, and the ৳850 was a separate payment on NM-9059.
+
+The root cause: after ANY change to a payment, the trigger store_wallet_payment_changed()
+calls store_wallet_sync_order(). (A trigger is a small piece of database code that runs by
+itself whenever a row changes.) When the order is no longer over-paid, that function takes the
+extra back from the wallet, but only as much as the wallet still holds. If the money is no
+longer there (spent on another order, or taken out with a correction), it silently leaves the
+rest of the "Back to the customer's wallet" line on the order.
+
+Every way a payment can be removed or changed, and what happened to the wallet part:
+- Delete payment (admin_delete_order_payment): the wallet part was undone only if the wallet
+  still held the money.
+- Edit payment amount (admin_update_order_payment): the same.
+- Mark fully paid (admin_mark_order_fully_paid), then delete that payment: the same as delete.
+  (Mark paid only pays the exact amount due, so on its own it never over-pays.)
+- Switching the payment status away from "paid" (orders_payment_status_bridge deletes its
+  payment): the same.
+- Deleting a customer-level payment (its share on each order is deleted with it): the same.
+- Cancel / return: already REFUSED when the wallet money is used up ("... already used, so it
+  can't be refunded"). This is correct.
+- Delete order: already REFUSED in the same situation (store_wallet_order_deleted). Correct.
+- Edit order (the total goes up): it takes back what it can, and the rest becomes due on the
+  order. That is correct (the order really costs more), so I left it unchanged.
+- A wallet line itself can't be edited or deleted (an existing safety check). Unchanged.
+All the payment paths end in that one trigger, so the fix is made in that one place.
+
+The fix (migration-090; NOT yet on the live shop, see section 2): the trigger now works out,
+before and after the wallet step, how much of the order's wallet lines is no longer covered by
+money really paid above the total. If the change makes that amount larger, it stops with this
+message:
+  "৳x of this order's payment went into the customer's wallet and is no longer there (used or
+   taken out with a wallet correction), so the payment can't be deleted or lowered. Put ৳x
+   back in the customer's wallet first."
+The whole change is then undone, so the order, the payment and the wallet stay exactly as they
+were. Cancel / return and order delete already follow this same rule. When the wallet still
+has the money, delete and edit work as before and put everything back. A leftover that already
+exists does not block other payments on that order. No data, profit, Money figure, stock or
+permission changes. Who may delete or edit payments is unchanged (the existing Super Admin
+checks).
+Note: when a delete goes through, the order keeps both wallet lines (−৳3,510 out and +৳3,510
+"taken back"), and they cancel out to ৳0. That is how the system already records it: a visible
+trail rather than a silent removal. Paid, Due and the wallet all return to their starting values.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+File: supabase/migration-090-fix147-payment-wallet-leftover.sql (safe to run twice).
+Undo: supabase/migration-090-fix147-payment-wallet-leftover-undo.sql.
+Paste this whole block into the Supabase SQL Editor and press Run:
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.store_wallet_payment_changed()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_order_id uuid := COALESCE(NEW.order_id, OLD.order_id);
+  v_adjust   numeric := 0;
+  v_before   numeric;
+  v_after    numeric;
+BEGIN
+  IF COALESCE(current_setting('app.store_wallet_sync', true), '') = 'on' THEN
+    RETURN NULL;
+  END IF;
+  -- The order's real (not wallet) payments before this change.
+  IF TG_OP IN ('UPDATE', 'DELETE') AND OLD.method <> 'store_wallet' AND OLD.order_id = v_order_id THEN
+    v_adjust := v_adjust + CASE WHEN OLD.kind = 'refund' THEN -OLD.amount ELSE OLD.amount END;
+  END IF;
+  IF TG_OP IN ('INSERT', 'UPDATE') AND NEW.method <> 'store_wallet' THEN
+    v_adjust := v_adjust - CASE WHEN NEW.kind = 'refund' THEN -NEW.amount ELSE NEW.amount END;
+  END IF;
+
+  -- Wallet money sent out from this order that real over-payment no longer covers.
+  SELECT GREATEST(GREATEST(-x.wal, 0) - GREATEST(x.real + v_adjust - x.basis, 0), 0) INTO v_before
+  FROM (SELECT CASE WHEN o.status IN ('cancelled', 'returned') THEN 0 ELSE o.total END AS basis,
+               COALESCE(sum(CASE WHEN p.method <> 'store_wallet' THEN CASE WHEN p.kind = 'refund' THEN -p.amount ELSE p.amount END END), 0) AS real,
+               COALESCE(sum(CASE WHEN p.method = 'store_wallet' THEN CASE WHEN p.kind = 'refund' THEN -p.amount ELSE p.amount END END), 0) AS wal
+        FROM orders o LEFT JOIN order_payments p ON p.order_id = o.id
+        WHERE o.id = v_order_id GROUP BY o.id, o.status, o.total) x;
+
+  PERFORM store_wallet_sync_order(v_order_id);
+
+  IF v_before IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT GREATEST(GREATEST(-x.wal, 0) - GREATEST(x.real - x.basis, 0), 0) INTO v_after
+  FROM (SELECT CASE WHEN o.status IN ('cancelled', 'returned') THEN 0 ELSE o.total END AS basis,
+               COALESCE(sum(CASE WHEN p.method <> 'store_wallet' THEN CASE WHEN p.kind = 'refund' THEN -p.amount ELSE p.amount END END), 0) AS real,
+               COALESCE(sum(CASE WHEN p.method = 'store_wallet' THEN CASE WHEN p.kind = 'refund' THEN -p.amount ELSE p.amount END END), 0) AS wal
+        FROM orders o LEFT JOIN order_payments p ON p.order_id = o.id
+        WHERE o.id = v_order_id GROUP BY o.id, o.status, o.total) x;
+  IF v_after > v_before + 0.005 THEN
+    RAISE EXCEPTION '% of this order''s payment went into the customer''s wallet and is no longer there (used or taken out with a wallet correction), so the payment can''t be deleted or lowered. Put % back in the customer''s wallet first.',
+      taka_text(round(v_after - v_before, 2)), taka_text(round(v_after - v_before, 2));
+  END IF;
+  RETURN NULL;
+END;
+$function$;
+
+COMMIT;
+
+The Mursalin repair is ALREADY DONE (I ran it; see section 4). Do not run
+reports/fix-147-repair.sql again. It would stop by itself anyway, because its checks need the
+old rows to be there.
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+- I did not run migration-090 on the live shop. Changes to database functions are yours to
+  run (section 2). Until you run it, the old behaviour (a silent leftover line) can still
+  happen.
+- No full "npm run verify" (as you asked). Section 7 lists what ran.
+- The ৳5,000 Mursalin paid is not recorded anywhere, on purpose. Record it again after Fix 148.
+
+======================================================================
+4. MURSALIN ALAM (01706-055727): BEFORE / AFTER, CHECKS, REPAIR
+======================================================================
+Customer key p:a52556ae-0201-44da-9ca2-b90f5382834a. 13 orders.
+
+BEFORE (25 Dec 2026, read only)
+Order      Status     Total    Paid      Due
+SS0817     delivered  11,560   11,560    0
+SS0881     delivered   2,100    2,100    0
+SS0894     delivered   2,400    2,400    0
+SS0911     delivered   1,560    1,560    0
+SS0909     delivered   3,345    3,345    0
+SS0974     delivered   4,450    3,195    1,255
+SS0980     delivered   1,600        0    1,600
+SS1037     delivered   4,300        0    4,300
+SS1055     delivered     650        0      650
+SS1084     delivered     750        0      750
+NM-3314    delivered   1,490   -3,510    5,000   (wrong; shown as "Refunded")
+NM-9059    delivered   1,750      900      850   (older ৳900 cash payment of 10 Dec, kept)
+NM-10563   delivered   2,630        0    2,630
+To receive: ৳17,035 (matches your screen). Wallet balance: ৳0.
+
+Payment rows (all of them): six old Kaarbar bill payments (SS0817, SS0881, SS0894, SS0911,
+SS0909, SS0974), NM-9059 ৳900 cash (10 Dec), and the orphan NM-3314 −৳3,510 "Back to the
+customer's wallet" (22 Dec 10:05).
+Wallet entries (all of them): +৳3,510 "overpaid" from NM-3314 (22 Dec 10:05) and −৳3,510
+"correction", note "Gg" (22 Dec 10:16). There are no other wallet entries, and none from
+before the incident.
+
+Orphan line found: the −৳3,510 line on NM-3314, whose payment (the ৳5,000) no longer exists.
+Its wallet entry (+৳3,510) still existed, but the "Gg" correction cancelled it out.
+
+THE CHANGES (rows removed; old value → new value)
+1. order_payments a84f522d-6886-4597-8f51-7f4f4f6d469e: NM-3314, refund, store_wallet, ৳3,510,
+   "৳3510 paid above the total went to the customer's wallet" → removed
+2. store_wallet_entries 880a15e4-3b1b-484f-9e77-139682bc2b0a: +৳3,510, overpaid, NM-3314,
+   pointing to row 1 → removed
+3. store_wallet_entries e38fdbd5-4792-4d76-81d3-e5984521f661: −৳3,510, correction, note "Gg"
+   → removed
+Why I removed row 3 too (my judgement, please read): it is part of the incident. You made it
+11 minutes after the ৳5,000 payment, only to cancel row 2 (this is the "wallet entry" you
+deleted). If rows 1 and 2 were removed and row 3 stayed, his wallet would show −৳3,510 and the
+Money check would go red by ৳3,510. With all three gone, it is exactly "as if the ৳5,000 had
+never been entered".
+Nothing else was changed: no real payment, no other order, no other customer.
+
+CHECKS (all inside the same database transaction; any failure would have cancelled everything)
+- The three rows were exactly as I had read them; the customer had no other wallet entries. OK
+- NM-3314: Paid ৳0, Due ৳1,490, payment status unpaid (no longer "Refunded").                OK
+- Wallet balance ৳0 (no real wallet entries from before the incident exist).                  OK
+- To receive = sum of the unpaid dues: ৳17,035 → ৳13,525 (17,035 − 3,510).                     OK
+  (Your arithmetic was right.)
+- No other customer's dues changed (every other order's due compared, before = after).        OK
+- Shop-wide total that customers owe on orders: ৳80,718 → ৳77,208, a change of −৳3,510,
+  exactly the same as Mursalin's change.                                                      OK
+- Money check (worked out by hand from the money_position() formula; I did NOT call it):
+  the orphan line added ৳3,510 to "To receive", and the "Gg" correction added the same ৳3,510
+  to "expected" (wallet corrections count there). Removing both lowers both sides by ৳3,510,
+  so the difference does not move. Profit does not read these rows at all.
+First I ran the repair AND the undo together in a transaction that was then rolled back (a dry
+run): every check passed, and the undo put every row back. Then I ran the real repair: APPLIED.
+
+AFTER (read back from the live shop)
+NM-3314: total ৳1,490, Paid ৳0, Due ৳1,490, unpaid. NM-9059: Paid ৳900, Due ৳850.
+All other orders unchanged. Wallet: 0 rows, ৳0. To receive: ৳13,525.
+His orders have no wallet lines. A new scan of the whole shop finds no orphan lines.
+
+Please open Money and check that "All figures match" is still green.
+Undo (only if needed): reports/fix-147-undo.sql puts the three rows back exactly as they were.
+The repair script is kept as reports/fix-147-repair.sql, for the record only.
+
+======================================================================
+5. ORPHAN LINES FOR ALL OTHER CUSTOMERS
+======================================================================
+A read-only scan of every order looked for (a) wallet money sent out from an order that is no
+longer covered by real over-payment, and (b) wallet lines on an order that disagree with the
+wallet book.
+Result: only NM-3314 (Mursalin, now repaired). No other customer has one, and I changed nothing
+else.
+
+======================================================================
+6. TESTS I UPDATED OR ADDED, AND WHY
+======================================================================
+- src/lib/fix97.test.ts: updated to the new rule. A fresh launch (navigate, prerender, unknown;
+  installed or not) never goes back to a saved place, in the shop or the admin. Reload and
+  back_forward still go back. A saved /admin place is never used on the shop start, and a
+  shop place is never used on the admin start. "View site" (a full load of / with a saved
+  /admin place) stays on Home. The older tests that are still true are kept (now using a reload).
+- e2e/fix-97.spec.ts: the old test "Cold start in admin: /admin opens the remembered lot"
+  checked exactly the behaviour you asked to remove. It now checks that a fresh /admin and a
+  fresh / stay put; that a reload of /admin opens the remembered lot (and Back does not bounce
+  through the start page); and that this does not happen when the place is 4 hours old or a
+  shop address.
+- e2e/fix-147.spec.ts (new): the Customer page at 390 px, light and dark, has no orders /
+  bought text and keeps "Customer since", the amount and the buttons (it also saves the frame
+  captures). It also runs the database test below.
+- e2e/sql/fix-147.sql (new): made-up orders only, in one transaction that is always rolled
+  back, with migration-090 placed in front. 22 checks:
+  over-pay then delete (wallet, Paid, Due and wallet lines all back to the start);
+  edit the amount down, twice;
+  the Mursalin case (a correction, then delete / lower: refused, nothing changes; raising the
+  amount still works);
+  only part of the money left in the wallet (refused, and the message names the missing ৳2,610;
+  after putting it back, the delete works);
+  cancel, then reopen;
+  an old leftover does not block a new payment;
+  the test orders delete cleanly.
+  All 22 pass.
+- No test expected the removed "bought" line, and no test needed a change for the version.
+
+======================================================================
+7. CHECKS RUN
+======================================================================
+- npm run build: passed with zero errors after each part.
+- npm run verify:quick (build + all unit tests + e2e fix-147, fix-97, fix-96, fix-74-1,
+  fix-74-4): build OK, vitest 1276/1276, e2e 20 passed, 1 failed (the old fix-97 scroll test below; 167 px off this run, 31 px earlier), 5 skipped (the fix-97 tests after it, which run in order; run separately they all pass).
+- One failure that existed before this fix and is not caused by it: fix-97 "Inventory list
+  on a slow network ... going Back" lands 31 px off (the test allows 20). That test opens
+  /admin?tab=inventory, where the old and the new decideResume give the same answer, and
+  going Back inside the app never runs it. To prove it, I put the old resumeLocation.ts back
+  for one run: it failed the same way (31 px). Most likely the rows of the live list changed
+  height. Because that file runs its tests in order, the failure skipped the later tests, so I
+  ran those separately: all 6 others pass.
+- The Customer-page e2e files (fix-74-1, fix-74-4) ran. The other wallet e2e files test the
+  live database, which does not have migration-090 yet, so running them would test nothing
+  new. The rolled-back database test above covers the new rule.
+
+======================================================================
+8. WHAT I FOUND ALONG THE WAY (not fixed)
+======================================================================
+- On a wide screen (computer), the Customer page shows "Orders" and "Total bought" tiles. You
+  asked to remove only the phone line, so they stay. Screenshots taken on a computer still show
+  the total bought. Small job to remove.
+- The wallet correction button lets the wallet go to ৳0 while an order still has a "paid above
+  the total" line sitting in it. That is how this incident started. After migration-090, the
+  later payment delete is refused (safe), but the correction itself is still allowed.
+- After a payment is deleted and the wallet money is taken back, the order keeps two wallet
+  lines (out and back) that cancel each other. Correct, but confusing to read.
+- In the rare case where one database statement deletes two payments of the SAME order at once
+  (for example the "paid" switch removing two automatic payments), the new check can be a little
+  too lenient for that statement. No screen does that on over-paid orders today.
+- e2e/fix-147.spec.ts and e2e/fix-74-1 open the real customer with the highest due and save
+  screenshots with a real name and phone number into reports/. The repo must stay private.
+- fix-97 "Inventory list on a slow network" fails on live data (see section 7).
+
+======================================================================
+9. DESIGN DECISIONS
+======================================================================
+- Refuse instead of "fix up": when the wallet money is gone, a payment delete can't leave the
+  order "as before" without touching another order or making up money. Refusing with a clear
+  message is the rule cancel / return and order delete already use. Now all paths behave the
+  same way, and nothing is ever half-changed.
+- Customer page: "Customer since" stays alone on the right, in its old place. No new layout.
+- Undo file name: reports/fix-147-undo.sql. (The prompt mentioned "fix-104-undo.sql"; I used
+  this prompt's number so it matches this report.)
+
+======================================================================
+10. INDUSTRY-LEVEL SUGGESTIONS (not done; highest impact first)
+======================================================================
+1. A customer statement instead of screenshots (medium). A screenshot of an admin page can show
+   internal numbers by accident (like the "bought" line). A clean statement PDF or link that
+   you send instead (the Statement button already exists) keeps admin screens private.
+2. A proper reason on wallet corrections (small). Ask for a real note ("Gg" tells nobody what
+   happened later). Before allowing a correction to ৳0, show which order's money is in the wallet.
+3. Reverse payments instead of deleting them (medium). Shops that handle real money usually
+   undo a wrong payment with a visible reversal line, not by deleting the row, so the history
+   always shows what happened. The wallet already works this way; cash payments could too.
+4. A daily "orphan check" on the Money page (small). The read-only scan from section 5 could run
+   together with the Balance check and warn you when any order has a wallet line that no
+   payment covers.
