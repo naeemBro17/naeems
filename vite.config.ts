@@ -98,7 +98,9 @@ export default defineConfig({
       },
       workbox: {
         // App shell (HTML/CSS/JS) is precached — served CacheFirst by Workbox.
-        globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
+        // Fix 101: plus the three tiny ৳-only fonts (under 1 kB each), so an
+        // installed app shows prices right from its first offline open.
+        globPatterns: ['**/*.{js,css,html,png,svg,ico}', 'fonts/naeems-taka-*.woff2'],
         // Precaching every country flag would bloat the install for no gain —
         // they're cached at runtime as reviewers' countries actually appear.
         // Every emitted assets/*.svg is a flag-icons country flag — the app's
