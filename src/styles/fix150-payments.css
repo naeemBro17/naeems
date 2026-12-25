@@ -1,0 +1,49 @@
+/* Fix 150: customer payments spread over orders (customer page, Receive payment sheet). Admin tokens only, so dark mode follows. */
+.cpay{margin:0;background:var(--adm-card);border:1px solid var(--adm-line);border-radius:18px;padding:14px 16px;color:var(--adm-text)}
+.cpay__top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cpay__title{font-size:16px;font-weight:700}
+.cpay__right{display:flex;align-items:center;gap:6px}
+.cpay__amt{font-size:16px;font-weight:700;color:var(--adm-green-text);font-variant-numeric:tabular-nums}
+.cpay__toggle{display:grid;place-items:center;width:44px;height:44px;margin:-10px -12px -10px 0;border:0;background:none;color:inherit;cursor:pointer;border-radius:12px}
+.cpay__toggle svg{transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.cpay[data-open="true"] .cpay__toggle svg{transform:rotate(180deg)}
+.cpay__toggle:active{transform:scale(.95)}
+.cpay__meta{margin-top:3px;font-size:12.5px;color:var(--adm-muted)}
+.cpay__body[hidden]{display:none}
+.cpay__body{animation:cpay-in .25s cubic-bezier(.2,.8,.2,1) both}
+.cpay__apply{margin-top:10px;border-top:1px solid var(--adm-line);padding-top:8px}
+.cpay__apply div{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;color:var(--adm-muted)}
+.cpay__apply div b{color:inherit;font-weight:600}
+.cpay__chip{display:inline-block;margin-top:8px;font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;background:var(--adm-green-bg);color:var(--adm-green-text)}
+.cpay__del{margin-top:10px;background:none;border:0;padding:6px 0;font-weight:700;font-size:13.5px;color:var(--adm-red-text);text-decoration:underline;text-underline-offset:4px;cursor:pointer;min-height:var(--adm-hit)}
+.cpay__note{margin-top:6px;font-size:12.5px;color:var(--adm-muted)}
+.paidby{margin-top:8px;font-size:12.5px;color:var(--adm-muted);border-top:1px dashed var(--adm-line);padding-top:8px}
+.paidby b{color:inherit;font-weight:600}
+.paidby button{background:none;border:0;padding:0;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;color:inherit}
+.spread-seg{display:flex;background:var(--adm-card);border:1px solid var(--adm-line);border-radius:12px;padding:3px;margin:0}
+.spread-seg button{flex:1;text-align:center;font-size:13px;padding:9px 4px;border:0;border-radius:9px;background:none;color:var(--adm-muted);cursor:pointer;font-family:inherit;min-height:40px}
+.spread-seg button[aria-pressed="true"]{background:var(--adm-active);color:var(--adm-text);font-weight:600}
+.spread-list{background:var(--adm-card);border:1px solid var(--adm-line);border-radius:16px;padding:4px 14px;color:var(--adm-text)}
+.spread-list .l{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;font-size:14px;border-bottom:1px solid var(--adm-line)}
+.spread-list .l:last-child{border-bottom:0}
+.spread-list .l small{display:block;font-size:11.5px;color:var(--adm-muted)}
+.spread-list .l b{font-weight:700;font-variant-numeric:tabular-nums}
+.spread-list input[type=number],.spread-list input[inputmode=decimal]{width:96px;text-align:right}
+.spread-note{font-size:12.5px;color:var(--adm-muted);margin:0 2px;line-height:1.45}
+@keyframes cpay-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.cpay *,.spread-list *{animation:none!important;transition:none!important}}
+
+/* Pieces the spec implies but did not spell out (same tokens only). */
+.spread-list .l__main{min-width:0;flex:1}
+.spread-list .l__pick{display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer}
+.spread-list .l__pick input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--adm-text)}
+.spread-list .l--muted{color:var(--adm-muted)}
+.spread-list .l .form-input{height:40px;padding:0 10px}
+.spread-amount{display:flex;flex-direction:column;gap:4px}
+.spread-amount .form-input{height:60px;font-size:30px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.spread-amount .form-input[readonly]{background:var(--adm-th);color:var(--adm-text)}
+.spread-warn{font-size:12.5px;color:var(--adm-red-text);margin:0 2px}
+.cx-order--paid{padding:0;overflow:hidden}
+.cx-order--paid > .cx-order__link{display:block;padding:13px 15px 0;color:inherit;text-decoration:none}
+.cx-order--paid > .paidby{margin:8px 15px 0;padding:8px 0 13px}
+.cx-order--paid .cx-bal{margin-bottom:0}

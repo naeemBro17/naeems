@@ -10,6 +10,7 @@ import {
   PAYMENT_METHOD_NAMES,
   PAYMENT_STATE_LABELS,
   addOrderPayment,
+  customerPaymentTitle,
   deleteOrderPayment,
   historyPaymentTitle,
   isHistoryPayment,
@@ -232,6 +233,11 @@ export function OrderPaymentBlock({
                       previous-balance payment — history, read only. */}
                   {isHistoryPayment(p) ? (
                     historyPaymentTitle(p)
+                  ) : /* Fix 150: a part of a customer payment (read only here). */
+                  customerPaymentTitle(p) ? (
+                    <span data-testid="payment-part-of">
+                      {customerPaymentTitle(p)} · {PAYMENT_METHOD_NAMES[p.method]}
+                    </span>
                   ) : /* Batch 60: money from (or back to) the customer's wallet. */
                   p.method === 'store_wallet' ? (
                     p.kind === 'refund' ? (
@@ -250,14 +256,15 @@ export function OrderPaymentBlock({
                 <span className="order-pay__row-sub">
                   {paidTime(p.paid_at)}
                   {p.created_by_username && !isHistoryPayment(p) ? ` · by ${p.created_by_username}` : ''}
-                  {p.note && p.source !== 'previous_payment' ? ` · ${p.note}` : ''}
+                  {p.note && p.source !== 'previous_payment' && !p.customer_payment_id ? ` · ${p.note}` : ''}
+                  {p.customer_payment_id ? ' · Delete it on the customer’s page' : ''}
                 </span>
               </span>
               <span className={`order-pay__row-amount${p.kind === 'refund' ? ' order-pay__row-amount--refund' : ''}`}>
                 {p.kind === 'refund' ? '−' : ''}
                 {formatTaka(p.amount)}
               </span>
-              {isAdmin && p.method !== 'store_wallet' && !isHistoryPayment(p) && (
+              {isAdmin && p.method !== 'store_wallet' && !isHistoryPayment(p) && !p.customer_payment_id && (
                 <span className="order-pay__row-actions">
                   <button type="button" className="account-card__edit" onClick={() => openEdit(p)} aria-label={`Edit payment ${formatTaka(p.amount)}`}>
                     Edit
