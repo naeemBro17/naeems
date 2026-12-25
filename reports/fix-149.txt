@@ -1,0 +1,337 @@
+FIX 149 — Delivery Details redesign (Part A) and drag-and-drop upload boxes (Part B)
+Version 1.149.0 · branch fix/fix-149-delivery-and-dropzones
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+PART A — the Delivery Details page (/checkout/delivery)
+
+The page now has the approved new look: a headline that changes as the form
+fills ("Where should we deliver?" -> "Looking good so far." -> "All set."),
+two big delivery-area cards, the form in two rounded blocks with the label
+inside each cell, small check ticks that pop in when a field is right, and
+one orange "Save and continue" button that stays at the bottom. A small van
+drives along the Delivery step bar as the form fills and reaches the end
+when all 6 fields are right. Cards, chips and buttons press down a little
+when tapped, and Android phones give a very light vibration. People who
+turned on "reduce motion" get no animation and no vibration.
+
+Saved addresses: a customer can keep up to 5 addresses, labelled Home,
+Office or Other. On the next visit the address used last is already picked,
+with "Add another address" under the cards. Each card has Edit; while
+editing there is "Delete this address", which needs a second tap. A guest's
+addresses are kept on that phone only. A signed-in customer's addresses are
+kept on the server (new table, see section 2), so they follow the customer
+to a new phone. Until the SQL is run, everyone's addresses are kept on the
+phone; the page works either way.
+
+Phone number with a country code: Bangladesh (BD +880) is the default; the
+other 11 countries from the prompt are in the list. A Bangladesh number is
+still saved exactly as before (01XXXXXXXXX), so admin, WhatsApp, Steadfast
+and customer search see no change. A foreign number is saved as
++<code><digits>, e.g. +14155551234.
+
+Kept exactly as before: the free-delivery "Free" price, the typed-but-not-
+sent form coming back (sessionStorage), the delivery zone picking itself
+from district / thana, the searchable Division / District / Thana pickers
+(with Bengali names), the profile's single address being updated with the
+address used (Account page and admin use it), and Continue going to the
+Payment step. The admin New order / Edit order / New customer screens and
+the Account "Edit delivery details" sheet share AddressFormFields.tsx,
+which I did not change at all.
+
+Consequences, in simple words:
+- One NEW database table, customer_addresses. Only the owner can see or
+  change their own rows. It does not touch orders, prices, stock, profit
+  or money.
+- The old single address on the customer's profile stays. The SQL copies it
+  once into the new table as the first "Home" address, and it is still kept
+  up to date with the address the customer last used.
+- Guests keep their addresses only on that phone (browser storage).
+
+PART B — drag-and-drop upload boxes (admin)
+
+Every admin box for a picture, video or receipt is now one shared "drop
+box" (components/admin/FileDropArea.tsx). On a computer you can drag a file
+from the computer onto the box, or click the box. On a phone the whole box
+is one big tap area that opens the phone's file chooser. A short line under
+each box says "Tap to upload" on a phone and "Drag a file here, or click to
+choose" on a computer. The old Upload / Replace / Remove buttons are
+unchanged and still work. A dropped file goes through exactly the same
+upload code as a chosen one (same checks, same shrinking, same Storage
+place, same messages). A wrong file type shows "That file type is not
+allowed here." and nothing is uploaded.
+
+Boxes changed: Brands (Logo, Logo for dark mode, Banner image, Banner
+video), product photos (when there are none yet), every single-picture
+field that uses AdminImagePicker (category pictures, banner slides, option
+pictures, home page concern photos), Settings expert photo, the expert
+photo in the home page edit sheet, the Account intro picture, and lot
+receipts.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+Part A needs ONE migration. Part B needs no SQL.
+
+Run it once. Until you run it the page still works, but addresses are
+saved on this phone only.
+
+File: supabase/migration-091-fix149-customer-addresses.sql
+Undo file: migration-091-fix149-customer-addresses-undo.sql
+
+Note: this is the SQL from the prompt with ONE addition, the two GRANT
+lines. I checked the live database: new tables there do not give signed-in
+users any table rights by default (the newest tables, e.g.
+campaign_bundles, have none). Without the GRANT the shop could never read
+or save addresses and would quietly fall back to the phone. The row rules
+(policies) still limit every row to its owner; visitors who are not signed
+in get nothing.
+
+-------- copy from here --------
+-- Fix 149: several saved delivery addresses per signed-in customer.
+-- Only the owner can read or change their own rows. Nothing here touches
+-- orders, prices, stock, profit or money.
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.customer_addresses (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  label        text NOT NULL DEFAULT 'home' CHECK (label IN ('home','office','other')),
+  full_name    text NOT NULL,
+  phone        text NOT NULL,
+  division     text NOT NULL,
+  district     text NOT NULL,
+  thana        text NOT NULL,
+  address_line text NOT NULL,
+  last_used_at timestamptz NOT NULL DEFAULT now(),
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS customer_addresses_user_idx
+  ON public.customer_addresses (user_id, last_used_at DESC);
+
+ALTER TABLE public.customer_addresses ENABLE ROW LEVEL SECURITY;
+
+-- New tables on this project get no table rights for signed-in users by
+-- default (checked on the live database, 25 Dec 2026), so the shop could
+-- not read or save addresses without this. The policies below still limit
+-- every row to its owner. Anonymous visitors get nothing.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.customer_addresses TO authenticated;
+GRANT ALL ON public.customer_addresses TO service_role;
+
+DROP POLICY IF EXISTS customer_addresses_select_own ON public.customer_addresses;
+CREATE POLICY customer_addresses_select_own ON public.customer_addresses
+  FOR SELECT TO authenticated USING (user_id = auth.uid());
+
+DROP POLICY IF EXISTS customer_addresses_insert_own ON public.customer_addresses;
+CREATE POLICY customer_addresses_insert_own ON public.customer_addresses
+  FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS customer_addresses_update_own ON public.customer_addresses;
+CREATE POLICY customer_addresses_update_own ON public.customer_addresses
+  FOR UPDATE TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS customer_addresses_delete_own ON public.customer_addresses;
+CREATE POLICY customer_addresses_delete_own ON public.customer_addresses
+  FOR DELETE TO authenticated USING (user_id = auth.uid());
+
+-- At most 5 saved addresses per customer (the app hides "Add another address"
+-- at 5; this is the safety net).
+CREATE OR REPLACE FUNCTION public.customer_addresses_limit()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF (SELECT count(*) FROM public.customer_addresses WHERE user_id = NEW.user_id) >= 5 THEN
+    RAISE EXCEPTION 'You can save up to 5 addresses.';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS customer_addresses_limit_trg ON public.customer_addresses;
+CREATE TRIGGER customer_addresses_limit_trg
+  BEFORE INSERT ON public.customer_addresses
+  FOR EACH ROW EXECUTE FUNCTION public.customer_addresses_limit();
+
+-- One-time copy: every customer who already has a saved profile address gets
+-- it as their first "Home" address. Safe to run twice (skips users that
+-- already have any row).
+INSERT INTO public.customer_addresses
+  (user_id, label, full_name, phone, division, district, thana, address_line)
+SELECT p.id, 'home',
+       COALESCE(NULLIF(trim(p.full_name), ''), 'Customer'),
+       COALESCE(NULLIF(trim(p.phone), ''), '-'),
+       p.division, p.district, p.thana, p.address_line
+FROM public.profiles p
+WHERE p.role = 'customer'
+  AND COALESCE(trim(p.division), '') <> ''
+  AND COALESCE(trim(p.district), '') <> ''
+  AND COALESCE(trim(p.thana), '') <> ''
+  AND COALESCE(trim(p.address_line), '') <> ''
+  AND NOT EXISTS (SELECT 1 FROM public.customer_addresses a WHERE a.user_id = p.id);
+
+COMMIT;
+-------- copy to here --------
+
+I checked the live database (read only) that profiles really has role,
+division, district, thana, address_line, full_name and phone. The SQL
+itself was tested inside one transaction that is always rolled back (undone)
+(e2e/sql/fix-149.sql, run by e2e/fix-149.spec.ts): 9 of 9 checks passed. A
+customer can save, read, change and delete only their own addresses, cannot
+save or move one onto someone else, the 6th address is refused, visitors who
+are not signed in read nothing, and the profile address is copied. Nothing
+was left behind.
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+Everything in the prompt is done. Two honest notes:
+- I did NOT run the full "npm run verify" (CLAUDE.md: at most once a day,
+  and Fix 147 may have used it today). I ran what verify:quick runs, by hand
+  so I could leave out checkout.spec.ts (it places a real order, see
+  section 4): the build, all unit tests, and the touched browser test files.
+- Admin New order / Edit order / New customer and the Account "Edit
+  delivery details" sheet: I checked them by code, not by screenshots.
+  They all use AddressFormFields.tsx, which this fix does not change at all
+  (git shows no change), and nothing in the new delivery styles reaches
+  outside the delivery page (.dd).
+
+Test results (all on this branch):
+- npm run build: PASSED, zero errors.
+- Unit tests: PASSED, 102 files / 1297 tests (with the new address-book,
+  phone and drop-box tests).
+- Browser tests, parallel group (fix-149, batch-52-1, batch-70, batch-71,
+  batch-48, batch-67, batch-45, fix-72-9): 85 passed, 1 failed, 1 not run.
+  The failure is batch-45 "Lot page: L-000 has Edit and Delete": it looks
+  for a "More actions" menu that an earlier fix (96 / 102) replaced with
+  visible "Edit lot" / "Delete lot" buttons. Old test, fails on main too;
+  not touched here. The test after it (Receipts upload) did not run
+  because of it; I ran it alone: PASSED.
+- fix-149-dropzones (new): 2 of 2 PASSED (computer and phone).
+- Serial group (batch-26, batch-27, batch-28, batch-33, batch-34): 81
+  passed, 1 failed: batch-27 "You may also like ... Back returns at the same
+  scroll position" (product page, not touched). Re-run alone 4 times: 2
+  passed, 2 failed. A timing flake in old code; worth a look in a later fix.
+- Database test for migration 091 (rolled back): 9 of 9 PASSED.
+
+Frame captures: reports/fix-149-frames/ (delivery page: first-time empty,
+mid-fill, all filled, saved cards, editing at 390 px light and dark, plus
+"-bottom" pictures scrolled to the end; first-time filled and saved cards
+at 340 px) and reports/fix-149-frames/dropzones/ (brand boxes empty and
+filled, product photos, category picture at 390 px and 1280 px). Checked:
+no sideways scrolling, the sticky button never covers the last field, the
+van reaches the end of the bar when all 6 fields are right, and a finger
+resting on an address card or an upload box still scrolls the page.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- Steadfast needs a Bangladeshi number. An order can now carry a foreign
+  number (+1..., +44... e.g. a relative abroad ordering for family). I did
+  NOT change Steadfast. If such an order is booked, Steadfast will probably
+  refuse the number. Decide later: e.g. ask for a Bangladeshi number too
+  when the phone is foreign.
+- The page's small "pop" animation on a picked address card briefly put the
+  card under its invisible radio button, so "Edit" could not be tapped
+  during that moment. Fixed in the new CSS (fix149-delivery.css).
+- The shop already uses the class name .chip for its category filters.
+  Without a fix, the new Home / Office / Other chips picked up that style
+  (an extra ring, and the third chip fell off the line). Neutralised inside
+  the delivery page only.
+- e2e/checkout.spec.ts places a REAL order on the live shop (then cancels
+  it). With Inventory mode ON that takes units from lots and gives them
+  back. The prompt says not to create real orders, so I updated its
+  selectors but did not run it. Suggest changing it to the rolled-back
+  "catchOrder" way batch-52-1 uses.
+- The first time I started the browser tests I named some "serial" files
+  without --no-deps, and Playwright started the whole suite. I stopped it
+  after about 260 of 694 tests. 62 of the 64 failures in that partial run
+  were the test runner crashing on Windows (error 0xC0000142, the
+  low-memory crash CLAUDE.md describes), not real failures. This used some
+  extra Supabase bandwidth today; check Usage -> Egress if in doubt.
+- AdminImagePicker's old drag styles (.admin-image-picker__preview--dragging
+  in app.css) are no longer used: the shared box draws the drop state now.
+  Left in place, harmless.
+
+Part B — every file changed:
+- src/components/admin/FileDropArea.tsx (new; the code from the prompt plus
+  one line that loads its stylesheet, so boxes opened outside the admin
+  page, e.g. /admin/products/new, are styled too)
+- src/components/admin/FileDropArea.test.tsx (new)
+- src/styles/fix149-dropzone.css (new)
+- src/components/admin/BrandEditor.tsx (all four brand boxes)
+- src/components/admin/AdminImagePicker.tsx (categories, banner slides,
+  option pictures, home page concern photos; its own old drag code was
+  removed so a drop is not uploaded twice)
+- src/components/admin/ImageUploader.tsx (product photos, empty state; the
+  old "Drag & drop images, or tap to choose" line is replaced by the box's
+  hint so there are not two hints; dropping on the photo row still works)
+- src/components/admin/AccountIntroPicturePanel.tsx
+- src/components/admin/SettingsTab.tsx (expert photo)
+- src/components/admin/edit-sheets/ExpertEditSheet.tsx ("Tap to add a
+  photo" became "No photo yet", so there are not two upload hints)
+- src/components/admin/inventory/LotReceipts.tsx
+- e2e/fix-149-dropzones.spec.ts (new, frame captures; never uploads)
+In every box the old hidden file input (with its label, test id and
+reference) is kept, so the old buttons and old tests work unchanged.
+The box forwards dropped / tapped-in files to the same upload function.
+
+Upload places I did NOT change (imports, a wrong drop could import wrong
+data): CSVImport.tsx, inventory/LotForm.tsx (lot spreadsheet import),
+inventory/OpeningStockView.tsx, money/OpeningView.tsx,
+money/AddMoneyView.tsx (listed as NO in the prompt), kaarbar/* (customers,
+expenses, products, sales), kaarbar/merge/MergeOldSection.tsx (statement
+PDF). CategoryManager, BannerEditSheet, VariantEditor, HomePagePanels and
+ProductEditorForm have no input of their own any more; they use
+AdminImagePicker / ImageUploader, so they get the box through those.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- Orange on the delivery page: only the Continue button, the thin outline
+  on the picked zone / address card, and the Delivery step fill (the Cart
+  bar, already done, is near-black, not orange).
+- Dark mode follows the shop's own switch (the chosen theme, else the
+  phone's setting), with the exact colours from the prompt.
+- The stepper on the Delivery page is the shop's own CheckoutProgressBar
+  with one new optional setting; the Cart and Payment screens look exactly
+  as before.
+- A name needs at least 2 letters and the house / road line at least 5
+  characters (prompt rule). A line that is too short shows "Add a little
+  more: house, road or a landmark".
+- A saved address with something missing (e.g. an old profile without a
+  phone) opens in Edit with the missing parts marked when Continue is
+  tapped, instead of sending an incomplete address.
+- A signed-in customer with no saved rows yet sees the profile address as a
+  Home card. It becomes a real saved row the first time they continue
+  (also when they add a different address, so it is not lost). Deleting
+  that one card only hides it for this visit, because the profile keeps
+  its single address for the Account page and admin.
+- The same phone + same house / road line is treated as the same address
+  (updated, not added twice), for guests and for signed-in customers.
+- Upload boxes: neutral only (the admin's own text, grey and red colours),
+  no new orange.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+
+1. Steadfast and foreign phone numbers (medium). Ask for a local contact
+   number when the main number is foreign, or warn in admin before
+   booking. Otherwise a courier booking may fail on a real order.
+2. Make checkout.spec.ts use a rolled-back order (small). Today the test
+   puts a real order on the live shop and moves lot stock.
+3. Let the customer manage saved addresses on the Account page too
+   (medium). Today they can only be edited during checkout.
+4. Google Maps / landmark pin for Dhaka addresses (large). Fewer failed
+   deliveries and fewer "where is the house" calls.
+5. Upload boxes: show a small preview thumbnail of a receipt photo in the
+   lot receipts list (small). Faster to find the right bill.

@@ -27,6 +27,7 @@ import { DueReminderPanel } from './money/DueReminderPanel';
 import { InvoiceSettingsPanel } from './InvoiceSettingsPanel';
 import { AdvanceDiscountPanel } from './AdvanceDiscountPanel';
 import { SubPages, type SubPage } from './ui/SubPages';
+import { FileDropArea } from './FileDropArea';
 
 const PASSWORD_MIN_LENGTH = 8;
 const EXPERT_PHOTO_PATH = 'settings/expert-photo.webp';
@@ -128,7 +129,11 @@ export function ExpertSettingsPanel() {
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) handleFile(file);
+  };
+
+  // Fix 149: a chosen or dropped photo both end here.
+  const handleFile = (file: File) => {
     if (!isAcceptedImageType(file)) {
       setFileError('Choose a JPG, PNG, WebP or AVIF image.');
       return;
@@ -236,6 +241,12 @@ export function ExpertSettingsPanel() {
         <div className="form-field">
           <span className="form-label">Expert Photo</span>
           <div className="expert-photo-uploader">
+            <FileDropArea
+              accept={IMAGE_ACCEPT}
+              onFiles={(files) => handleFile(files[0])}
+              label="Upload expert photo"
+              className="photo-drop"
+            >
             <div className="expert-photo-uploader__preview">
               {displayPhoto ? (
                 <img src={displayPhoto} alt="Expert" />
@@ -254,6 +265,7 @@ export function ExpertSettingsPanel() {
                 </svg>
               )}
             </div>
+            </FileDropArea>
             <div className="expert-photo-uploader__actions">
               <button
                 type="button"

@@ -6,6 +6,7 @@ import { saveSettings } from '../../../lib/settingsLists';
 import { isAcceptedImageType, MAX_IMAGE_BYTES, resizeImage } from '../../../lib/imageResize';
 import { BottomSheet } from '../../shared/BottomSheet';
 import { SheetFooter } from './SheetChrome';
+import { FileDropArea } from '../FileDropArea';
 
 export type ExpertEditSection = 'hero' | 'stats' | 'bio' | 'socials' | 'actions';
 
@@ -116,10 +117,14 @@ export function ExpertEditSheet({ section, onClose }: ExpertEditSheetProps) {
     setPhotoUrl(settings.expert_photo_url);
   }, [section, settings]);
 
-  const handleFile = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) void uploadPhoto(file);
+  };
+
+  // Fix 149: a chosen or dropped photo both end here.
+  const uploadPhoto = async (file: File) => {
     if (!isAcceptedImageType(file)) {
       showToast('Choose a JPG, PNG, WebP or AVIF image', 'error');
       return;
@@ -182,6 +187,7 @@ export function ExpertEditSheet({ section, onClose }: ExpertEditSheetProps) {
           {section === 'hero' && (
             <div className="form-field">
               <span className="form-label">Photo</span>
+              <FileDropArea accept="image/*" disabled={isUploading} onFiles={(files) => void uploadPhoto(files[0])} label="Upload photo">
               <button
                 type="button"
                 className="edit-photo"
@@ -192,7 +198,7 @@ export function ExpertEditSheet({ section, onClose }: ExpertEditSheetProps) {
                 {photoUrl !== '' ? (
                   <img src={photoUrl} alt="" className="edit-photo__img" />
                 ) : (
-                  <span className="edit-photo__empty">Tap to add a photo</span>
+                  <span className="edit-photo__empty">No photo yet</span>
                 )}
                 {isUploading && (
                   <span className="edit-photo__progress" role="status" aria-live="polite">
@@ -201,12 +207,13 @@ export function ExpertEditSheet({ section, onClose }: ExpertEditSheetProps) {
                   </span>
                 )}
               </button>
+              </FileDropArea>
               <input
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
                 className="visually-hidden"
-                onChange={(e) => void handleFile(e)}
+                onChange={handleFile}
                 tabIndex={-1}
               />
               {photoUrl !== '' && (

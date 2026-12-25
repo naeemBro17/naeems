@@ -3,6 +3,7 @@ import { supabase, uploadAdminImage } from '../../lib/supabase';
 import { IMAGE_ACCEPT, isAcceptedImageType, MAX_IMAGE_BYTES } from '../../lib/imageResize';
 import { useProducts } from '../../contexts/ProductContext';
 import { useToast } from '../../hooks/useToast';
+import { FileDropArea } from './FileDropArea';
 
 const SETTING_KEY = 'account_intro_image';
 const UPLOAD_PATH = 'settings/account-intro.webp';
@@ -30,10 +31,14 @@ export function AccountIntroPicturePanel() {
     showToast(message);
   };
 
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) void handleFile(file);
+  };
+
+  // Fix 149: a chosen or dropped picture both end here.
+  const handleFile = async (file: File) => {
     if (!isAcceptedImageType(file)) {
       setFileError('Choose a JPG, PNG, WebP or AVIF image.');
       return;
@@ -75,9 +80,17 @@ export function AccountIntroPicturePanel() {
       </p>
       <div className="form-field">
         <div className="expert-photo-uploader">
-          <div className="expert-photo-uploader__preview account-intro-preview">
-            <img src={preview} alt="Account intro picture" />
-          </div>
+          <FileDropArea
+            accept={IMAGE_ACCEPT}
+            disabled={isBusy}
+            onFiles={(files) => void handleFile(files[0])}
+            label="Upload a new account intro picture"
+            className="photo-drop"
+          >
+            <div className="expert-photo-uploader__preview account-intro-preview">
+              <img src={preview} alt="Account intro picture" />
+            </div>
+          </FileDropArea>
           <div className="expert-photo-uploader__actions">
             <button
               type="button"

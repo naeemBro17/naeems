@@ -29,6 +29,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { IMAGE_ACCEPT, isAcceptedImageType, MAX_IMAGE_BYTES, withImageType } from '../../lib/imageResize';
 import type { FormImage } from '../../types';
+import { FileDropArea } from './FileDropArea';
 
 interface ImageUploaderProps {
   /** Current images in display order (existing URLs and pending files). */
@@ -334,20 +335,16 @@ export function ImageUploader({
   return (
     <div className={tiles ? 'image-uploader image-uploader--tiles' : 'image-uploader'}>
       {images.length === 0 ? (
-        <div
-          className={`image-uploader__dropzone${isFileOver ? ' image-uploader__dropzone--active' : ''}`}
-          {...fileDropProps}
-          onClick={() => inputRef.current?.click()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              inputRef.current?.click();
-            }
-          }}
-          role="button"
-          tabIndex={0}
-          aria-label="Upload product images"
+        // Fix 149: the shared admin drop box (drop on a computer, one big
+        // tap area on a phone); its files go through the same checks.
+        <FileDropArea
+          accept={IMAGE_ACCEPT}
+          multiple
+          onFiles={acceptFiles}
+          label="Upload product images"
+          className="image-uploader__drop"
         >
+        <div className="image-uploader__dropzone">
           <svg
             className="image-uploader__icon"
             viewBox="0 0 24 24"
@@ -362,11 +359,9 @@ export function ImageUploader({
             <circle cx="8.5" cy="8.5" r="1.5" />
             <path d="M21 15l-5-5L5 21" />
           </svg>
-          <p className="image-uploader__hint">
-            Drag &amp; drop images, or tap to choose
-          </p>
           <p className="image-uploader__sub-hint">JPG, PNG, WebP or AVIF, max 10MB each</p>
         </div>
+        </FileDropArea>
       ) : (
         <>
           <DndContext

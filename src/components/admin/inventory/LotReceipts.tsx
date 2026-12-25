@@ -4,6 +4,7 @@ import { deleteReceipt, fetchReceipts, receiptUrl, uploadReceipt } from '../../.
 import type { LotReceipt } from '../../../lib/inventory/types';
 import { AdminIcon } from '../ui/AdminIcon';
 import { formatLotDate } from './invFormat';
+import { FileDropArea } from '../FileDropArea';
 
 /**
  * Batch 45 Part 12: a lot's receipts. Lists names and dates only (loaded
@@ -30,7 +31,7 @@ export function LotReceipts({ lotId }: { lotId: string }) {
     };
   }, [lotId]);
 
-  const handleFiles = async (files: FileList | null) => {
+  const handleFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setIsUploading(true);
     const added: LotReceipt[] = [];
@@ -77,6 +78,13 @@ export function LotReceipts({ lotId }: { lotId: string }) {
 
   return (
     <div className="inv-receipts" data-testid="inv-receipts">
+      <FileDropArea
+        accept="image/*,application/pdf"
+        multiple
+        disabled={isUploading}
+        onFiles={(files) => void handleFiles(files)}
+        label="Add receipt photos or PDFs"
+      >
       {receipts === null ? (
         <p className="inv-muted">Loading…</p>
       ) : receipts.length === 0 ? (
@@ -108,6 +116,7 @@ export function LotReceipts({ lotId }: { lotId: string }) {
           ))}
         </ul>
       )}
+      </FileDropArea>
       <input
         ref={fileRef}
         type="file"
