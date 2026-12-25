@@ -1,0 +1,666 @@
+FIX 150 — ONE PAYMENT, SPREAD OVER THE CUSTOMER'S OLDEST UNPAID ORDERS
+Version 1.150.0 · branch fix/fix-150-payment-allocation · 26 Dec 2026
+
+=====================================================================
+1. WHAT I DID
+=====================================================================
+
+Receive payment now takes ONE amount and spreads it. On a customer page,
+"Receive payment" opens a new sheet: the amount (already filled in with
+everything the customer owes), Paid by, Date, Note, and a switch "Oldest
+first | Choose orders". Below it a live preview shows which orders the
+money will pay: the oldest due order first, old Kaarbar (SS) orders
+included and marked with a small grey "Kaarbar" tag. If the amount is more
+than everything due, the last line says "To wallet ৳X". In "Choose orders"
+every due order has a tick box and an amount box (filled with its due, you
+can lower it); the big amount then shows the total and can't be typed in.
+The orange button says "Receive ৳5,000". After saving: "Payment #N saved",
+the sheet closes and the page reloads. The "Previous balance" choice is
+still there (only when there is a previous balance) and works exactly as
+before.
+
+Payment rows on the customer page. Each saved payment is its own row in
+the customer's list, mixed in by date with the orders: "Payment #40
++৳5,000" and a chevron button. It is collapsed every time the page opens.
+Opened, it shows "22 Dec 2026 · Received in bKash", a chip "All used" or
+"৳1,260 to wallet", the list of orders it paid with the amount on each,
+the wallet line, and (Super Admin only) "Delete payment", which asks you
+to type the amount first, like other careful deletes. Every order that a
+payment paid shows a line under its card: "Paid by Cash ৳900 · Payment #40
+৳850". Tapping "Payment #40" opens that payment row and scrolls to it.
+
+Deleting a payment undoes everything it did in one step: every order it
+paid is due again and the wallet part is taken back. If the wallet money
+was already used or taken out (the Mursalin case), the delete is refused
+with the Fix 147 message and NOTHING changes.
+
+Order page. A payment line that is part of a customer payment says "Part
+of Payment #40 · bKash" and "Delete it on the customer's page", with no
+Edit / Delete buttons. The database refuses to change or delete one part
+alone too ("This is part of Payment #N. Delete the whole payment from the
+customer's page.").
+
+Before the SQL is run: the sheet still opens, says "Payment spreading is
+not switched on yet. Ask your developer to run the latest database
+update." and offers the old one-payment-on-one-order flow. Nothing breaks.
+
+Database (migration-092): a new table customer_payments (the "Payment #N"
+header; it holds no money), a new column order_payments.customer_payment_id,
+the functions customer_receive_payment and customer_delete_payment, and one
+added check in admin_delete_order_payment / admin_update_order_payment.
+Each part of a payment is an ORDINARY order payment (same method and date,
+source "manual", note "Part of Payment #N"), so the Money page counts the
+money once, in the right account, exactly like a payment typed on an order.
+
+Tests:
+- Unit tests for the preview (src/lib/paymentSpread.test.ts): 9 of 9 pass
+  (oldest first, exact fit, partly paid, wallet, nothing due, choose
+  orders, paisa rounding with ৳1,000.01 over three orders).
+- Rolled-back database test (e2e/fix-150.sql run by e2e/fix-150.spec.ts):
+  see the result at the end of section 1.
+- Screen tests with made-up data (e2e/fix-150-screens.spec.ts): 9 of 9
+  pass; frames in reports/fix-150-frames/ (390 px, light and dark).
+  They check: no sideways scroll, the collapse button is at least 44 x 44,
+  the orange button is the only orange thing in the sheet, page scroll
+  works with the pointer on a payment row, and that no real payment call
+  reaches the shop (every write is answered by the test).
+
+Results:
+- Build: PASSED (npm run build, zero errors).
+- Quick tests: PASSED. npm run verify:quick: build OK, unit tests
+  1306/1306, browser tests 24 passed, 0 failed (fix-150, fix-150-screens,
+  fix-147, fix-74-1, fix-74-4, batch-74, batch-46). None of these records
+  a real payment. The full npm run verify was not run (the prompt said not
+  to).
+- Rolled-back database test: 51 of 51 checks PASS (A to J from the prompt,
+  plus refusals for a future date and the wallet as a method). Everything
+  ran inside one transaction that was rolled back: no live data changed.
+
+=====================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+=====================================================================
+
+Run it once, then merge.
+
+Open Supabase → SQL Editor → New query, paste EVERYTHING between the two
+lines below, press Run. It is one transaction (all or nothing) and safe to
+run twice. It changes no existing data.
+
+----- copy from here -----
+-- Fix 150: one payment, spread over the customer's oldest unpaid orders.
+--
+-- Until now "Receive payment" on a customer page put one payment on ONE
+-- order. Customers pay one lump sum for several orders (Mursalin Alam paid
+-- ৳5,000 for many SS and NM- orders). Now:
+--
+--   * customer_payments: the "Payment #N" header (what the customer handed
+--     over, how, when). It holds NO money of its own.
+--   * Each part of it is an ordinary order payment (order_payments, source
+--     'manual', same method and date, note "Part of Payment #N") with
+--     customer_payment_id pointing at the header. Because they are ordinary
+--     order payments, the Money page counts the money once, in the right
+--     account, exactly like a payment typed on an order today.
+--   * customer_receive_payment(): pays the oldest due orders first (website
+--     and old Kaarbar orders), or the orders Naeem chose. Money above
+--     everything due goes on the customer's newest WEBSITE order, and the
+--     existing wallet sync moves it into the customer's wallet (the same
+--     way an over-payment does today). Never on an old Kaarbar order: the
+--     Money check counts an over-payment on one of those wrongly (see
+--     reports/fix-150.txt).
+--   * customer_delete_payment(): undoes the whole payment in one step. It
+--     removes the parts one at a time, so the Fix 147 guard checks each one:
+--     if the wallet part was already used or taken out, nothing changes.
+--   * admin_delete_order_payment / admin_update_order_payment refuse to
+--     change one part alone (it would leave the payment unbalanced).
+--     Nothing else in them changes.
+--
+-- Not touched: previous-balance payments (money_add_due_payment, the
+-- Batch 74 spreading), money_ledger, money_position(), profit, stock,
+-- lots, Inventory mode, the wallet "Use wallet" button.
+--
+-- One transaction, safe to run twice.
+-- Undo: migration-092-fix150-customer-payments-undo.sql
+BEGIN;
+
+-- ---------------------------------------------------------------------------
+-- 1. The header table
+-- ---------------------------------------------------------------------------
+CREATE SEQUENCE IF NOT EXISTS public.customer_payment_number_seq;
+
+CREATE TABLE IF NOT EXISTS public.customer_payments (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  number              integer NOT NULL UNIQUE DEFAULT nextval('public.customer_payment_number_seq'),
+  customer_key        text NOT NULL,
+  amount              numeric(12,2) NOT NULL CHECK (amount > 0),
+  method              text NOT NULL,
+  paid_at             timestamptz NOT NULL,
+  note                text,
+  mode                text NOT NULL CHECK (mode IN ('oldest', 'chosen')),
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  created_by          uuid,
+  created_by_username text
+);
+ALTER SEQUENCE public.customer_payment_number_seq OWNED BY public.customer_payments.number;
+CREATE INDEX IF NOT EXISTS idx_customer_payments_customer ON public.customer_payments (customer_key);
+
+ALTER TABLE public.customer_payments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS customer_payments_staff_read ON public.customer_payments;
+-- Same rule as the order payments they are made of (order_payments_staff_read).
+CREATE POLICY customer_payments_staff_read ON public.customer_payments
+  FOR SELECT TO authenticated USING (staff_can('view_orders'));
+-- Written only through the functions below.
+REVOKE ALL ON public.customer_payments FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.customer_payments TO authenticated;
+GRANT ALL ON public.customer_payments TO service_role;
+REVOKE ALL ON SEQUENCE public.customer_payment_number_seq FROM PUBLIC, anon, authenticated;
+GRANT ALL ON SEQUENCE public.customer_payment_number_seq TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- 2. Each part is an ordinary order payment that points at its header
+-- ---------------------------------------------------------------------------
+ALTER TABLE public.order_payments ADD COLUMN IF NOT EXISTS customer_payment_id uuid
+  REFERENCES public.customer_payments(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_order_payments_customer_payment
+  ON public.order_payments (customer_payment_id) WHERE customer_payment_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- 3. Receive one payment and spread it
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.customer_receive_payment(
+  p_customer_key text,
+  p_amount numeric,
+  p_method text,
+  p_paid_at timestamptz,
+  p_note text,
+  p_allocations jsonb DEFAULT NULL)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_amount  numeric(12,2) := round(p_amount, 2);
+  v_at      timestamptz := COALESCE(p_paid_at, now());
+  v_note    text := NULLIF(btrim(COALESCE(p_note, '')), '');
+  v_mode    text := CASE WHEN p_allocations IS NULL THEN 'oldest' ELSE 'chosen' END;
+  v_orders  uuid[];
+  v_ids     uuid[] := '{}';
+  v_amts    numeric[] := '{}';
+  v_o       record;
+  v_e       record;
+  v_oid     uuid;
+  v_take    numeric;
+  v_due     numeric;
+  v_left    numeric;
+  v_sum     numeric := 0;
+  v_wallet  numeric := 0;
+  v_newest  orders%ROWTYPE;
+  v_id      uuid;
+  v_number  integer;
+  v_share   text;
+  v_status  text;
+  v_i       integer;
+  v_count   integer;
+BEGIN
+  IF NOT staff_can('change_order_status') THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  IF p_customer_key IS NULL OR btrim(p_customer_key) = '' THEN
+    RAISE EXCEPTION 'Customer not found.';
+  END IF;
+  IF v_amount IS NULL OR v_amount <= 0 THEN
+    RAISE EXCEPTION 'Amount must be more than 0.';
+  END IF;
+  IF v_amount > 10000000 THEN
+    RAISE EXCEPTION 'That amount is too large.';
+  END IF;
+  IF p_method IS NULL OR p_method NOT IN ('bkash', 'nagad', 'cash', 'bank') THEN
+    RAISE EXCEPTION 'Choose how it was paid.';
+  END IF;
+  IF v_at > now() + interval '5 minutes' THEN
+    RAISE EXCEPTION 'The date can''t be in the future.';
+  END IF;
+  -- Not before the Money start date (the Money page would not see it).
+  PERFORM money_check_entry_date(money_dhaka_date(v_at));
+
+  -- One payment at a time per customer, and the customer's orders locked
+  -- in a fixed order, so two staff can never fill the same due twice.
+  PERFORM pg_advisory_xact_lock(hashtextextended('customer_payment:' || p_customer_key, 0));
+  SELECT COALESCE(array_agg(k.order_id), '{}') INTO v_orders
+  FROM order_customer_keys() k WHERE k.customer_key = p_customer_key;
+  IF cardinality(v_orders) = 0 THEN
+    RAISE EXCEPTION 'This customer has no orders yet, so the payment has nowhere to go.';
+  END IF;
+  PERFORM 1 FROM orders o WHERE o.id = ANY (v_orders) ORDER BY o.created_at, o.id FOR UPDATE;
+
+  IF v_mode = 'oldest' THEN
+    -- Oldest due order first (website and old Kaarbar orders alike).
+    v_left := v_amount;
+    FOR v_o IN
+      SELECT o.id, round(o.total - order_payment_net(o.id), 2) AS due
+      FROM orders o
+      WHERE o.id = ANY (v_orders) AND o.status NOT IN ('cancelled', 'returned')
+      ORDER BY o.created_at, o.order_number
+    LOOP
+      EXIT WHEN v_left < 0.01;
+      CONTINUE WHEN v_o.due < 0.01;
+      v_take := LEAST(v_left, v_o.due);
+      v_ids := v_ids || v_o.id;
+      v_amts := v_amts || v_take;
+      v_left := v_left - v_take;
+    END LOOP;
+    v_wallet := round(v_left, 2);
+    IF v_wallet >= 0.01 THEN
+      -- The extra goes on the newest website order; the wallet sync moves
+      -- it into the customer's wallet as an over-payment.
+      SELECT * INTO v_newest FROM orders o
+      WHERE o.id = ANY (v_orders) AND o.status NOT IN ('cancelled', 'returned') AND o.source <> 'kaarbar'
+      ORDER BY o.created_at DESC, o.order_number DESC LIMIT 1;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION '% is more than this customer owes (%). Extra money goes to the wallet through a website order, and this customer has none. Type % or less.',
+          money_short(v_amount), money_short(v_amount - v_wallet), money_short(v_amount - v_wallet);
+      END IF;
+    END IF;
+  ELSE
+    IF jsonb_typeof(p_allocations) IS DISTINCT FROM 'array' OR jsonb_array_length(p_allocations) = 0 THEN
+      RAISE EXCEPTION 'Pick at least one order.';
+    END IF;
+    FOR v_e IN SELECT e.value AS item FROM jsonb_array_elements(p_allocations) e LOOP
+      BEGIN
+        v_oid := (v_e.item ->> 'order_id')::uuid;
+        v_take := round((v_e.item ->> 'amount')::numeric, 2);
+      EXCEPTION WHEN others THEN
+        RAISE EXCEPTION 'One of the chosen orders is not valid.';
+      END;
+      IF v_oid IS NULL OR v_take IS NULL OR v_take <= 0 THEN
+        RAISE EXCEPTION 'Each chosen order needs an amount above 0.';
+      END IF;
+      IF v_oid = ANY (v_ids) THEN
+        RAISE EXCEPTION 'An order was chosen twice.';
+      END IF;
+      SELECT o.order_number, round(o.total - order_payment_net(o.id), 2) AS due INTO v_o
+      FROM orders o
+      WHERE o.id = v_oid AND o.id = ANY (v_orders) AND o.status NOT IN ('cancelled', 'returned');
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'One of the chosen orders is not a due order of this customer.';
+      END IF;
+      IF v_take > v_o.due + 0.005 THEN
+        RAISE EXCEPTION 'Order % has only % due.', v_o.order_number, money_short(GREATEST(v_o.due, 0));
+      END IF;
+      v_ids := v_ids || v_oid;
+      v_amts := v_amts || v_take;
+      v_sum := v_sum + v_take;
+    END LOOP;
+    IF abs(v_sum - v_amount) >= 0.005 THEN
+      RAISE EXCEPTION 'The chosen amounts add up to %, not %. They must match.', money_short(v_sum), money_short(v_amount);
+    END IF;
+  END IF;
+
+  IF cardinality(v_ids) = 0 AND v_wallet < 0.01 THEN
+    RAISE EXCEPTION 'Nothing to pay.';
+  END IF;
+
+  v_number := nextval('customer_payment_number_seq');
+  INSERT INTO customer_payments (number, customer_key, amount, method, paid_at, note, mode, created_by, created_by_username)
+  VALUES (v_number, p_customer_key, v_amount, p_method, v_at,
+          CASE WHEN v_wallet >= 0.01
+               THEN concat_ws(' · ', v_note, money_short(v_wallet) || ' went to the wallet')
+               ELSE v_note END,
+          v_mode, auth.uid(), current_actor_username())
+  RETURNING id INTO v_id;
+  v_share := 'Part of Payment #' || v_number;
+
+  -- One ordinary order payment per order (one statement each, so every
+  -- trigger sees the order as it really is).
+  FOR v_i IN 1 .. COALESCE(cardinality(v_ids), 0) LOOP
+    INSERT INTO order_payments (order_id, kind, amount, method, paid_at, note, source, customer_payment_id,
+                                created_by, created_by_username)
+    VALUES (v_ids[v_i], 'payment', v_amts[v_i], p_method, v_at, v_share, 'manual', v_id,
+            auth.uid(), current_actor_username());
+    SELECT status INTO v_status FROM orders WHERE id = v_ids[v_i];
+    PERFORM order_history_line(v_ids[v_i], v_status,
+      payment_history_text('payment', v_amts[v_i], p_method, NULL) || ' added (' || v_share || ')');
+  END LOOP;
+  IF v_wallet >= 0.01 THEN
+    INSERT INTO order_payments (order_id, kind, amount, method, paid_at, note, source, customer_payment_id,
+                                created_by, created_by_username)
+    VALUES (v_newest.id, 'payment', v_wallet, p_method, v_at, v_share || ', extra to the wallet', 'manual', v_id,
+            auth.uid(), current_actor_username());
+    PERFORM order_history_line(v_newest.id, v_newest.status,
+      payment_history_text('payment', v_wallet, p_method, NULL) || ' added (' || v_share || ', extra to the wallet)');
+  END IF;
+
+  -- Paid / unpaid on every order it touched.
+  FOR v_oid IN
+    SELECT DISTINCT p.order_id FROM order_payments p WHERE p.customer_payment_id = v_id
+  LOOP
+    PERFORM order_payments_sync(v_oid);
+  END LOOP;
+
+  v_count := COALESCE(cardinality(v_ids), 0);
+  PERFORM write_activity('customer.payment_received', 'customer', p_customer_key, 'Payment #' || v_number,
+    format('Payment #%s %s received (%s) spread over %s %s%s', v_number, money_short(v_amount),
+           payment_method_label(p_method), v_count, CASE WHEN v_count = 1 THEN 'order' ELSE 'orders' END,
+           CASE WHEN v_wallet >= 0.01 THEN ', ' || money_short(v_wallet) || ' to the wallet' ELSE '' END),
+    jsonb_build_object('payment_id', v_id, 'number', v_number, 'amount', v_amount, 'method', p_method,
+                       'mode', v_mode, 'orders', v_count, 'to_wallet', v_wallet));
+  RETURN v_id;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.customer_receive_payment(text, numeric, text, timestamptz, text, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.customer_receive_payment(text, numeric, text, timestamptz, text, jsonb) TO authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 4. Delete a whole payment
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.customer_delete_payment(p_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_pay    customer_payments%ROWTYPE;
+  v_s      record;
+  v_orders uuid[] := '{}';
+  v_oid    uuid;
+BEGIN
+  IF NOT is_admin() THEN
+    RAISE EXCEPTION 'Only the Super Admin can delete a payment.';
+  END IF;
+  SELECT * INTO v_pay FROM customer_payments WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment not found.';
+  END IF;
+  PERFORM 1 FROM orders o
+  WHERE o.id IN (SELECT p.order_id FROM order_payments p WHERE p.customer_payment_id = p_id)
+  ORDER BY o.created_at, o.id FOR UPDATE;
+
+  -- One part at a time: the wallet trigger (Fix 147) checks each one, and
+  -- refuses (undoing everything) if the wallet part is no longer there.
+  FOR v_s IN
+    SELECT p.id, p.order_id, p.amount, p.method, o.status
+    FROM order_payments p JOIN orders o ON o.id = p.order_id
+    WHERE p.customer_payment_id = p_id
+    ORDER BY p.created_at DESC, p.id
+  LOOP
+    DELETE FROM order_payments WHERE id = v_s.id;
+    PERFORM order_history_line(v_s.order_id, v_s.status,
+      payment_history_text('payment', v_s.amount, v_s.method, NULL) || ' deleted (Payment #' || v_pay.number || ' deleted)');
+    IF NOT v_s.order_id = ANY (v_orders) THEN
+      v_orders := v_orders || v_s.order_id;
+    END IF;
+  END LOOP;
+
+  DELETE FROM customer_payments WHERE id = p_id;
+
+  FOREACH v_oid IN ARRAY v_orders LOOP
+    PERFORM order_payments_sync(v_oid);
+  END LOOP;
+
+  PERFORM write_activity('customer.payment_deleted', 'customer', v_pay.customer_key, 'Payment #' || v_pay.number,
+    format('Payment #%s %s (%s) deleted', v_pay.number, money_short(v_pay.amount), payment_method_label(v_pay.method)),
+    jsonb_build_object('payment_id', p_id, 'number', v_pay.number, 'amount', v_pay.amount, 'method', v_pay.method,
+                       'orders', cardinality(v_orders)));
+  RETURN true;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.customer_delete_payment(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.customer_delete_payment(uuid) TO authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- 5. One part can't be changed or deleted alone from the order page.
+--    The latest text of both functions (migration-033) with ONE check
+--    added after the payment is read; nothing else changes.
+--    customer_delete_payment() deletes the parts with plain DELETE
+--    statements, never through these two functions, so the check never
+--    blocks it.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.admin_delete_order_payment(p_payment_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_pay   order_payments%ROWTYPE;
+  v_order orders%ROWTYPE;
+  v_text  text;
+BEGIN
+  IF NOT is_admin() THEN
+    RAISE EXCEPTION 'Only the Super Admin can delete a payment.';
+  END IF;
+  SELECT * INTO v_pay FROM order_payments WHERE id = p_payment_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment not found.';
+  END IF;
+  -- Fix 150: a part of a customer payment.
+  IF v_pay.customer_payment_id IS NOT NULL THEN
+    RAISE EXCEPTION 'This is part of Payment #%. Delete the whole payment from the customer''s page.',
+      (SELECT c.number FROM customer_payments c WHERE c.id = v_pay.customer_payment_id);
+  END IF;
+  SELECT * INTO v_order FROM orders WHERE id = v_pay.order_id FOR UPDATE;
+
+  DELETE FROM order_payments WHERE id = p_payment_id;
+
+  v_text := payment_history_text(v_pay.kind, v_pay.amount, v_pay.method, v_pay.trx_id) || ' deleted';
+  PERFORM order_history_line(v_order.id, v_order.status, v_text);
+  PERFORM write_activity('order.payment_deleted', 'order', v_order.id::text, v_order.order_number,
+    format('%s: %s', v_order.order_number, v_text),
+    jsonb_build_object('payment_id', p_payment_id, 'amount', v_pay.amount, 'method', v_pay.method));
+  PERFORM order_payments_sync(v_order.id);
+  RETURN true;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.admin_update_order_payment(p_payment_id uuid, p_amount numeric, p_method text, p_trx_id text, p_paid_at timestamp with time zone, p_note text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_pay    order_payments%ROWTYPE;
+  v_order  orders%ROWTYPE;
+  v_amount numeric(10,2) := round(p_amount, 2);
+  v_trx    text := NULLIF(trim(COALESCE(p_trx_id, '')), '');
+  v_note   text := NULLIF(trim(COALESCE(p_note, '')), '');
+  v_parts  text[] := '{}';
+  v_text   text;
+BEGIN
+  IF NOT is_admin() THEN
+    RAISE EXCEPTION 'Only the Super Admin can change a payment.';
+  END IF;
+  IF v_amount IS NULL OR v_amount <= 0 OR v_amount > 10000000 THEN
+    RAISE EXCEPTION 'Amount must be more than 0.';
+  END IF;
+  IF p_method NOT IN ('bkash', 'nagad', 'cash', 'bank', 'cod_steadfast', 'other') THEN
+    RAISE EXCEPTION 'Choose how it was paid.';
+  END IF;
+  SELECT * INTO v_pay FROM order_payments WHERE id = p_payment_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment not found.';
+  END IF;
+  -- Fix 150: a part of a customer payment.
+  IF v_pay.customer_payment_id IS NOT NULL THEN
+    RAISE EXCEPTION 'This is part of Payment #%. Delete the whole payment from the customer''s page.',
+      (SELECT c.number FROM customer_payments c WHERE c.id = v_pay.customer_payment_id);
+  END IF;
+  SELECT * INTO v_order FROM orders WHERE id = v_pay.order_id FOR UPDATE;
+
+  IF v_amount <> v_pay.amount THEN
+    v_parts := v_parts || format('amount %s → %s', taka_text(v_pay.amount), taka_text(v_amount));
+  END IF;
+  IF p_method <> v_pay.method THEN
+    v_parts := v_parts || format('method %s → %s', payment_method_label(v_pay.method), payment_method_label(p_method));
+  END IF;
+  IF v_trx IS DISTINCT FROM v_pay.trx_id THEN
+    v_parts := v_parts || format('TrxID %s → %s', COALESCE(v_pay.trx_id, '(none)'), COALESCE(v_trx, '(none)'));
+  END IF;
+  IF p_paid_at IS NOT NULL AND p_paid_at <> v_pay.paid_at THEN
+    v_parts := v_parts || 'date changed'::text;
+  END IF;
+  IF v_note IS DISTINCT FROM v_pay.note THEN
+    v_parts := v_parts || 'note changed'::text;
+  END IF;
+  IF cardinality(v_parts) = 0 THEN
+    RETURN true;
+  END IF;
+
+  UPDATE order_payments SET
+    amount = v_amount, method = p_method, trx_id = v_trx,
+    paid_at = COALESCE(p_paid_at, paid_at), note = v_note,
+    updated_at = now(), updated_by_username = current_actor_username()
+  WHERE id = p_payment_id;
+
+  v_text := payment_history_text(v_pay.kind, v_pay.amount, v_pay.method, v_pay.trx_id)
+            || ' changed: ' || array_to_string(v_parts, ', ');
+  PERFORM order_history_line(v_order.id, v_order.status, v_text);
+  PERFORM write_activity('order.payment_changed', 'order', v_order.id::text, v_order.order_number,
+    format('%s: %s', v_order.order_number, v_text),
+    jsonb_build_object('payment_id', p_payment_id, 'amount', jsonb_build_object('from', v_pay.amount, 'to', v_amount)));
+  PERFORM order_payments_sync(v_order.id);
+  RETURN true;
+END;
+$function$;
+
+COMMIT;
+----- copy to here -----
+
+Undo file (only if ever needed): supabase/migration-092-fix150-customer-payments-undo.sql
+(It deletes the record of which payment paid which order; the order
+payments themselves stay, so no due, wallet, Money figure or profit changes.)
+
+=====================================================================
+3. WHAT I COULD NOT FINISH
+=====================================================================
+
+Nothing from the prompt is left out. Two honest limits:
+- The screen tests use made-up data, because the new table does not exist
+  on the live shop until you run the SQL. The real save was tested only in
+  the rolled-back database test, never through the screen.
+- "Vertical scroll works with a finger on a payment row" was checked with
+  a mouse wheel over the row plus a check that the row does not block
+  touch scrolling (touch-action is not "none", and the row has no touch or
+  drag code at all). A real finger swipe was not simulated.
+
+=====================================================================
+4. WHAT I FOUND ALONG THE WAY
+=====================================================================
+
+How payments are stored today (read before designing):
+- A payment on an order: one row in order_payments (source "manual"). The
+  Money page counts it as money received into the account of its method
+  (money_ledger, from the Money start date on).
+- A payment of the previous balance: one row in customer_due_payments,
+  counted as money received ONCE (money_ledger "previous_balance_payment").
+  Since Batch 74 it is also spread over the customer's old Kaarbar orders
+  as order_payments "shares" (source "previous_payment"); money_ledger and
+  the Kaarbar cash check SKIP those shares, so nothing is counted twice.
+  Fix 150 does not touch this.
+- A payment on an old Kaarbar (SS) order, typed on the order page: an
+  ordinary order_payments row (source "manual"). money_ledger counts it as
+  money received, and money_position() lowers "previous balances" by the
+  same amount (kaarbar_cash_parts().paid_since). Net effect on the Balance
+  check: zero. kaarbar_covered_by_customer() ignores it (it only looks at
+  the bill and previous-balance shares), which is right: the SS order's own
+  due goes down instead. So the parts of a customer payment on SS orders
+  keep the Balance check green. The database test proves it (the Money
+  check difference did not move after A, B, C, D, a wallet-only payment, a
+  Kaarbar-only payment, and at the end; paisa rounding unchanged; profit
+  unchanged).
+
+Worry about the Kaarbar cash check (existing, NOT changed, please decide):
+- An OVER-payment on an old Kaarbar order puts the Balance check out by
+  the extra. kaarbar_cash_parts() counts the whole payment as received on
+  the old order (it leaves out only the wallet line), so "previous
+  balances" drops by the extra too, while the wallet also owes it. This
+  can happen today if someone types a too-large payment on an SS order on
+  its order page. Fix 150 avoids it: extra money only ever goes on a
+  WEBSITE order. Smallest correction (not applied, as the prompt said):
+  in kaarbar_cash_parts(), count paid_since per order capped at that
+  order's total (or subtract the order's store_wallet refund lines). That
+  is a change to the Money check, so it needs its own prompt and test.
+
+Other things noticed:
+- Deleting a payment by "cascade" (all parts in one statement) would slip
+  past the Fix 147 wallet guard: the guard runs after the statement and
+  then sees both parts gone at once, so it thinks nothing changed. So
+  customer_delete_payment removes the parts one at a time (test E proves
+  the guard then refuses). The cascade on the column is only a safety net.
+- If an order is deleted (or Kaarbar "Undo merge" removes SS orders), its
+  parts go with it, as any payment on that order does today; the Payment
+  #N row then shows fewer orders than its amount. Rare; worth a guard
+  later.
+- Previous balance vs SS orders: the "previous balance left" (money_
+  previous_left) does not go down when an SS order is paid directly (by a
+  part of a customer payment, or on the order page as already possible).
+  The customer page shows it correctly (it subtracts what is still on the
+  SS orders), but money_add_due_payment's limit uses the full previous
+  balance. A previous-balance payment then finds less room on the SS
+  orders and part of it stays unspread. No money is counted twice on the
+  Money page, but the customer's numbers can look odd. Advice: for
+  customers with SS orders, use the new Receive payment, not "Previous
+  balance".
+- admin_add_order_payment and the other admin payment functions can be
+  called by anonymous visitors (they refuse inside with "Not authorized").
+  The two new functions are closed to anonymous visitors completely.
+- The working folder had many changed screenshots from earlier test runs,
+  a changed sitemap and build cache, and some untracked reports from other
+  sessions. I left them alone and did not commit them.
+
+=====================================================================
+5. DESIGN DECISIONS
+=====================================================================
+
+- Extra money goes on the newest WEBSITE order (not cancelled / returned),
+  never on an SS order, because of the Kaarbar cash check problem above.
+  A customer with only SS orders can't pay more than they owe: the sheet
+  says so and the database refuses with "Type ৳X or less".
+- The extra is its own part (note "Part of Payment #N, extra to the
+  wallet") so the page can show "To wallet ৳X" without guessing. The
+  header note also says "৳X went to the wallet", as the prompt asked; the
+  page hides that repeated text and shows only your own note.
+- Deleting a whole payment is Super Admin only, the same rule as deleting
+  one order payment today. Receiving is for staff who may record order
+  payments (change_order_status), the same rule as the order page.
+- The date may not be before the Money start date (13 Nov 2026) or in the
+  future. A payment typed on an order did not check the start date; a
+  back-dated payment would not reach the Money page and would put the
+  check out, so the new function refuses it.
+- Methods offered: bKash, Nagad, Cash, Bank (the same list as "paid now").
+- The guard against changing one part lives in the two order-page
+  functions only (not a trigger), so customer_delete_payment, which uses
+  plain DELETE statements, is never blocked by it. No "internal change"
+  setting or pg_trigger_depth() was needed.
+- Payment rows are read through the customer's orders (not by customer
+  key), so a payment still shows after two customers are merged.
+- The sheet's main button is the only orange thing; the Oldest first /
+  Choose orders switch and everything else are neutral. Payment amounts
+  use the admin's green "money received" colour.
+- Animation: only the chevron turns (transform) and the opened part fades
+  in (opacity + a 4 px slide), 250 ms; none with reduced motion.
+
+=====================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+=====================================================================
+
+1. Customer receipts (medium). After a payment, offer "Send receipt on
+   WhatsApp": Payment #40, ৳5,000, the orders it paid, the balance left.
+   Customers trust a shop more when every payment gets a receipt, and it
+   ends "I already paid that" arguments.
+2. Fix the Kaarbar over-payment gap in the Money check (small, see 4).
+   Today a too-large payment typed on an SS order page breaks "All
+   figures match".
+3. One place to pay (small). The order page still has "Add payment" for
+   one order, and the customer page has "Previous balance". Both are fine,
+   but three ways to record money invite mistakes. Consider making the
+   customer page the normal way and the order page "Add payment" open the
+   same sheet with that order chosen.
+4. Statement shows payments (medium). The statement PDF lists orders and
+   what is due, not the payments received. A statement with "Payment #40
+   ৳5,000, 22 Dec" lines is what customers expect.
+5. Guard order deletes that have customer-payment parts (small), so a
+   Payment #N can never point at fewer orders than its amount.

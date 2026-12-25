@@ -27,6 +27,10 @@ export interface OrderPayment {
   source: 'manual' | 'mark_paid' | 'status_paid' | 'steadfast_cod' | 'store_wallet' | 'kaarbar_bill' | 'previous_payment';
   created_by_username: string | null;
   updated_by_username: string | null;
+  /** Fix 150: part of a customer payment ("Payment #N"), or null. Read
+   *  only on the order page: change it by deleting the whole payment. */
+  customer_payment_id?: string | null;
+  customer_payment_number?: number | null;
 }
 
 export const PAYMENT_METHODS: { id: Exclude<PaymentMethodId, 'store_wallet'>; label: string }[] = [
@@ -109,20 +113,31 @@ function normalize(row: Record<string, unknown>): OrderPayment {
     source: row.source as OrderPayment['source'],
     created_by_username: (row.created_by_username as string | null) ?? null,
     updated_by_username: (row.updated_by_username as string | null) ?? null,
+    customer_payment_id: (row.customer_payment_id as string | null | undefined) ?? null,
+    customer_payment_number: (row.customer_payments as { number?: number } | null | undefined)?.number ?? null,
   };
 }
 
 const PAYMENT_SELECT = 'id, order_id, kind, amount, method, trx_id, paid_at, note, source, created_by_username, updated_by_username';
 
-/** One order's payments, oldest first — null before migration-033. */
+/** Fix 150: with the customer payment each row belongs to (migration-092). */
+const PAYMENT_SELECT_150 = `${PAYMENT_SELECT}, customer_payment_id, customer_payments(number)`;
+
+/** One order's payments, oldest first — null before migration-033. Fix 150:
+ *  before migration-092 the rows come without their customer payment. */
 export async function fetchOrderPayments(orderId: string): Promise<OrderPayment[] | null> {
-  const { data, error } = await supabase
-    .from('order_payments')
-    .select(PAYMENT_SELECT)
-    .eq('order_id', orderId)
-    .order('paid_at', { ascending: true });
+  const read = (select: string) =>
+    supabase.from('order_payments').select(select).eq('order_id', orderId).order('paid_at', { ascending: true });
+  let { data, error } = await read(PAYMENT_SELECT_150);
+  if (error) ({ data, error } = await read(PAYMENT_SELECT));
   if (error) return null;
-  return ((data ?? []) as Record<string, unknown>[]).map(normalize);
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map(normalize);
+}
+
+/** Fix 150: "Part of Payment #40" for a part of a customer payment, else null. */
+export function customerPaymentTitle(p: Pick<OrderPayment, 'customer_payment_id' | 'customer_payment_number'>): string | null {
+  if (!p.customer_payment_id) return null;
+  return p.customer_payment_number ? `Part of Payment #${p.customer_payment_number}` : 'Part of a customer payment';
 }
 
 /** Every order's payments (staff list views) — null before migration-033. */

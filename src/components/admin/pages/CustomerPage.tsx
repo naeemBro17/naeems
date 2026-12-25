@@ -33,11 +33,15 @@ import { invoiceShop } from '../../../lib/invoice/invoiceShop';
 import { CustomerAvatar } from '../customers/CustomerAvatar';
 import { CustomerAmount } from '../customers/CustomerAmount';
 import { ReceivePaymentSheet } from '../customers/ReceivePaymentSheet';
+import { CustomerPaymentRow } from '../customers/CustomerPaymentRow';
+import { fetchCustomerPayments, type CustomerPayment, type CustomerPaymentsData } from '../../../lib/customerPayments';
+import { moneyText } from '../../../lib/money/format';
 import '../../../styles/kaarbarMerge.css';
 import '../../../styles/customerTools.css';
 import '../../../styles/fix74-1.css';
 import '../../../styles/fix74-3.css';
 import '../../../styles/fix74-4.css';
+import '../../../styles/fix150-payments.css';
 
 const FIRST_ORDERS = 20;
 
@@ -122,7 +126,7 @@ function ReminderSheet({
  * previous balance, notes, merge and hide / delete are on the profile page.
  */
 export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, onNewOrder, split = false, onChanged }: CustomerPageProps) {
-  const { can } = useAuth();
+  const { can, isAdmin } = useAuth();
   const { settings } = useProducts();
   const { showToast } = useToast();
   const [customer, setCustomer] = useState<CustomerRow | null>(null);
@@ -139,6 +143,9 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
   const [receiving, setReceiving] = useState(false);
   const [makingPdf, setMakingPdf] = useState(false);
   const [reload, setReload] = useState(0);
+  // Fix 150: the customer payments that paid these orders; each row starts collapsed.
+  const [payData, setPayData] = useState<CustomerPaymentsData | null>(null);
+  const [openPays, setOpenPays] = useState<ReadonlySet<string>>(new Set());
   const canSeeMoney = can('view_profit_costs');
   const canOpenOrders = can('view_orders');
   const canPayOrders = can('change_order_status');
@@ -176,6 +183,17 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
     };
   }, [canSeeMoney, customerKey, reload]);
 
+  useEffect(() => {
+    if (!orders || !canOpenOrders) return;
+    let alive = true;
+    void fetchCustomerPayments(orders).then((answer) => {
+      if (alive) setPayData(answer);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orders, canOpenOrders]);
+
   const login = useCustomerLogin(customerKey, customer?.id !== null && customer !== null);
 
   // The search reads product names only when it is first used.
@@ -193,6 +211,34 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
   const previousLeft = canSeeMoney ? (due?.previous_left ?? 0) : 0;
   const balances = useMemo(() => runningBalances(orders ?? [], previousLeft), [orders, previousLeft]);
   const visible = useMemo(() => matchOrders(orders ?? [], search, productNames ?? new Map()), [orders, search, productNames]);
+  const orderNumbers = useMemo(() => new Map((orders ?? []).map((o) => [o.id, o.order_number])), [orders]);
+  // Fix 150: payment rows mixed in by date (newest first), only without a search.
+  const listItems = useMemo(() => {
+    const shownOrders = visible.slice(0, shown);
+    const pays = search.trim() === '' ? [...(payData?.payments ?? [])].sort((a, b) => b.paid_at.localeCompare(a.paid_at)) : [];
+    const items: ({ kind: 'order'; order: CustomerPageOrder } | { kind: 'payment'; payment: CustomerPayment })[] = [];
+    let next = 0;
+    for (const o of shownOrders) {
+      while (next < pays.length && pays[next].paid_at > o.created_at) items.push({ kind: 'payment', payment: pays[next++] });
+      items.push({ kind: 'order', order: o });
+    }
+    if (shownOrders.length === visible.length) while (next < pays.length) items.push({ kind: 'payment', payment: pays[next++] });
+    return items;
+  }, [visible, shown, search, payData]);
+
+  const togglePay = (id: string) =>
+    setOpenPays((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const showPay = (id: string) => {
+    setOpenPays((prev) => new Set(prev).add(id));
+    setShown((n) => Math.max(n, orders?.length ?? n));
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => document.getElementById(`cpay-${id}`)?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }));
+  };
 
   const name = customer ? customer.full_name || customer.email || customer.phone : 'Customer';
   const mainPhone = customer?.phone ?? '';
@@ -381,7 +427,25 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
               <p className="admin-panel__description cx-orders">No order matches that search.</p>
             ) : (
               <div className="cx-orders" data-testid="customer-orders">
-                {visible.slice(0, shown).map((o) => {
+                {listItems.map((item) => {
+                  if (item.kind === 'payment') {
+                    return (
+                      <CustomerPaymentRow
+                        key={`pay-${item.payment.id}`}
+                        payment={item.payment}
+                        orderNumbers={orderNumbers}
+                        open={openPays.has(item.payment.id)}
+                        onToggle={() => togglePay(item.payment.id)}
+                        canDelete={isAdmin === true}
+                        onDeleted={() => {
+                          setReload((n) => n + 1);
+                          onChanged?.();
+                        }}
+                      />
+                    );
+                  }
+                  const o = item.order;
+                  const paidBy = payData?.paidBy.get(o.id);
                   const label = isOrderStatus(o.status) ? ORDER_STATUS_LABELS[o.status] : o.status;
                   const voided = o.status === 'cancelled' || o.status === 'returned';
                   const owes = !voided && (o.due ?? 0) > 0;
@@ -412,6 +476,32 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
                       {o.due !== null && !voided && <span className="cx-bal">Bal {formatTakaBd(balances.get(o.id) ?? 0)}</span>}
                     </>
                   );
+                  // Fix 150: who paid this order, under its card (outside the link).
+                  if (paidBy && canOpenOrders) {
+                    return (
+                      <div key={o.id} className="cx-order cx-order--paid">
+                        <ActionLink to={adminPath.order(o.order_number)} className="cx-order__link" onOpen={() => onOpenOrder(o.order_number)} data-testid="customer-order">
+                          {content}
+                        </ActionLink>
+                        <div className="paidby" data-testid="customer-order-paid-by">
+                          Paid by{' '}
+                          {paidBy.map((p, i) => (
+                            <span key={p.paymentId ?? p.label ?? i}>
+                              {i > 0 ? ' · ' : ''}
+                              {p.paymentId ? (
+                                <button type="button" onClick={() => showPay(p.paymentId ?? '')} data-testid="customer-order-paid-by-payment">
+                                  Payment #{p.number ?? ''}
+                                </button>
+                              ) : (
+                                <b>{p.label}</b>
+                              )}{' '}
+                              {moneyText(p.amount)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
                   // Batch 52: a real link (Open in new tab) when it can open.
                   return canOpenOrders ? (
                     <ActionLink key={o.id} to={adminPath.order(o.order_number)} className="cx-order" onOpen={() => onOpenOrder(o.order_number)} data-testid="customer-order">
@@ -439,6 +529,8 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
             <ReceivePaymentSheet
               isOpen={receiving}
               onClose={() => setReceiving(false)}
+              customerKey={customer.key}
+              spreadReady={payData?.ready ?? true}
               phone={mainPhone}
               previous={previousLeft}
               orders={orders}
