@@ -290,14 +290,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
               <div className="cx-balance">
                 {customer.total_due !== null ? <CustomerAmount view={view} big /> : <span />}
                 <span className="cx-balance__facts" data-testid="customer-facts">
-                  {customer.order_count} order{customer.order_count === 1 ? '' : 's'}
-                  {customer.total_spent !== null ? ` · ${formatTakaBd(customer.total_spent)} bought` : ''}
-                  {since && (
-                    <>
-                      <br />
-                      Customer since {since}
-                    </>
-                  )}
+                  {since && <>Customer since {since}</>}
                 </span>
               </div>
             )}
