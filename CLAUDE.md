@@ -67,7 +67,7 @@ Therefore:
 - `npm run build` must pass with **zero errors** at the end of every session.
 - No TypeScript `any` types.
 - No pseudo-code, no placeholder comments, no `// TODO`.
-- Each batch N sets package.json version to 1.N.0.
+- Version = 1.<prompt number>.0. Naeem counts every prompt he runs (prompt 147 = 1.147.0). Each prompt file states its own number. Set `package.json` and the two top `version` fields of `package-lock.json` to it.
 - Any visual/navigation fix must be verified with frame captures, not just code review.
 - **Testing rule (since Batch 40 — replaces the old "run everything before every commit" rule).** Every browser test opens the live Supabase project, and on 11 Oct 2026 test runs used up the Free plan's bandwidth and the whole shop was blocked. So:
   - **During a batch:** run `npm run verify:quick` — the build, all unit tests (vitest) and only the e2e files the batch touched (changed on the branch or not yet committed; name extra files after `--`, e.g. `npm run verify:quick -- e2e/home.spec.ts`).
