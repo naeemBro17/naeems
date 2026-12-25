@@ -114,7 +114,7 @@ export function AdminUniversalSearch() {
                 return (
                   <ActionLink key={p.id} to={to} onOpen={() => go(to)} className="adm-usearch__row">
                     <span className="adm-usearch__thumb">
-                      {p.imageUrl ? <img src={p.imageUrl} alt="" width={36} height={36} loading="lazy" /> : null}
+                      {p.imageUrl ? <img loading="lazy" src={p.imageUrl} alt="" width={36} height={36} /> : null}
                     </span>
                     <span className="adm-usearch__main">
                       <span className="adm-usearch__title">{p.name}</span>

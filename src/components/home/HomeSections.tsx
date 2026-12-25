@@ -137,7 +137,7 @@ export function Concerns({ concerns }: { concerns: HomeConcern[] }) {
               {c.photo ? (
                 // Fix 72.7, design A: the photo on top, the words below.
                 <>
-                  <img className="b71-cc__photo" src={c.photo} alt="" loading="lazy" decoding="async" />
+                  <img className="b71-cc__photo" loading="lazy" src={c.photo} alt="" decoding="async" />
                   <span className="b71-cc__text">
                     <b className="b71-cc__title">{c.name}</b>
                     {c.line !== '' && <span className="b71-cc__sub">{c.line}</span>}
@@ -169,7 +169,7 @@ function ComboCard({ combo }: { combo: ComboData }) {
   return (
     <a href={path} className="b71-cb" onClick={open(path)} data-testid="home-combo-card">
       <div className="b71-cb__img" aria-hidden="true">
-        {photos.map((line) => (line.thumb ? <img key={line.key} src={line.thumb} alt="" loading="lazy" decoding="async" /> : <i key={line.key} />))}
+        {photos.map((line) => (line.thumb ? <img key={line.key} loading="lazy" src={line.thumb} alt="" decoding="async" /> : <i key={line.key} />))}
       </div>
       <b>{combo.name}</b>
       <span>
@@ -247,7 +247,7 @@ export function Videos({ videos, channelUrl }: { videos: HomeVideo[]; channelUrl
             data-testid={v.isShort ? 'home-video-short' : 'home-video'}
           >
             <div className="b71-yt__img">
-              <img src={youtubeThumbnailUrl(v.id)} alt="" loading="lazy" decoding="async" />
+              <img loading="lazy" src={youtubeThumbnailUrl(v.id)} alt="" decoding="async" />
               <i aria-hidden="true">
                 <PlayIcon />
               </i>
@@ -289,7 +289,7 @@ export function ExpertCard({ settings }: { settings: AppSettings }) {
     <section className="b71-expert" aria-label="Talk with Naeem" data-testid="home-expert">
       <a href="/contact" onClick={open('/contact')} className="b71-expert__top">
         {photo !== '' && !photoFailed ? (
-          <img className="b71-expert__av" src={photo} alt="" loading="lazy" decoding="async" onError={() => setPhotoFailed(true)} />
+          <img className="b71-expert__av" loading="lazy" src={photo} alt="" decoding="async" onError={() => setPhotoFailed(true)} />
         ) : (
           <span className="b71-expert__av" aria-hidden="true" />
         )}

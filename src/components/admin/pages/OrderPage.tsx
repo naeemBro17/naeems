@@ -798,7 +798,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                 {order.items.map((item) => (
                   <li key={item.id} className="adm-oitem">
                     <span className="adm-oitem__thumb">
-                      {item.image_url ? <img src={item.image_url} alt="" width={44} height={44} loading="lazy" /> : null}
+                      {item.image_url ? <img loading="lazy" src={item.image_url} alt="" width={44} height={44} /> : null}
                     </span>
                     <span className="adm-oitem__main">
                       <span className="adm-oitem__name">{item.product_name}</span>

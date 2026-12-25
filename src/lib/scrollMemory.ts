@@ -1,3 +1,5 @@
+import { Action } from '@remix-run/router';
+
 /**
  * Remembers the scroll position of every history entry the shopper has
  * left, keyed by react-router's per-entry `location.key` — the same key a
@@ -73,4 +75,30 @@ export function forgetScroll(entryKey: string): void {
 export function documentLoadWasTraverse(): boolean {
   const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
   return entry?.type === 'back_forward';
+}
+
+/** True until this document has made its first navigation: the page it
+ *  opened on, whose "Pop" is really a reload or fresh open, not a Back.
+ *  Cleared by lib/appHistory.ts as the first navigation leaves that page. */
+let firstPageOfDocument = true;
+
+export function isFirstPageOfDocument(): boolean {
+  return firstPageOfDocument;
+}
+
+export function markDocumentNavigated(): void {
+  firstPageOfDocument = false;
+}
+
+/**
+ * Fix 101: the one test for "the shopper really came Back (or Forward) to
+ * this entry". The router reports a reload or fresh open as a "Pop" too, and
+ * the scroll memory above survives a reload in sessionStorage, so "Pop with a
+ * remembered spot" alone mistook every reload for a Back (the shop grid then
+ * drew every card at once). A Pop counts only after this document has
+ * navigated, or when the document itself was opened by the browser's
+ * Back/Forward.
+ */
+export function isRealBack(navigationType: Action, firstPage: boolean = isFirstPageOfDocument()): boolean {
+  return navigationType === Action.Pop && (!firstPage || documentLoadWasTraverse());
 }

@@ -100,7 +100,7 @@ const TAP_INTENT_MS = 700;
 function VideoCover({ thumbnail, loading }: { thumbnail: string; loading: boolean }) {
   return (
     <>
-      <img className="video-cover__img" src={thumbnail} alt="" loading="lazy" />
+      <img className="video-cover__img" loading="lazy" src={thumbnail} alt="" />
       <span className="video-cover__shade" aria-hidden="true" />
       {loading ? (
         <span className="spinner spinner--large video-cover__spinner" aria-hidden="true" />

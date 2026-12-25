@@ -110,7 +110,7 @@ export function BestSellers({ range, title, onOpen, userId }: Props) {
               <ActionLink key={row.key} className="hd-best" to={to} onOpen={() => navigate(to)} data-testid="home-best-row">
                 <span className="hd-best__thumb" aria-hidden="true">
                   {images.get(row.productId) ? (
-                    <img src={images.get(row.productId)} alt="" className="hd-best__img" loading="lazy" />
+                    <img loading="lazy" src={images.get(row.productId)} alt="" className="hd-best__img" />
                   ) : (
                     <AdminIcon name="products" />
                   )}

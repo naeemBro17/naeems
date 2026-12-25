@@ -139,7 +139,7 @@ export function CartPage() {
                   <li key={`${item.product.id}::${item.variantId ?? ''}`} className="b67-line" data-testid="cart-line">
                     <Link to={productPath(item.product)} className="b67-thumb" data-testid="cart-line-thumb">
                       {image && (
-                        <img src={image} alt={item.product.name} width={84} height={84} loading="lazy" decoding="async" />
+                        <img loading="lazy" src={image} alt={item.product.name} width={84} height={84} decoding="async" />
                       )}
                     </Link>
 

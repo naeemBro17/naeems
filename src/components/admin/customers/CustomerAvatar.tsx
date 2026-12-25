@@ -11,9 +11,9 @@ export function CustomerAvatar({ name, photoUrl, size }: { name: string; photoUr
       <img
         className="cx-avatar"
         style={style}
+        loading="lazy"
         src={photoUrl}
         alt=""
-        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setBroken(true)}

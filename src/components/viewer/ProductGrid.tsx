@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
-import { recallScroll } from '../../lib/scrollMemory';
+import { isRealBack, recallScroll } from '../../lib/scrollMemory';
 import type { ProductListItem } from '../../types';
 import { ProductCard } from './ProductCard';
 import { SkeletonCard } from '../shared/SkeletonCard';
@@ -38,7 +38,9 @@ function useCardsToDraw(total: number): number {
   const navigationType = useNavigationType();
   const location = useLocation();
   const [count, setCount] = useState(() => {
-    const returning = navigationType === 'POP' && (recallScroll(location.key) ?? 0) > 0;
+    // Fix 101: a reload or fresh open is a "Pop" too, and its old spot is
+    // still in sessionStorage; only a real Back draws everything at once.
+    const returning = isRealBack(navigationType) && (recallScroll(location.key) ?? 0) > 0;
     return returning ? Number.POSITIVE_INFINITY : FIRST_CARDS;
   });
 

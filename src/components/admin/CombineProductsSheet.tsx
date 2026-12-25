@@ -266,10 +266,10 @@ export function CombineProductsSheet({
                 <div className="combine-product-row__thumb-wrap">
                   {cardImage(product) ? (
                     <img
+                      loading="lazy"
                       src={cardImage(product) ?? ''}
                       alt={product.name}
                       className="combine-product-row__thumb"
-                      loading="lazy"
                       decoding="async"
                     />
                   ) : (

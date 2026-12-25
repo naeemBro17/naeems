@@ -32,7 +32,7 @@ function ProductLine({ product, note }: { product: ProductListItem; note?: strin
   const image = cardImage(product);
   return (
     <span className="adm-merge__prod">
-      <span className="adm-merge__img">{image ? <img src={image} alt="" loading="lazy" decoding="async" /> : null}</span>
+      <span className="adm-merge__img">{image ? <img loading="lazy" src={image} alt="" decoding="async" /> : null}</span>
       <span className="adm-merge__txt">
         <b>{product.name}</b>
         <small>

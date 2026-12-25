@@ -433,7 +433,7 @@ function SideCartPanel({ pathname }: { pathname: string }) {
                   >
                     <div className="b70-li__img">
                       {image ? (
-                        <img src={image} alt="" width={64} height={64} loading="lazy" decoding="async" />
+                        <img loading="lazy" src={image} alt="" width={64} height={64} decoding="async" />
                       ) : (
                         <PlaceholderIcon />
                       )}

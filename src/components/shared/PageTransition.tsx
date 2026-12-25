@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
-import { NavigationType, useLocation, useNavigationType } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { documentLoadWasTraverse, recallScroll, rememberScroll } from '../../lib/scrollMemory';
+import { isRealBack, recallScroll, rememberScroll } from '../../lib/scrollMemory';
 
 /** How long a restore keeps re-applying itself while a returned-to page is
  *  still growing (images reserving height, a list fetching) before giving up
@@ -12,10 +12,6 @@ const RESTORE_WINDOW_MS = 3000;
  *  shopper scrolls — so a later Back returns to where they really were, not
  *  where they were when they last left this page. */
 const SAVE_THROTTLE_MS = 150;
-
-/** True only for the very first page this document renders — the one whose
- *  "Pop" is really a reload or fresh open, not a Back. */
-let isFirstPage = true;
 
 /**
  * Puts the page at `target` now, synchronously, and — when the page isn't
@@ -62,10 +58,9 @@ function ScrollRestorer() {
   const navigationType = useNavigationType();
 
   useLayoutEffect(() => {
-    const firstPage = isFirstPage;
-    isFirstPage = false;
-    const isTraverse =
-      navigationType === NavigationType.Pop && (!firstPage || documentLoadWasTraverse());
+    // Fix 101: the "first page of this document" flag now lives next to the
+    // test itself (lib/scrollMemory.ts), shared with the shop grid.
+    const isTraverse = isRealBack(navigationType);
     const saved = isTraverse ? recallScroll(location.key) : null;
     const stopRestore = restoreScroll(saved ?? 0);
 

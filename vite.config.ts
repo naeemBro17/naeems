@@ -62,12 +62,12 @@ export default defineConfig({
       includeAssets: [
         'offline.html',
         'icons/icon-192.png',
-        'icons/icon-512.png',
         'icons/icon-maskable-192.png',
-        'icons/icon-maskable-512.png',
         'icons/icon-splash-192.png',
-        'icons/icon-splash-512.png',
       ],
+      // Fix 101: the manifest's icons are already listed above (192 px);
+      // the 512 px ones are fetched only when Android installs the app.
+      includeManifestIcons: false,
       manifest: {
         name: "NAEEM'S",
         short_name: "NAEEM'S",
@@ -98,12 +98,37 @@ export default defineConfig({
       },
       workbox: {
         // App shell (HTML/CSS/JS) is precached — served CacheFirst by Workbox.
-        globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
+        // Fix 101: plus the three tiny ৳-only fonts (under 1 kB each), so an
+        // installed app shows prices right from its first offline open.
+        globPatterns: ['**/*.{js,css,html,png,svg,ico}', 'fonts/naeems-taka-*.woff2'],
         // Precaching every country flag would bloat the install for no gain —
         // they're cached at runtime as reviewers' countries actually appear.
         // Every emitted assets/*.svg is a flag-icons country flag — the app's
         // own icons are inline JSX, and its PNG/ICO assets live in public/.
-        globIgnores: ['**/assets/*.svg', '**/assets/mediabunny-*.js', '**/assets/pdfjs-*.js'],
+        // Fix 101: code only admin screens run (the admin panel with its
+        // Excel read/write, the PDF engine, the text editor, the product
+        // editor and Home's in-place edit sheets) and the big pictures only
+        // a share preview or an install screen asks for are no longer
+        // pre-downloaded to every customer's phone; they download when
+        // first used. A phone on an old version that asks for a file gone
+        // after a deploy reloads once (src/lib/chunkReload.ts).
+        globIgnores: [
+          '**/assets/*.svg',
+          '**/assets/mediabunny-*.js',
+          '**/assets/pdfjs-*.js',
+          '**/assets/AdminPage-*.{js,css}',
+          '**/assets/PDFButton-*.js',
+          '**/assets/RichTextEditor-*.{js,css}',
+          '**/assets/useFullProduct-*.{js,css}',
+          '**/assets/BannerEditSheet-*.{js,css}',
+          '**/assets/BrowseEditSheet-*.{js,css}',
+          '**/assets/ExpertEditSheet-*.{js,css}',
+          '**/assets/ProductEditSheet-*.{js,css}',
+          'og-image.png',
+          'icons/icon-512.png',
+          'icons/icon-maskable-512.png',
+          'icons/icon-splash-512.png',
+        ],
         navigateFallback: '/index.html',
         // Batch 40: the helper takes charge of the page on the very first
         // visit (once it has installed, a few seconds after load), so the

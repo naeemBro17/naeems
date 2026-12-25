@@ -493,7 +493,7 @@ export function OrderSummaryPage() {
               return (
                 <li key={`${item.product.id}::${item.variantId ?? ''}`} className="b67-it" data-testid="summary-item">
                   <span className="b67-it__th">
-                    {image && <img src={image} alt={item.product.name} width={52} height={52} loading="lazy" decoding="async" />}
+                    {image && <img loading="lazy" src={image} alt={item.product.name} width={52} height={52} decoding="async" />}
                     <span className="b67-it__q" data-testid="summary-item-qty">
                       {item.quantity}
                     </span>
@@ -515,7 +515,7 @@ export function OrderSummaryPage() {
               return (
                 <li key={bundle.bundleId} className="b67-it" data-testid="summary-bundle">
                   <span className="b67-it__th">
-                    {image && <img src={image} alt="" width={52} height={52} loading="lazy" decoding="async" />}
+                    {image && <img loading="lazy" src={image} alt="" width={52} height={52} decoding="async" />}
                     <span className="b67-it__q">{bundle.quantity}</span>
                   </span>
                   <span className="b81-sum">

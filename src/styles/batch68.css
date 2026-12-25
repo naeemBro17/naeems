@@ -6,7 +6,7 @@
 /* Batch 68: Account tab. Intro (orange poster) -> Sign in (cream / night)
    -> Account. Fonts: Apple devices show SF Pro (system), others Inter. */
 .b68 {
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Noto Sans Bengali', system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Naeems Taka', 'Noto Sans Bengali', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 

@@ -1432,7 +1432,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                     <li key={line.key} className="nord-line" data-testid="new-order-line">
                       <span className="nord-thumb nord-thumb--sm">
                         {line.thumbUrl ? (
-                          <img src={line.thumbUrl} alt={line.productName} width={44} height={44} loading="lazy" decoding="async" />
+                          <img loading="lazy" src={line.thumbUrl} alt={line.productName} width={44} height={44} decoding="async" />
                         ) : (
                           <BottleIcon />
                         )}

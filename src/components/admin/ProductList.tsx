@@ -23,6 +23,7 @@ import { isLowStockCount, isLowStockProduct, parseLowStockThreshold, timeAgo } f
 import { formatTakaBd } from '../../lib/adminNav';
 import {
   AdminPageHeader,
+  ADMIN_SEARCH_DELAY_MS,
   AdminSearch,
   BulkBar,
   ChipRow,
@@ -486,6 +487,7 @@ export function ProductList() {
           onChange={setSearch}
           placeholder="Search name or SKU"
           label="Search products by name or SKU"
+          delayMs={ADMIN_SEARCH_DELAY_MS}
           trailing={
             <button
               type="button"
@@ -591,7 +593,7 @@ export function ProductList() {
                 </span>
                 <span className="adm-lrow__thumb">
                   {cover ? (
-                    <img src={cover} alt="" loading="lazy" decoding="async" />
+                    <img loading="lazy" src={cover} alt="" decoding="async" />
                   ) : (
                     <AdminIcon name="products" />
                   )}
