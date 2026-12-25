@@ -10,6 +10,9 @@ import { waitForViewTransitionsToFinish } from './helpers/animations';
  * Storage placeholder route (e2e/fixtures.ts), so nothing real is downloaded.
  */
 
+/** Frame captures for reports/fix-101.txt. */
+const SHOTS = 'reports/fix-101-screens';
+
 /** How long a reload is watched for photo requests after the cards show. */
 const SETTLE_MS = 2500;
 
@@ -96,6 +99,7 @@ test.describe('Fix 101 Part 1 — a reload of /shop is a first visit, not a Back
     await expect(page).toHaveURL('/shop');
     await waitForViewTransitionsToFinish(page);
     expect(Math.abs((await scrollY(page)) - before)).toBeLessThan(5);
+    await page.screenshot({ path: `${SHOTS}/reload-0-back-spot-restored.png` });
     const total = await page.evaluate(() => document.querySelectorAll('.product-card').length);
     expect(total).toBeGreaterThan(20);
 
@@ -109,6 +113,7 @@ test.describe('Fix 101 Part 1 — a reload of /shop is a first visit, not a Back
         description: `${photos} photos (first visit ${firstVisit}, cards on the page ${total})`,
       });
       expect(await scrollY(page)).toBe(0);
+      await page.screenshot({ path: `${SHOTS}/reload-${round}-starts-at-top.png` });
       // The grid's first frame on a reload is a first visit's few cards.
       expect(await firstDraw(page)).toBeLessThanOrEqual(8);
       // Like a first visit: a handful near the top, nowhere near every card.
