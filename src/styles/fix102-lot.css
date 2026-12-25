@@ -39,8 +39,8 @@
 .f102-tile--owed { background:rgba(255,107,107,.08); border-color:rgba(255,107,107,.38); }
 .f102-tile--owed .f102-tile__v { color:var(--f95-red); }
 .f102-grid2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin-bottom:12px; align-items:start; }
-.f102-view .f95-sec { margin-bottom:12px; padding:12px 14px; border-radius:14px; }
-.f102-grid2 > .f95-sec { margin-bottom:0; }
+.f102-view .f95-sec, .f102-view .f95-sec.f96-sec { margin-bottom:12px; padding:12px 14px; border-radius:14px; }
+.f102-grid2 > .f95-sec, .f102-view .f102-grid2 > .f95-sec.f96-sec { margin-bottom:0; }
 .f102-view .f95-head { padding:0 0 8px; margin-bottom:8px; border-bottom:1px solid var(--f95-line); }
 .f102-view .f95-title { font-size:12px; letter-spacing:.09em; text-transform:uppercase; color:var(--f95-mut); }
 .f102-view .f95-icon { display:none; }
@@ -75,10 +75,6 @@
 .f102-pcard.is-flash::after { animation:f102-flash 1.5s ease-out 1; }
 @keyframes f102-flash { 0%{opacity:0} 12%{opacity:1} 100%{opacity:0} }
 @media (prefers-reduced-motion: reduce) { .f102-pcard.is-flash::after { animation:none; } }
-@media (max-width: 760px) {
-  .f102-pcard { grid-template-columns:44px minmax(0,1fr); }
-  .f102-pcard > :nth-child(n+3) { grid-column:1 / -1; }
-}
 
 /* ---------- layout helpers (Fix 102: placing only, no new colours) ---------- */
 
@@ -89,7 +85,7 @@
 .f102-view .f102-owed { margin-top:8px; }
 .f102-view .f96-bad { padding-top:10px; padding-bottom:0; }
 .f102-stack { display:grid; gap:12px; min-width:0; }
-.f102-stack > .f95-sec { margin-bottom:0; }
+.f102-stack > .f95-sec, .f102-view .f102-stack > .f95-sec.f96-sec { margin-bottom:0; }
 
 /* Payment rows from LotPayments keep their own class too. */
 .f95 .form-input.f95-field { background:var(--f95-field); border-style:solid; border-color:var(--f95-fieldline); color:var(--f95-fg); }
@@ -99,17 +95,37 @@
 .f102-phead .f95-head__end { margin-left:auto; }
 .f102-pcard .f95-cell-label { display:block; font-size:11px; color:var(--f95-mut); margin-bottom:4px; }
 .f102-pcard .f95-name__sub { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-.f102-pcard__qty { width:118px; }
-.f102-pcard__price { width:132px; }
-.f102-pcard__exp { width:168px; }
 .f102-pcard .f95-thumb { width:44px; height:44px; flex-basis:44px; }
 .f102-foot { display:flex; justify-content:space-between; align-items:center; padding:12px 4px 0; font-size:13px; }
 .f102-foot b { font-size:15px; }
 .f102-tray .f95-empty { padding:16px 8px; }
 .f95-sum .f102-owed { margin-bottom:6px; font-size:13px; }
-@media (max-width: 760px) {
-  .f102-pcard { grid-template-columns:44px minmax(0,1fr) 28px; }
-  .f102-pcard > .f95-x { grid-column:3; grid-row:1; }
-  .f102-pcard__qty, .f102-pcard__price, .f102-pcard__exp { width:auto; }
-  .f102-pcard__cost { text-align:left; }
+/* The card follows the width of its own tray, not the screen: the form's
+   main column is only about 500 px wide on a PC (the summary card sits
+   beside it), too narrow for one row. Wide tray: one row as in sample B.
+   Middle: name + cost + remove on top, qty / price / expiry under them.
+   Narrow (phone): Qty | Buying price, then Expiry | Cost (Fix 95 2 x 2). */
+.f102-tray { container-type:inline-size; }
+.f102-pcard__qty { width:118px; }
+.f102-pcard__price { width:132px; }
+.f102-pcard__exp { width:168px; }
+@container (max-width: 759px) {
+  .f102-pcard { grid-template-columns:44px repeat(3,minmax(0,1fr)) 28px; row-gap:10px; }
+  .f102-pcard > :first-child { grid-column:1; grid-row:1; }
+  .f102-pcard > .f102-pcard__name { grid-column:2 / 4; grid-row:1; }
+  .f102-pcard > .f102-pcard__cost { grid-column:4; grid-row:1; }
+  .f102-pcard > .f95-x { grid-column:5; grid-row:1; }
+  .f102-pcard > .f102-pcard__qty { grid-column:1 / 3; grid-row:2; width:auto; }
+  .f102-pcard > .f102-pcard__price { grid-column:3; grid-row:2; width:auto; }
+  .f102-pcard > .f102-pcard__exp { grid-column:4 / 6; grid-row:2; width:auto; }
+  .f102-pcard__cost { min-width:0; }
+}
+@container (max-width: 459px) {
+  .f102-pcard { grid-template-columns:44px repeat(2,minmax(0,1fr)) 28px; }
+  .f102-pcard > .f102-pcard__name { grid-column:2 / 4; }
+  .f102-pcard > .f95-x { grid-column:4; }
+  .f102-pcard > .f102-pcard__qty { grid-column:1 / 3; grid-row:2; }
+  .f102-pcard > .f102-pcard__price { grid-column:3 / 5; grid-row:2; }
+  .f102-pcard > .f102-pcard__exp { grid-column:1 / 3; grid-row:3; }
+  .f102-pcard > .f102-pcard__cost { grid-column:3 / 5; grid-row:3; text-align:left; }
 }
