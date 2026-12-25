@@ -3,6 +3,7 @@ import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { insert, passwordSession, remove, select, update, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
+import { openDeliveryForm } from './helpers/deliveryForm';
 
 // Batch 52.1: "Keep selling when out of stock" must work in the cart.
 //
@@ -343,7 +344,9 @@ test('customer: keep-selling items at stock 0 go in the cart, survive the re-che
   // Checkout, as the existing checkout test does it.
   await page.getByRole('button', { name: 'Checkout' }).click();
   await expect(page).toHaveURL(/\/checkout\/delivery/);
-  await page.locator('.checkout-zone-card').first().click();
+  // Fix 149: zone cards are radio cards; a saved address opens with Edit.
+  await page.getByTestId('delivery-zone').first().click();
+  await openDeliveryForm(page);
   await page.getByLabel(/Full name/).fill('E2E Batch 52.1');
   await page.getByLabel(/Phone number/).fill('01712345678');
   for (const field of ['division', 'district', 'thana']) {

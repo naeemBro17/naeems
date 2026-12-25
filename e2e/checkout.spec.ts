@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { signInAsTestCustomer } from './helpers/auth';
+import { openDeliveryForm } from './helpers/deliveryForm';
 
 // Logged-in, end-to-end checkout — the one flow that genuinely needs a real
 // account. Uses the Part 3 test customer (never Naeem's own Google account).
@@ -63,7 +64,9 @@ test.describe('Logged-in checkout', () => {
     // Zone card — any of them is fine, this just needs to be a deterministic,
     // valid choice rather than relying on a random division/district/thana
     // combination happening to map to a covered delivery zone.
-    await page.locator('.checkout-zone-card').first().click();
+    // Fix 149: zone cards are radio cards; a saved address opens with Edit.
+    await page.getByTestId('delivery-zone').first().click();
+    await openDeliveryForm(page);
 
     await page.getByLabel(/Full name/).fill('E2E Test Customer');
     await page.getByLabel(/Phone number/).fill('01712345678');
