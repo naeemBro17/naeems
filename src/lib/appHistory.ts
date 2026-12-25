@@ -1,6 +1,6 @@
 import { Action, createBrowserHistory, type History } from '@remix-run/router';
 import { flushSync } from 'react-dom';
-import { rememberScroll } from './scrollMemory';
+import { markDocumentNavigated, rememberScroll } from './scrollMemory';
 import { getCurrentDetailProductId, setReturningFromProductId } from './heroTransition';
 import { tryPhoneBackHero } from './phoneBackTransition';
 
@@ -53,6 +53,7 @@ function wrapListener(listener: Listener): Listener {
   };
 
   return (update: Update) => {
+    markDocumentNavigated();
     rememberScroll(renderedKey, window.scrollY);
 
     if (update.action !== Action.Pop) {
