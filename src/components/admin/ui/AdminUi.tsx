@@ -206,19 +206,66 @@ export function KebabMenu({ label, items, className }: { label: string; items: M
 }
 
 /** Search field with a magnifier; an optional button on its right. */
+/** Fix 101: how long Orders, Customers and Products wait after the last key
+ *  press before refiltering the list and updating the address. */
+export const ADMIN_SEARCH_DELAY_MS = 250;
+
+/**
+ * The admin search box. With `delayMs` (Fix 101: Orders, Customers,
+ * Products) the box itself shows every key press at once, but the list and
+ * the address are told only after typing pauses for that long, so a long
+ * list is not refiltered and the address not rewritten on every letter. A
+ * change that comes from outside (Back restoring a search, a clear) shows in
+ * the box at once. Without it, every key press goes straight through.
+ */
 export function AdminSearch({
   value,
   onChange,
   placeholder,
   label,
   trailing,
+  delayMs,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
   label: string;
   trailing?: ReactNode;
+  delayMs?: number;
 }) {
+  const [draft, setDraft] = useState(value);
+  // The last text handed to onChange (or received from it): a `value` that
+  // differs from it came from outside.
+  const sent = useRef(value);
+  const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (value === sent.current) return;
+    sent.current = value;
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+    setDraft(value);
+  }, [value]);
+
+  // A text still waiting when the screen closes is dropped, never written
+  // into the address of the screen that is opening.
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const type = (text: string) => {
+    setDraft(text);
+    if (!delayMs) {
+      sent.current = text;
+      onChange(text);
+      return;
+    }
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined;
+      sent.current = text;
+      onChange(text);
+    }, delayMs);
+  };
+
   return (
     <div className="adm-search focus-host">
       <AdminIcon name="search" className="adm-search__icon" />
@@ -226,8 +273,8 @@ export function AdminSearch({
         type="search"
         className="adm-search__input"
         placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        value={draft}
+        onChange={(e) => type(e.target.value)}
         aria-label={label}
       />
       {trailing}

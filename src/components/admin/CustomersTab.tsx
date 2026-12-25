@@ -10,7 +10,7 @@ import { AdminIcon } from './ui/AdminIcon';
 import { adminPath, isNewTabClick, openInNewTab } from '../../lib/adminPages';
 import { isTestCustomer, isTestViewer } from '../../lib/testData';
 import { formatTakaBd } from '../../lib/adminNav';
-import { AdminPageHeader, AdminSearch, AdminThemeButton, ChipRow, EmptyState, SkeletonRows } from './ui/AdminUi';
+import { ADMIN_SEARCH_DELAY_MS, AdminPageHeader, AdminSearch, AdminThemeButton, ChipRow, EmptyState, SkeletonRows } from './ui/AdminUi';
 import { CustomerTagChips } from './CustomerNotes';
 import { fetchCustomerNotes, knownTags, type CustomerNote } from '../../lib/brandAdmin';
 import { fetchCustomerDues } from '../../lib/money/api';
@@ -361,7 +361,13 @@ export function CustomersTab({ split = false, selectedKey = null, refresh = 0 }:
       )}
 
       <div className="cx-filter">
-        <AdminSearch value={search} onChange={setSearch} placeholder="Search name or phone" label="Search customers" />
+        <AdminSearch
+          value={search}
+          onChange={setSearch}
+          placeholder="Search name or phone"
+          label="Search customers"
+          delayMs={ADMIN_SEARCH_DELAY_MS}
+        />
         <SortButton sort={sort} options={sortOptions} onChange={setSort} />
       </div>
 

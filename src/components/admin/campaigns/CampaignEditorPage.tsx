@@ -701,7 +701,7 @@ export function CampaignEditorPage({ campaignId, onBack, onDone, onSaved }: Prop
                       </svg>
                     </span>
                     <span className="nord-thumb nord-thumb--sm">
-                      {b.thumb ? <img src={b.thumb} alt="" width={44} height={44} loading="lazy" decoding="async" /> : <BottleIcon />}
+                      {b.thumb ? <img loading="lazy" src={b.thumb} alt="" width={44} height={44} decoding="async" /> : <BottleIcon />}
                     </span>
                     <span className="cmpa-item__main">
                       <span className="cmpa-item__name" data-testid="campaign-item-name">

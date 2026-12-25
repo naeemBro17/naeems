@@ -44,7 +44,7 @@ export function Card({
       data-testid={hidden ? undefined : testId}
     >
       <div className="b71-pc__img">
-        {image && <img src={image} alt="" loading="lazy" decoding="async" />}
+        {image && <img loading="lazy" src={image} alt="" decoding="async" />}
         {/* Batch 78: the campaign tag, as on every product card. */}
         <ProductCampaignTag productId={product.id} />
       </div>

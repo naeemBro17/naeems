@@ -1,3 +1,34 @@
+/* Fix 101: the taka sign (৳, U+09F3) alone, cut from Noto Sans Bengali
+   (SIL Open Font License, public/fonts/OFL-NotoSansBengali.txt), under
+   1 kB a weight. Listed before Noto Sans Bengali in every font stack, so a
+   price takes ৳ from here and the full Bengali font (about 45 kB a weight)
+   downloads only when real Bengali text is on the screen. The same glyph
+   as before; 400 / 600 / 700 are the weights Noto Sans Bengali is loaded in. */
+@font-face {
+  font-family: 'Naeems Taka';
+  src: url('/fonts/naeems-taka-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+09F3;
+}
+@font-face {
+  font-family: 'Naeems Taka';
+  src: url('/fonts/naeems-taka-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+09F3;
+}
+@font-face {
+  font-family: 'Naeems Taka';
+  src: url('/fonts/naeems-taka-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+09F3;
+}
+
 :root {
   /* Brand orange — reserved for the one primary action per screen (see
      CLAUDE.md's colour rule), plus transient interaction feedback (focus
@@ -83,11 +114,12 @@
   --radius-xl:     28px;
   --radius-pill:   999px;
 
-  --font-sans:     'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
-  /* Prices: digits in Plus Jakarta Sans; the taka sign (৳) and Bengali
-     digits have no glyph there, so they come from Noto Sans Bengali
-     (Bengali subset only — Latin never downloads it). */
-  --font-price:    'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, sans-serif;
+  --font-sans:     'Plus Jakarta Sans', 'Naeems Taka', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  /* Prices: digits in Plus Jakarta Sans; the taka sign (৳) has no glyph
+     there, so it comes from the tiny 'Naeems Taka' (Fix 101, above), and
+     Bengali digits from Noto Sans Bengali (Bengali subset only — Latin
+     never downloads it). */
+  --font-price:    'Plus Jakarta Sans', 'Naeems Taka', 'Noto Sans Bengali', system-ui, sans-serif;
 
   --transition-fast: 100ms ease;
   --transition-base: 150ms ease;

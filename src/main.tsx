@@ -8,6 +8,7 @@ import { trackInputModality } from './lib/inputModality';
 import { leaveInAppBrowserOnStart } from './lib/inAppBrowser';
 import { dropOtherVersions } from './lib/swrCache';
 import { prunePlaces } from './lib/placeMemory';
+import { installChunkReload } from './lib/chunkReload';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/orderTracking.css';
@@ -37,6 +38,11 @@ dropOtherVersions();
 
 // Fix 97: remembered places older than 3 hours (or past the newest 80) go.
 prunePlaces();
+
+// Fix 101: a code file from the previous version that is gone after a new
+// deploy (admin and PDF code are no longer pre-downloaded) reloads the page
+// once instead of breaking the screen.
+installChunkReload();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

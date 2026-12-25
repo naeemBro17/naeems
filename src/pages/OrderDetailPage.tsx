@@ -251,7 +251,7 @@ export function OrderDetailPage() {
                       <li key={row.key} className="ot-item" data-testid="order-bundle">
                         <span className="ot-item__thumb">
                           {image ? (
-                            <img src={image} alt="" width={54} height={54} loading="lazy" decoding="async" />
+                            <img loading="lazy" src={image} alt="" width={54} height={54} decoding="async" />
                           ) : (
                             <span className="ot-item__thumb-empty" aria-hidden="true" />
                           )}
@@ -272,7 +272,7 @@ export function OrderDetailPage() {
                     <li key={item.id} className="ot-item">
                       <span className="ot-item__thumb">
                         {item.image_url ? (
-                          <img src={item.image_url} alt="" width={54} height={54} loading="lazy" decoding="async" />
+                          <img loading="lazy" src={item.image_url} alt="" width={54} height={54} decoding="async" />
                         ) : (
                           <span className="ot-item__thumb-empty" aria-hidden="true" />
                         )}

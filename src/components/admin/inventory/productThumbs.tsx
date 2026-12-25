@@ -13,7 +13,7 @@ function initials(name: string): string {
 
 /** The small product photo (34 × 34, lazy), or the name's initials. */
 export function Thumb({ url, name }: { url: string | null; name: string }) {
-  if (url) return <img className="f95-thumb" src={url} alt="" loading="lazy" decoding="async" width={34} height={34} data-testid="f95-thumb" />;
+  if (url) return <img className="f95-thumb" loading="lazy" src={url} alt="" decoding="async" width={34} height={34} data-testid="f95-thumb" />;
   return (
     <span className="f95-thumb" aria-hidden="true" data-testid="f95-thumb">
       {initials(name)}

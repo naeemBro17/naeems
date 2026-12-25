@@ -42,7 +42,7 @@ export function BundleCard({ bundle, lines, separateTotal, inStock, hiddenFromCu
       <div className={`cmpb__imgs cmpb__imgs--${shown.length}`}>
         {shown.map((l) => (
           <div className="cmpb__im" key={l.key}>
-            {l.imageUrl ? <img src={l.imageUrl} alt="" loading="lazy" decoding="async" /> : null}
+            {l.imageUrl ? <img loading="lazy" src={l.imageUrl} alt="" decoding="async" /> : null}
           </div>
         ))}
         <span className="cmpb__tag">Bundle, {lines.length} products</span>

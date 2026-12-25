@@ -138,10 +138,10 @@ export function HeroBanner({ slides, onScrollToProducts }: HeroBannerProps) {
               <>
                 <img
                   className="hero-banner__image"
+                  loading={index === 0 ? 'eager' : 'lazy'}
                   src={slide.image_url}
                   alt=""
                   aria-hidden="true"
-                  loading={index === 0 ? 'eager' : 'lazy'}
                   // The first slide is this page's Largest Contentful Paint
                   // element (Batch 15 audit) — fetchPriority tells the
                   // browser to fetch it ahead of lower-priority resources

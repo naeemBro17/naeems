@@ -27,7 +27,7 @@ import { invoiceFromOrder } from '../../lib/invoice/invoiceData';
 import { byOrderNumber, fetchInvoicePrints, fetchShippedToday, pickBookedToday } from '../../lib/invoice/invoicePrints';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSafetyLock } from '../../contexts/SafetyLockContext';
-import { AdminPageHeader, AdminSearch, BulkBar, ChipRow, EmptyState, type MenuItem } from './ui/AdminUi';
+import { ADMIN_SEARCH_DELAY_MS, AdminPageHeader, AdminSearch, BulkBar, ChipRow, EmptyState, type MenuItem } from './ui/AdminUi';
 import { AdminIcon } from './ui/AdminIcon';
 import type { Order, OrderStatus } from '../../types';
 import { PAYMENT_METHOD_LABELS } from '../../lib/orderStatus';
@@ -501,6 +501,7 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
           onChange={setSearch}
           placeholder="Search order, name or phone"
           label="Search orders by order number, name or phone"
+          delayMs={ADMIN_SEARCH_DELAY_MS}
         />
         <select
           className="adm-select adm-orders__status"

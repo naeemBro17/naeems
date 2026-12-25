@@ -1,0 +1,339 @@
+FIX 101 - LIGHTER SHOP (BATCH A FROM THE FIX 100 SPEED AUDIT)
+Date: 25 Dec 2026. Branch: fix/fix-101-lighter-shop (from main 1.85.11). Version: 1.85.12.
+No database change. No SQL. Nothing about money, stock, orders, prices, campaign pricing,
+checkout, promo, wallet or Inventory was touched.
+
+Before starting: the working folder was on fix/fix-102-lot-pages-compact with unsaved Fix 102
+work. As you asked, I committed only the four Fix 102 files there ("Fix 102 unfinished: saved
+before Fix 101") and pushed that branch. Every other leftover file (old report screenshots,
+sample PDFs, sitemap.xml, tsconfig.tsbuildinfo, your notes files) was left exactly as it was
+and is not in any commit.
+
+======================================================================
+0. WHAT YOU WILL NOTICE
+======================================================================
+- Opening or reloading the Shop page a second time is light again: about 22 photos instead of
+  all ~145. Without the offline helper that was about 2.3 MB from Supabase every time; now it
+  is a few hundred KB, or nothing when the photos are already on the phone.
+- The product page on a second visit downloads about 241 KB instead of 1.8 MB.
+- A customer's first visit pre-downloads much less hidden code: about 0.56 MB instead of
+  about 1.67 MB (no admin panel, no PDF engine). Every update after a release is smaller too.
+- Price pages no longer download the Bengali font (about 90 kB) just for the ৳ sign.
+- Admin search boxes (Orders, Customers, Products) feel smoother on a phone: the list
+  refilters when you pause typing, not on every letter.
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+PART 1 - THE RELOAD BUG (two causes, both fixed)
+
+Cause A, the one the audit guessed (confirmed). On a fresh load or reload, React Router calls
+the visit "POP", the same word it uses for Back. The shop remembers scroll positions in
+sessionStorage, so after one earlier visit in the tab the grid found an old spot and thought
+"the shopper came Back": it drew all ~145 cards at once instead of 8 and then a few at a time.
+I proved it before fixing: on a reload the first frame had 145 cards. The page-scroll code
+(PageTransition) already had the right test; the grid did not.
+Fix: one shared test, isRealBack(), in src/lib/scrollMemory.ts, with the "first page of this
+document" flag next to it. The flag is now cleared by src/lib/appHistory.ts when the first
+real navigation happens (instead of by PageTransition's first mount). PageTransition and the
+shop grid (src/components/viewer/ProductGrid.tsx) both use it. In the live (production) app
+PageTransition behaves exactly as before; the only difference is in development mode, where
+React mounts things twice on purpose and the old flag could be fooled. The grid is the only
+other place that used "POP + remembered spot" (the search, brand and Winter pages use the same
+ProductGrid, so they are fixed too). SearchPage uses POP only to decide "do not open the
+keyboard"; a reload never opening the keyboard is right, so I left it. The admin lists' "remember
+my place" (Fix 96/97) uses its own storage and never looked at POP, so it is unchanged.
+
+Cause B, found while proving the fix (this is where the 142 photos really came from).
+Fixing cause A stopped the "draw everything" but, measured with real photos, a second open of
+/shop still asked for all 145 photos. Every card photo is marked loading="lazy" ("only download
+me when I am near the screen"), but React writes a picture's settings in the order they appear
+in the code, and in our code the photo address (src) came BEFORE loading="lazy". When the page
+loads slowly Chrome waits a moment and sees "lazy" in time (that is why a first visit was fine).
+When the page loads fast (code already on the phone: any second visit or reload), Chrome starts
+the download the instant it gets the address, before it sees "lazy". I proved it in the browser:
+same build, only the order changed: 145 photos -> 22.
+Fix: in every picture in the app that has loading=, loading= now comes before src= (34 files,
+order only, nothing else changed). This covers the shop grid, admin Products (the audit's
+"142 photos on the 2nd open of admin Products" is the same thing), the product page gallery,
+the cart, Home's lists and the rest. A unit test now fails if anyone writes src before loading
+again.
+
+The shop data "read twice" on a reload: I could not reproduce it. With the fixed and the old
+build, a reload made exactly the same 6 reads (live_campaigns, products, categories, settings,
+brands, options) as a first visit, once each. The most likely explanation is the measuring
+tool: when the offline helper is in charge, Chrome's network list shows each database read
+twice (once from the page, once from the helper passing it on). That is not display logic, so I
+left it.
+
+Must-keep-working checks (all passed, see section 7): shop Back returns to the same card and
+spot with every card drawn (morph), phone Back, Fix 96/97 remember-my-place and resume.
+
+PART 2 - NO ADMIN OR PDF CODE PRE-DOWNLOADED ON CUSTOMER PHONES
+The offline helper used to pre-download the whole app on a customer's first visit, including
+the admin panel, the PDF engine and the editors, and again after every release. I listed the
+real file names from a build and its import map, then told the helper to skip (vite.config.ts,
+workbox globIgnores): AdminPage (JS + CSS; the Excel read/write code is inside this file, there
+are no separate Excel files), PDFButton (PDF engine), RichTextEditor, useFullProduct (JS +
+CSS), and Home's four in-place edit sheets (Banner, Browse, Expert, Product - only an admin
+opens them), plus og-image.png and the three 512 px icons. The 512 px icons were also being
+added a second time through the manifest; I switched that off (includeManifestIcons: false)
+because the 192 px ones are listed by hand. Kept: index.html, main code and styles, all the
+customer pages, the 192 px icons, apple-touch-icon, manifest, offline page, payment logos.
+These files are still downloaded when someone actually opens admin, makes a PDF or edits.
+
+New safety (did not exist before): src/lib/chunkReload.ts, started in src/main.tsx. If a phone
+still running the old version asks for a code file that the new deploy removed, the page reloads
+ONCE instead of breaking ("Failed to fetch dynamically imported module"). It listens to Vite's
+vite:preloadError event (every lazy page goes through it) and, for the few plain import()
+calls outside it (logo clean-up, shopping-list PDF, Excel), to unhandled promise errors with
+that exact browser message. The time of the reload is kept in sessionStorage; within 60
+seconds it never reloads again, so it cannot loop: the normal error shows instead. If the
+browser cannot store the time, it does not reload at all (safer than a loop). New order drafts
+are kept over a reload (Fix 96).
+
+The Fix 73.1 note ("offline helper downloads Home photos twice on the 2nd visit") is not made
+worse: Home's 2nd visit is 500 KB now against 513 KB in the audit. A smaller pre-download makes
+the helper ready sooner, if anything.
+
+PART 3 - THE ৳ SIGN WITHOUT THE BENGALI FONT
+I cut three tiny fonts that contain only ৳ (U+09F3) from Noto Sans Bengali (SIL Open Font
+License, allowed; licence file public/fonts/OFL-NotoSansBengali.txt) with pyftsubset:
+public/fonts/naeems-taka-400.woff2 (748 bytes), -600 (736 bytes), -700 (744 bytes). They are
+declared as the font 'Naeems Taka' with unicode-range U+09F3 (src/styles/tokens.css), and put
+right after the Latin font and before 'Noto Sans Bengali' in every stack that has it:
+--font-sans, --font-price (tokens.css), .rich-text (richText.css), .b68 (batch68.css).
+The Google Fonts link is unchanged, so real Bengali text, Bengali digits and the policy texts
+look exactly as before. The three files are pre-downloaded by the offline helper (2 kB total),
+so an installed app shows ৳ correctly from its first offline open.
+
+PART 4 - SMALL QUICK WINS
+1. src/lib/cache.ts deleted: nothing imported it (searched src, e2e, scripts; build passes).
+   Its old saved data on phones ('price_hub_v1') is already removed by swrCache on start.
+2. Admin search (Orders, Customers, Products): the shared AdminSearch box got an optional
+   delay (delayMs). The box shows every letter at once; the list and the address are updated
+   only after 250 ms without typing. A search put back from outside (Back, remembered place)
+   shows at once and cancels a waiting one. If you type and leave the screen within that
+   quarter second, the half-typed text is dropped instead of being written into the next
+   screen's address (the safe choice). Other search boxes (Brands, Kaarbar, etc.) unchanged.
+3. Home "expert photo": shown as a 56 x 56 px circle on Home, but the file is the full upload
+   (up to 1400 px wide, about 94 kB). There is no small copy of it: unlike product photos, the
+   expert photo upload makes only one file, and Supabase's on-the-fly resizing is a paid (Pro)
+   feature. Making a small copy needs an upload change and new Storage files, which this fix
+   must not do. NOT DONE, see section 3. (The same file is also the big photo on the Contact
+   page, so the large file is still needed there.)
+
+Every file this fix changed (plus reports/fix-101.txt and the screens in reports/fix-101-screens/):
+  e2e/fix-101-screens.spec.ts
+  e2e/fix-101.spec.ts
+  package.json
+  public/fonts/OFL-NotoSansBengali.txt
+  public/fonts/naeems-taka-400.woff2
+  public/fonts/naeems-taka-600.woff2
+  public/fonts/naeems-taka-700.woff2
+  src/components/account/AccountHome.tsx
+  src/components/admin/AdminUniversalSearch.tsx
+  src/components/admin/BrandsTab.tsx
+  src/components/admin/CombineProductsSheet.tsx
+  src/components/admin/CustomersTab.tsx
+  src/components/admin/ManualOptionPicker.tsx
+  src/components/admin/MergeProductsSheet.tsx
+  src/components/admin/NewOrderForm.tsx
+  src/components/admin/OrdersTab.tsx
+  src/components/admin/ProductList.tsx
+  src/components/admin/campaigns/CampaignEditorPage.tsx
+  src/components/admin/customers/CustomerAvatar.tsx
+  src/components/admin/home/BestSellers.tsx
+  src/components/admin/inventory/productThumbs.tsx
+  src/components/admin/money/EntryView.tsx
+  src/components/admin/pages/OrderPage.tsx
+  src/components/admin/ui/AdminSearch.fix101.test.tsx
+  src/components/admin/ui/AdminUi.tsx
+  src/components/campaign/BundleCard.tsx
+  src/components/combo/ComboItemsEditor.tsx
+  src/components/combo/ComboShare.tsx
+  src/components/expert/ReviewCard.tsx
+  src/components/home/BestSellers.tsx
+  src/components/home/HomeSections.tsx
+  src/components/shared/PageTransition.tsx
+  src/components/viewer/BrandLogo.tsx
+  src/components/viewer/HeroBanner.tsx
+  src/components/viewer/ProductCard.tsx
+  src/components/viewer/ProductGrid.tsx
+  src/components/viewer/SearchSuggestions.tsx
+  src/components/viewer/SideCart.tsx
+  src/components/viewer/SideCartRoutine.tsx
+  src/components/viewer/VariantPickerSheet.tsx
+  src/components/viewer/VideoReview.tsx
+  src/features/checkout/CartPage.tsx
+  src/features/checkout/OrderSummaryPage.tsx
+  src/lib/appHistory.ts
+  src/lib/cache.ts
+  src/lib/chunkReload.ts
+  src/lib/fix101.test.ts
+  src/lib/fixRichText.test.ts
+  src/lib/scrollMemory.ts
+  src/main.tsx
+  src/pages/ComboPage.tsx
+  src/pages/OrderDetailPage.tsx
+  src/pages/ProductDetailPage.tsx
+  src/pages/WishlistPage.tsx
+  src/styles/batch68.css
+  src/styles/richText.css
+  src/styles/tokens.css
+  vite.config.ts
+(The 34 picture files only had loading= moved before src=.)
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+None.
+
+======================================================================
+3. BEFORE / AFTER
+======================================================================
+Photos on /shop (real photos, phone size, measured by hand once each):
+- First visit: 22 photos (unchanged).
+- Second open or reload, no offline helper in charge: 145 photos, about 1.6-2.3 MB -> 22.
+- Reload in a used tab (after scroll, product, Back), offline helper in charge: 30 photos,
+  0 KB from Supabase (all from the phone). Page starts at the top (scrollY 0).
+- Fix 100 measured the /shop reload at about 2.5 MB; it is now at most a first visit's
+  ~0.35 MB, and 0 when the photos are already on the phone.
+
+node scripts/measure-egress.mjs (Fix 100 audit -> now):
+- Home first visit: 992 KB -> 992 KB (unchanged; all 38 photos are near the top)
+- Home 2nd visit:   513 KB -> 500 KB
+- Product first:    584 KB -> 589 KB (same, different moment)
+- Product 2nd visit: 1,828 KB (26 photos) measured today before Part 1b -> 241 KB (10 photos)
+- Brand with video: 1,297 KB first, 937 KB 2nd (video; not part of this fix)
+(I ran the script twice: once after Parts 1-4 and once after finding cause B, because cause B
+changed the numbers. Both runs are in this report.)
+
+Offline helper pre-download (read from dist/sw.js):
+- Before: 121 entries (114 different files), 4,831 kB raw, about 1,671 kB sent compressed.
+- After:  107 entries (103 different files), 1,763 kB raw, about 560 kB sent compressed.
+  (The audit's "1.45 MB" was measured differently; the drop is about two thirds either way.
+  The 192 px icons are listed twice, as before; harmless.)
+
+Fonts on a price page (/shop, e2e network log via document.fonts):
+- Before: Plus Jakarta Sans (5 weights) + Noto Sans Bengali 400 and 700 (about 44 + 48 kB).
+- After:  Plus Jakarta Sans (5 weights) + Naeems Taka 400 and 700 (under 1 kB each).
+  Noto Sans Bengali is no longer downloaded. With real Bengali text added to the page it is
+  downloaded (1 new font file), as it should be.
+
+Screens (reports/fix-101-screens/, 390 px, light and dark, before-* and after-*): product card,
+product page, cart, checkout (delivery step), Winter-style campaign page, admin New order total.
+compare-zoom-light.png / compare-zoom-dark.png put each before and after price side by side.
+9 of the 12 price close-ups are identical to the pixel; 3 dark ones differ only by a few pixels
+of edge smoothing (not visible). Same glyph, same size and weight. (My Part 3 commit message
+says "2 differ"; it is 3.) No campaign is live today, so the campaign screen uses a made-up
+campaign on four real products inside the test only (nothing saved).
+Part 1 frames: reports/fix-101-screens/reload-*.png (see section 7).
+
+======================================================================
+4. WHAT I COULD NOT FINISH
+======================================================================
+- Home expert photo small copy (Part 4.3): needs an upload change and a new Storage file. Not
+  allowed in this fix. Suggested below.
+- The "shop data read twice on reload": not reproduced (see Part 1); left.
+- Invoice PDF test: the existing invoice PDF tests (batch-37, fix-order-actions) place a real
+  test order, which you asked me not to do. I used the Shopping list PDF test instead
+  (batch-51, faked data with route.fulfill): it loads the same PDF engine file (PDFButton) that
+  is no longer pre-downloaded, and it passed.
+
+======================================================================
+5. WHAT I FOUND ALONG THE WAY (not fixed)
+======================================================================
+- The e2e tests could never have caught cause B: Playwright turns off the browser cache as soon
+  as a test intercepts any request (every test does, for the Storage placeholders), so pages
+  always load "slowly" in tests. The new unit test (src/lib/fix101.test.ts) guards the order
+  instead. Worth remembering for any future "it only happens on a second visit" bug.
+- e2e/batch-29 "a logo that cannot be read still shows" fails on main too (order-dependent
+  test); see section 7.
+- e2e/batch-35 "Show rider's phone is Off by default" failed once in the quick run (a timing
+  flake: the live setting show_rider_phone is "true" and the test hides it from the page); it
+  passed 3 times out of 3 on its own. Not touched by this fix.
+- Home asks for the same 38 photos on every visit (from the phone after the first); Home's 2nd
+  visit still downloads about 500 KB (the Fix 73.1 "helper starts late" note). Unchanged.
+- package-lock.json still says version 1.85.10 (it has not been kept in step for a while).
+- The three dark-theme screen captures in old report folders keep changing on every test run
+  (that is why your working folder always has hundreds of modified PNGs). Not new.
+
+======================================================================
+6. DESIGN DECISIONS
+======================================================================
+- Fixed cause B everywhere, not only the shop grid: it is the same one-line order in each
+  picture, it cannot change how anything looks, and it saves egress on the product page,
+  cart, admin lists and Home lists too.
+- The chunk-reload guard never reloads when sessionStorage is blocked (a private window): a
+  normal error is better than a reload loop.
+- The ৳ fonts are pre-downloaded (2 kB) rather than fetched later, so prices never flash
+  another font's ৳ on an installed app.
+- The admin search delay is opt-in per box, so the other nine search boxes behave exactly as
+  before.
+
+======================================================================
+7. TESTS AND CHECKS
+======================================================================
+Build: npm run build passes with zero errors (last run after every change).
+
+npm run verify:quick (final run, after all parts):
+  build OK, vitest 1274 of 1274 passed, e2e 92 passed and 2 failed (both in batch-29, see below).
+  e2e files run: the ones this batch changed (fix-101, fix-101-screens) plus, by name:
+  back-known-good (shop/search Back keeps chip, query, scroll; phone and in-app Back),
+  product-transitions (the photo morph on Back), search, history, fix-96 and fix-97
+  (remember my place, New order draft, resume after leaving the app), batch-51 (admin opens;
+  Shopping list PDF with faked data = PDF engine loads on demand), fix-73-1 (admin Edit product
+  editor opens, shop reload reads), batch-29 (product page, floating cart, brand logos),
+  fix-74-1 and fix-74-4 (admin Customers/Orders lists and their search), fix-rich-text-editor
+  (the text editor, no longer pre-downloaded).
+  An earlier verify:quick (after Parts 1-4, before Part 1b) also passed everything except one
+  batch-35 test (timing flake, 3 of 3 passes alone) and one test cut off by my own 10-minute
+  limit; back-known-good 11/11, batch-35 27/27 and fix-rich-text-editor 4/4 then passed alone.
+
+The 2 batch-29 failures are not caused by this fix: "a logo that cannot be read still shows"
+(and now and then "an empty note is hidden" and "white- and black-backdrop twins") fail the
+same way on untouched main. I built main 1.85.11 in a separate folder and ran batch-29 against
+it twice: the logo test failed both times there too (alone it fails on every Fix 101 step and
+on main). It depends on which tests run before it. Worth its own small fix later.
+
+New tests:
+- e2e/fix-101.spec.ts (parallel): /shop, scroll, open a product, Back (spot restored, all cards
+  drawn), then two reloads: page at the top, first frame 8 cards or fewer, photos about a first
+  visit's 22 (counted through the Storage placeholder route, nothing real downloaded).
+  Frames: reports/fix-101-screens/reload-0-back-spot-restored.png,
+  reload-1-starts-at-top.png, reload-2-starts-at-top.png.
+- e2e/fix-101-screens.spec.ts (parallel): the price screens at 390 px light/dark and the font
+  check (no Noto Sans Bengali on a price page, Naeems Taka used; Bengali text still loads Noto).
+- src/lib/fix101.test.ts: isRealBack (reload / fresh open / Back-forward / after navigating),
+  the reload-once guard (fires once, never twice within 60 s, again after a minute, never
+  without storage, listener lets the error show the 2nd time), the missing-file wording, and
+  "loading= before src= in every <img>".
+- src/components/admin/ui/AdminSearch.fix101.test.tsx: letters show at once, the list hears
+  the final text once after 250 ms, an outside change (Back) shows at once and cancels, a
+  waiting text is dropped when the screen closes.
+- src/lib/fixRichText.test.ts: updated for the new font stacks.
+No full npm run verify (small batch; CLAUDE.md).
+
+Supabase use by this fix's tests and measurements: no real Storage files in any e2e test
+(placeholders). The hand measurements and the experiments that found cause B downloaded real
+photos: roughly 30 MB in total (two egress-script runs about 11 MB, about ten one-off browser
+checks about 1.5-2.5 MB each). About 0.6% of the 5 GB monthly allowance.
+
+======================================================================
+8. INDUSTRY-LEVEL SUGGESTIONS (highest impact first, not implemented)
+======================================================================
+1. A small copy of the expert photo (small). Make a 160 px copy at upload, like product card
+   copies, and use it on Home. Saves about 90 kB on every first visit to Home.
+2. A real-world speed and download report (medium). Record Web Vitals and photo counts from
+   real phones (a few lines sent to the database). Today every number comes from one PC, and
+   this fix shows how a lab test can miss what real phones do.
+3. A "second visit" measuring script kept in scripts/ (small). Cause B only shows with the
+   browser cache on, which the e2e tests can never have. A one-command check (first visit,
+   reload, second open; photos and KB) run by hand at the end of a big batch would catch it.
+4. Responsive photo sizes (medium-large). Product page photos are full size even on a small
+   phone. Two sizes per photo (made at upload) with srcset would roughly halve product page
+   downloads. Supabase image resizing would do it automatically but needs the Pro plan.
+5. Admin Products/Orders/Customers lists draw every row at once (the audit's item B). With the
+   search now debounced, the next step is drawing rows in steps like the shop grid (medium).
