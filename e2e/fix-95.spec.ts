@@ -187,7 +187,7 @@ test('Rename supplier: a name another supplier already has is refused, in the pa
 
 /* ------------------------------------------------------------ Products */
 
-test('Product search: each result shows a photo (or letters), a new product goes to the top marked "Just added"', async ({ page }) => {
+test('Product search: each result shows a photo (or letters), a new product goes to the top, every product added now marked NEW', async ({ page }) => {
   test.setTimeout(120_000);
   const withThumb = await select<{ id: string; name: string; image_urls_thumb: string[] | null }[]>(
     admin.accessToken,
@@ -210,10 +210,12 @@ test('Product search: each result shows a photo (or letters), a new product goes
   const items = page.getByTestId('inv-item');
   await expect(items).toHaveCount(2);
   await expect(items.nth(0)).toContainText(second.product_name);
-  await expect(items.nth(0)).toContainText('Just added');
+  // Fix 102: every product added in this visit shows NEW; only the newest is data-new.
+  await expect(items.nth(0).locator('.f102-new')).toHaveText('NEW');
   await expect(items.nth(0)).toHaveAttribute('data-new', 'true');
   await expect(items.nth(1)).toContainText(first.product_name);
-  await expect(items.nth(1)).not.toContainText('Just added');
+  await expect(items.nth(1).locator('.f102-new')).toHaveText('NEW');
+  await expect(items.nth(1)).not.toHaveAttribute('data-new', 'true');
   // Empty buying price: soft red, and the summary counts it.
   await expect(page.getByTestId('f95-missing-price')).toHaveText('2 products have no buying price');
   await items.nth(0).getByLabel(/Buying price per/).fill('520');

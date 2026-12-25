@@ -41,6 +41,7 @@ import { LotReceipts } from './LotReceipts';
 import { RenameSupplierDialog } from './RenameSupplierDialog';
 import { lotTotalText } from '../../../lib/inventory/unitText';
 import '../../../styles/fix95-lot.css';
+import '../../../styles/fix102-lot.css';
 
 interface ItemDraft {
   key: string;
@@ -152,7 +153,10 @@ function SectionHead({ icon, title, sub, end }: { icon: AdminUiIconName; title: 
         <AdminIcon name={icon} className="adm-icon--sm" />
       </span>
       <div>
-        <h2 className="f95-title">{title}</h2>
+        <h2 className="f95-title">
+          <span className="f102-mark" aria-hidden="true" />
+          {title}
+        </h2>
         <p className="f95-sub">{sub}</p>
       </div>
       {end && <div className="f95-head__end">{end}</div>}
@@ -235,6 +239,33 @@ export function LotForm({
   const loaded = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Fix 102: the card just added flashes once (1.6 s), then the class goes.
+  const [flashKey, setFlashKey] = useState<string | null>(null);
+  const flashTimer = useRef<number | null>(null);
+  const flash = (key: string) => {
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    setFlashKey(key);
+    flashTimer.current = window.setTimeout(() => {
+      flashTimer.current = null;
+      setFlashKey(null);
+    }, 1600);
+  };
+  useEffect(
+    () => () => {
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    },
+    []
+  );
+  // The new card comes into view only when it is off screen.
+  useEffect(() => {
+    if (!flashKey) return;
+    const card = document.querySelector<HTMLElement>(`[data-f102-key="${flashKey}"]`);
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    if (box.top >= 0 && box.bottom <= window.innerHeight) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    card.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }, [flashKey]);
 
   useEffect(() => {
     if (loaded.current) return;
@@ -430,6 +461,7 @@ export function LotForm({
     const draft = draftFromUnit(unit);
     setItems((list) => [...list, draft]);
     setAddedOrder((order) => [draft.key, ...order]);
+    flash(draft.key);
     setQuery('');
     setResultIndex(0);
     setIsResultsOpen(false);
@@ -455,7 +487,9 @@ export function LotForm({
     try {
       const sheet = await readLotFile(file);
       const answer = parseLotSheet(sheet, units);
-      setItems((list) => [...list, ...answer.rows.map((r) => draftFromUnit(r.unit, String(r.qty), r.price, r.expiry ? expiryToText(r.expiry) : ''))]);
+      const drafts = answer.rows.map((r) => draftFromUnit(r.unit, String(r.qty), r.price, r.expiry ? expiryToText(r.expiry) : ''));
+      setItems((list) => [...list, ...drafts]);
+      if (drafts.length > 0) flash(drafts[drafts.length - 1].key);
       setImportProblems(answer.problems);
       showToast(
         `${answer.rows.length} row${answer.rows.length === 1 ? '' : 's'} added from the file${answer.problems.length ? `, ${answer.problems.length} to check` : ''}. Nothing is saved until Save lot.`
@@ -971,26 +1005,27 @@ export function LotForm({
           </div>
 
           {/* ------------------------------------------------- 2. Products */}
-          <div className="f95-sec f95-sec--products" data-testid="inv-products">
-            <SectionHead
-              icon="box"
-              title="Products"
-              sub={items.length === 0 ? 'Search to add what you bought' : `${productCount} product${productCount === 1 ? '' : 's'} · ${totalUnits}`}
-              end={
-                <>
-                  <input ref={fileRef} type="file" accept=".xlsx,.csv,text/csv" hidden onChange={(e) => void handleImport(e.target.files?.[0])} data-testid="inv-import-input" />
-                  <button type="button" className="f95-link" onClick={() => fileRef.current?.click()} disabled={isImporting} data-testid="inv-import">
-                    {isImporting ? 'Reading…' : 'Import from Excel'}
-                  </button>
-                  <span aria-hidden="true">·</span>
-                  <button type="button" className="f95-link f95-link--mut" onClick={() => void handleTemplate()} data-testid="inv-template">
-                    template
-                  </button>
-                </>
-              }
-            />
+          <div className="f95-sec f95-sec--products f102-products" data-testid="inv-products">
+            <div className="f102-phead">
+              <h2 className="f102-ptitle">Products</h2>
+              <div className="f95-head__end">
+                <input ref={fileRef} type="file" accept=".xlsx,.csv,text/csv" hidden onChange={(e) => void handleImport(e.target.files?.[0])} data-testid="inv-import-input" />
+                <button type="button" className="f95-link" onClick={() => fileRef.current?.click()} disabled={isImporting} data-testid="inv-import">
+                  {isImporting ? 'Reading…' : 'Import from Excel'}
+                </button>
+                <span aria-hidden="true">·</span>
+                <button type="button" className="f95-link f95-link--mut" onClick={() => void handleTemplate()} data-testid="inv-template">
+                  template
+                </button>
+              </div>
+            </div>
+            <p className="f102-pmeta">
+              {items.length === 0
+                ? 'Search to add what you bought'
+                : `${productCount} product${productCount === 1 ? '' : 's'} · ${totalUnits}${productsPaisa !== null ? ` · ${moneyText(productsPaisa / 100)}` : ''}`}
+            </p>
             <div
-              className="f95-search"
+              className="f95-search f102-search"
               onBlur={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsResultsOpen(false);
               }}
@@ -1049,15 +1084,7 @@ export function LotForm({
               )}
             </div>
 
-            <div className="f95-list">
-              <div className="f95-row f95-row--head" aria-hidden="true">
-                <span>Product</span>
-                <span>Qty</span>
-                <span>Buying price</span>
-                <span>Expiry</span>
-                <span>Cost per pc</span>
-                <span />
-              </div>
+            <div className="f102-tray" data-testid="f102-tray">
               {shownItems.length === 0 && <p className="f95-empty">No products yet. Search above, or import from Excel.</p>}
               {shownItems.map((item) => {
                 const inUnits = item.packSize > 1 && item.entryUnit === 'unit';
@@ -1073,16 +1100,21 @@ export function LotForm({
                 if (year && !years.includes(year)) years.unshift(year);
                 const qtyNumber = Number(item.qty);
                 const isNew = item.key === newestKey;
+                const addedNow = addedOrder.includes(item.key);
                 return (
-                  <div key={item.key} className={`f95-row${isNew ? ' f95-row--new' : ''}`} data-testid="inv-item" data-new={isNew ? 'true' : undefined}>
-                    <div className="f95-name">
-                      <Thumb url={thumbs.get(unitKey(item.productId, item.variantId)) ?? null} name={item.display} />
-                      <div className="f95-name__text">
-                        <div className="f95-name__label" title={item.display}>
-                            {item.display}
-                          </div>
-                        <div className="f95-name__sub">
-                          {isNew && <span className="f95-new-tag">Just added</span>}
+                  <div
+                    key={item.key}
+                    className={`f102-pcard${item.key === flashKey ? ' is-flash' : ''}`}
+                    data-testid="inv-item"
+                    data-new={isNew ? 'true' : undefined}
+                    data-f102-key={item.key}
+                  >
+                    <Thumb url={thumbs.get(unitKey(item.productId, item.variantId)) ?? null} name={item.display} />
+                    <div className="f102-pcard__name">
+                      {addedNow && <span className="f102-new">NEW</span>}
+                      <div title={item.display}>{item.display}</div>
+                      <div>
+                        <div className="f102-pcard__sub f95-name__sub">
                           <span>{noPrice ? 'No price yet' : lastShown !== null ? `Last bought ${moneyText(lastShown)}` : 'First time bought'}</span>
                           {item.packSize > 1 && (
                             <select
@@ -1099,7 +1131,7 @@ export function LotForm({
                         </div>
                       </div>
                     </div>
-                    <div>
+                    <div className="f102-pcard__qty">
                       <span className="f95-cell-label">Qty{inUnits ? ` (${item.stockUnit})` : ''}</span>
                       <div className="f95-step">
                         <button
@@ -1125,7 +1157,7 @@ export function LotForm({
                         </button>
                       </div>
                     </div>
-                    <div>
+                    <div className="f102-pcard__price">
                       <span className="f95-cell-label">Buying price / {per}</span>
                       <div className={`f95-money${money.length > 1 ? ' f95-money--code' : ''}`}>
                         <span aria-hidden="true">{money}</span>
@@ -1139,7 +1171,7 @@ export function LotForm({
                         />
                       </div>
                     </div>
-                    <div>
+                    <div className="f102-pcard__exp">
                       <span className="f95-cell-label">Expiry</span>
                       <div className="f95-exp">
                         <select
@@ -1172,7 +1204,7 @@ export function LotForm({
                         </select>
                       </div>
                     </div>
-                    <div className="f95-per" data-testid="inv-item-calc">
+                    <div className="f95-per f102-pcard__cost" data-testid="inv-item-calc">
                       <span className="f95-cell-label">Cost per {item.packSize > 1 ? item.stockUnit : 'pc'}</span>
                       {row && !noPrice ? (
                         <>
@@ -1199,10 +1231,10 @@ export function LotForm({
                   </div>
                 );
               })}
-              <div className="f95-foot">
-                <span className="f95-muted">Products total</span>
-                <b data-testid="f95-products-total">{productsPaisa !== null ? moneyText(productsPaisa / 100) : '—'}</b>
-              </div>
+            </div>
+            <div className="f102-foot">
+              <span className="f95-muted">Products total</span>
+              <b data-testid="f95-products-total">{productsPaisa !== null ? moneyText(productsPaisa / 100) : '—'}</b>
             </div>
             {importProblems.length > 0 && (
               <div className="inv-issues inv-issues--bad f95-issues" data-testid="inv-import-problems" role="alert">
@@ -1400,7 +1432,7 @@ export function LotForm({
               <div className="f95-bar" aria-hidden="true">
                 <i style={{ transform: `scaleX(${paidShare})` }} />
               </div>
-              <div className="f95-sum__owed">
+              <div className={owedNow ? 'f102-owed' : 'f95-sum__owed'}>
                 <span>Still owed to {supplierLabel}</span>
                 <b className={owedNow ? undefined : 'f95-sum__zero'} data-testid="f95-owed">
                   {moneyText(owedNow ?? 0)}

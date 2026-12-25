@@ -1,0 +1,177 @@
+FIX 102 — Lot view compact, Edit / New lot readable in dark mode
+Branch: fix/fix-102-lot-pages-compact (main merged in first)
+Version: 1.85.13
+Look only: no database change, no number, calculation, payment or saved data changed.
+
+======================================================================
+0. WHAT I FOUND IN THE UNFINISHED WORK (the "Fix 102 unfinished" commit)
+======================================================================
+- Fix 101 was merged into main (main = 1.85.12). I merged main into this
+  branch: no conflicts.
+- Done already: the new style file (fix102-lot.css) with the CSS from
+  the spec, the small colour mark before section titles, the Lot view
+  rebuilt (4 tiles, two columns, products and stock movements under
+  them), and most of the Edit / New lot Products cards (big "Products"
+  title, cards in a dark tray, NEW tag, one-time flash, scroll into view
+  only when off screen, "Still owed" as a red box).
+- Wrong or missing:
+  1. The product cards were broken on a PC. Only about 650 px is left
+     for the form (the summary card sits beside it), and one row of
+     qty + price + expiry + cost does not fit, so the product name got
+     squeezed into a column one letter wide. Fixed: the card now follows
+     the width of its own tray. Wide tray: one row (as in the mockup).
+     Medium (PC form): name + cost + remove on top, then qty / price /
+     expiry underneath. Phone: Qty | Buying price on one row, Expiry |
+     Cost on the next (the Fix 95 phone layout).
+  2. On the Lot view the rows touched the card's left and right edges.
+     An older rule (Fix 96) removed the section's side padding and won
+     over the new one. Fixed by making the Fix 102 rule more specific.
+  3. Side-by-side sections did not start on the same line, because a
+     general admin rule adds space above "a section after a section".
+     Fixed for the two-column rows only.
+  4. LotPayments.tsx had lost its Windows line endings, so the diff
+     showed about 440 lines as changed. The line endings are back as on
+     main.
+  5. The test for "Just added" and the Fix 96 section-order test were not
+     updated yet (see section 3 below). No screenshots or report yet.
+- LotPayments.tsx: once the line endings are put back it is only 4 lines
+  changed, all styling. The 3 payment-row fields got the extra class
+  "f95-field" (so they get the new clear field look), and the "Still owed
+  to the supplier" line uses the red box class when something is owed.
+  No logic, number, saving or test id changed, so I KEPT it.
+
+======================================================================
+1. WHAT I DID
+======================================================================
+All pages that use the lot look (Inventory, New lot, Edit lot, Lot view):
+the coloured stripe on the left of every section is gone. Each section
+title has a tiny coloured square instead. In dark mode the input fields
+are now a step LIGHTER than the card, with a clear border, bold text and
+a blue ring when you type in them (light mode: white fields).
+
+Lot view (Inventory → a lot): the page is now at most 1,180 px wide and
+much shorter. At the top are four tiles: Landed cost, Units left ("1 of 3"),
+Paid, and "Still owed to <supplier>" (red only when something is owed,
+otherwise "Paid in full"). Under them, two columns: Lot overview (Kind,
+Currency, Country, Supplier, Date, Created by, in two small columns) next
+to Cost summary (with a green "Allocated total matches" pill). Then
+"Paid for this lot" (owed amount in a red box) next to Other costs and
+Receipts. Then Products and Stock movements full width, unchanged.
+On a phone everything is in one column, tiles 2 x 2.
+The "Paid" tile adds up the same payment rows that "Paid for this lot"
+lists (there is no separate paid total in the data). Nothing new is
+worked out.
+
+Edit lot / New lot: Products is now a big heading with
+"2 products · 2 pcs · ৳…" under it, a large search box, and each product
+is a card in a dark tray: photo, name + "Last bought ৳…", qty stepper,
+buying price, Month / Year, cost per piece ("550 + 16.67 other"), remove.
+The order is the same as before (newest on top). Every product added in
+this visit shows a small NEW tag until you save. The card you just added
+flashes blue once (1.5 s) and is scrolled into view only if it is off
+screen. With "reduce motion" switched on there is no flash, the NEW tag
+still shows. "Still owed" in the right-hand summary is a red box. Save lot
+is still the only orange thing on the screen.
+Products added from an Excel file flash too, but do not get the NEW tag
+(they were never in the "added in this visit" list; that is how the spec
+defines NEW).
+
+Files: src/styles/fix102-lot.css (new),
+src/components/admin/inventory/LotDetailView.tsx,
+src/components/admin/inventory/LotForm.tsx,
+src/components/admin/money/LotPayments.tsx (styling classes only),
+e2e/fix-95.spec.ts, e2e/fix-96.spec.ts, e2e/fix-102-screens.spec.ts (new),
+package.json (version).
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+None needed.
+
+======================================================================
+3. TESTS I CHANGED, AND WHY
+======================================================================
+- e2e/fix-95.spec.ts: the old test looked for the words "Just added" on
+  the newest product. The spec replaces that with a NEW tag on every
+  product added in this visit. The test now checks the NEW tag on both
+  products, and that only the newest one is marked as newest (data-new).
+  No number expectation changed.
+- e2e/fix-96.spec.ts: the test checked the order of the 7 sections on the
+  Lot view. The spec moves Other costs and Receipts up beside "Paid for
+  this lot", before Products. Only that list order changed.
+- e2e/fix-102-screens.spec.ts (new): takes the pictures and checks, at
+  each size and theme: no left stripes, only one orange thing, nothing
+  sticking out sideways, at 1280 px no label more than about 500 px from
+  its value, the field colour in dark mode really differs from the card,
+  the product name is not squeezed, the card stays inside its tray, and
+  the flash happens once and never comes back. It reads one real lot
+  only; its payments are made up in the browser. Nothing is saved.
+
+Checks run: npm run build (passed), npm run verify:quick with
+fix-95, fix-96, fix-102-screens and the older lot tests batch-38, 39, 41,
+45, 62: build OK, unit tests 1274/1274, e2e 60 passed, 20 skipped,
+2 failed. Both failures were the same check: on a phone, Qty and Buying
+price must share one row and Expiry and Cost the next (the Fix 95 phone
+design). My first phone card put them one under another. I fixed the
+card (not the tests), rebuilt, and re-ran batch-45, fix-95 and
+fix-102-screens: 16 passed, 1 failed. That 1 is "Lot page: L-000 has
+Edit and Delete..." in batch-45. It clicks a "More actions" menu that
+Fix 96 removed (Edit / Delete are buttons at the top now), and that menu
+is not on main either, so it fails on main too. It is not caused by this
+fix and I did not change it (see section 6). No full npm run verify, as
+asked.
+
+======================================================================
+4. SCREENSHOTS (reports/fix-102-screens/)
+======================================================================
+Lot view with a payment:      lot-view-paid-{1280,390}-{dark,light}.png
+Lot view with no payments:    lot-view-no-payments-{1280,390}-{dark,light}.png
+New lot, empty:               new-lot-empty-{1280,390}-{dark,light}.png
+Lot form, 2 products just added (NEW tags, flash mid-animation):
+                              lot-form-2-products-flash-{1280,390}-{dark,light}.png
+Edit lot of a real lot:       edit-lot-{1280,390}-{dark,light}.png
+The 2-products pictures are on the New lot page. It is the same form as
+Edit lot, and adding to a real lot's Edit page in a test is risky. The
+payment amounts on the Lot view pictures are made up in the browser.
+On the phone pictures the bottom menu bar shows in the middle of the
+page. That is only how a "whole page" screenshot draws a bar that is
+fixed to the bottom of the screen.
+
+======================================================================
+5. WHAT I COULD NOT FINISH
+======================================================================
+Nothing from the spec is left out. One change from the spec's exact CSS:
+the product card's column layout. The spec's one-row card is too wide for
+the form column on a PC (see 0.1). The card now follows its tray's width
+instead of the screen width. The look and content are the same.
+
+======================================================================
+6. WHAT I FOUND ALONG THE WAY
+======================================================================
+- e2e/batch-45.spec.ts "Lot page: L-000 has Edit and Delete like any
+  lot" is out of date since Fix 96: it looks for a "More actions" menu
+  that no longer exists. A small test-only fix (click the "Edit lot" /
+  "Delete lot" buttons at the top instead) would make it useful again.
+- package-lock.json still says version 1.85.10 (main too). Harmless, but
+  it no longer matches package.json.
+- The "Paid" tile on the Lot view only counts payments recorded on this
+  lot. Payments made to the supplier in general (not tied to a lot) are
+  not in it. That matches what the "Paid for this lot" section lists.
+
+======================================================================
+7. DESIGN DECISIONS
+======================================================================
+- Products card on a PC form: two rows (name + cost on top, inputs
+  underneath) instead of one squeezed row. The name stays readable.
+- Opening stock lot: the owed tile says "Still owed" (no supplier name).
+  The opening stock has no supplier.
+
+======================================================================
+8. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+- Phone Lot form (medium): each product card takes about a third of a
+  phone screen. With many products, a short "collapsed" card that
+  opens on tap would make long lots quicker to check.
+- Lot view tiles (small): the "Units left" tile could show a thin
+  progress bar of units sold, so you see at a glance how far a lot has
+  sold.
