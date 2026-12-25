@@ -46,13 +46,16 @@ export function decideResume(input: ResumeInput): string | null {
   const here = `${input.pathname}${input.search}`;
   if (input.saved === here || isNeverResume(input.saved)) return null;
 
+  // Fix 147: only a reload or a history restore resumes. A fresh launch
+  // (also of the installed app) always opens where the link points.
+  const restored = input.navType === 'reload' || input.navType === 'back_forward';
+  if (!restored) return null;
+
   const onAdminStart = input.pathname === '/admin' && input.search === '' && input.hash === '';
   if (onAdminStart) return input.saved.startsWith('/admin') ? input.saved : null;
 
   const onShopStart = input.pathname === '/' && input.search === '' && input.hash === '';
-  if (onShopStart && (input.standalone || input.navType === 'reload' || input.navType === 'back_forward')) {
-    return input.saved;
-  }
+  if (onShopStart) return input.saved.startsWith('/admin') ? null : input.saved;
   return null;
 }
 
