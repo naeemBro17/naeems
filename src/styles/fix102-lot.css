@@ -1,0 +1,115 @@
+/* Fix 102: Lot view compact, Edit / New lot readable in dark mode. Loaded
+   after fix95-lot.css and fix96-admin.css so it wins. Colours are the
+   approved mockup's; the small helpers at the end only place things. */
+
+/* Fix 102: no side stripe; plain section titles with a tiny colour mark */
+.f95-sec::before { content: none; display: none; }
+
+.f95 .f102-mark { display:inline-block; width:7px; height:7px; border-radius:2px;
+  background: var(--f95-acc, var(--f95-mut)); margin-right:8px; flex:none; }
+
+/* Dark mode fields: a step LIGHTER than the card, clearly bordered, bright text */
+.f95 { --f95-field:#1f2633; --f95-fieldline:#46516a; }
+:root[data-theme='light'] .f95 { --f95-field:#ffffff; --f95-fieldline:rgba(0,0,0,.18); }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) .f95 { --f95-field:#ffffff; --f95-fieldline:rgba(0,0,0,.18); }
+}
+.f95 .f95-field { border-width:1.5px; font-weight:600; font-size:15px; }
+.f95 .f95-field::placeholder { color:var(--f95-mut); font-weight:500; opacity:1; }
+.f95 .f95-field:focus, .f95 .f95-field:focus-visible {
+  outline:none; border-color:#5b8cff; box-shadow:0 0 0 3px rgba(91,140,255,.25); }
+.f95 .f95-label { font-size:12px; font-weight:700; color:var(--f95-fg); opacity:.78; }
+
+/* Clear highlights */
+.f95 .f102-owed { display:flex; justify-content:space-between; align-items:center; gap:12px;
+  background:rgba(255,107,107,.10); border:1px solid rgba(255,107,107,.38);
+  border-radius:10px; padding:9px 12px; }
+.f95 .f102-owed b { color:var(--f95-red); font-size:16px; font-weight:800; }
+.f95 .f102-ok { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 10px;
+  font-size:12px; font-weight:700; color:var(--f95-grn);
+  background:rgba(60,207,126,.10); border:1px solid rgba(60,207,126,.35); }
+
+/* ---------- Lot view (compact) ---------- */
+.f102-view { max-width:1180px; margin:0 auto; }
+.f102-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+.f102-tile { background:var(--f95-card); border:1px solid var(--f95-line); border-radius:12px; padding:12px 14px; min-width:0; }
+.f102-tile__l { font-size:12px; font-weight:600; color:var(--f95-mut); }
+.f102-tile__v { font-size:22px; font-weight:800; margin-top:2px; color:var(--f95-fg); overflow-wrap:anywhere; }
+.f102-tile__v small { font-size:14px; font-weight:600; color:var(--f95-mut); }
+.f102-tile--owed { background:rgba(255,107,107,.08); border-color:rgba(255,107,107,.38); }
+.f102-tile--owed .f102-tile__v { color:var(--f95-red); }
+.f102-grid2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin-bottom:12px; align-items:start; }
+.f102-view .f95-sec { margin-bottom:12px; padding:12px 14px; border-radius:14px; }
+.f102-grid2 > .f95-sec { margin-bottom:0; }
+.f102-view .f95-head { padding:0 0 8px; margin-bottom:8px; border-bottom:1px solid var(--f95-line); }
+.f102-view .f95-title { font-size:12px; letter-spacing:.09em; text-transform:uppercase; color:var(--f95-mut); }
+.f102-view .f95-icon { display:none; }
+.f102-kv { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:18px; }
+.f102-view .f96-row { padding:7px 0; border-top:0; border-bottom:1px dashed var(--f95-line); }
+.f102-view .f96-prod, .f102-view .f96-pad, .f102-view .f96-empty, .f102-view .f96-ok, .f102-view .f96-bad { padding-left:0; padding-right:0; }
+.f102-view .f96-btn--wide { width:100%; margin:10px 0 0; }
+
+@media (max-width: 820px) {
+  .f102-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .f102-grid2, .f102-kv { grid-template-columns:minmax(0,1fr); }
+}
+
+/* ---------- Edit / New lot: Products = big heading + dark tray (sample B) ---------- */
+.f95-sec.f95-sec--products.f102-products { background:transparent; border:0; padding:4px 0; }
+.f102-products .f102-ptitle { font-size:22px; font-weight:800; margin:0; color:var(--f95-fg); }
+.f102-products .f102-pmeta { color:var(--f95-mut); margin:2px 0 10px; font-size:13px; }
+.f102-products .f102-search .f95-field { padding:15px 16px; font-size:16px; }
+.f102-tray { background:#0a0d12; border:1px solid var(--f95-line); border-radius:14px; padding:10px; margin-top:10px; display:grid; gap:8px; }
+:root[data-theme='light'] .f102-tray { background:#eef0f4; }
+@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) .f102-tray { background:#eef0f4; } }
+.f102-pcard { position:relative; display:grid; grid-template-columns:44px minmax(0,1fr) auto auto auto auto auto;
+  gap:12px; align-items:center; padding:10px 12px; border-radius:12px;
+  background:var(--f95-card); border:1px solid var(--f95-fieldline); }
+.f102-pcard__name { font-weight:700; min-width:0; overflow-wrap:anywhere; }
+.f102-pcard__sub { color:var(--f95-mut); font-size:12px; }
+.f102-pcard__cost { text-align:right; min-width:96px; }
+.f102-new { position:absolute; top:-8px; left:12px; background:#e9edf5; color:#111; font-size:10px;
+  font-weight:800; letter-spacing:.08em; padding:2px 7px; border-radius:5px; }
+.f102-pcard::after { content:""; position:absolute; inset:-1px; border-radius:12px; border:2px solid #5b8cff;
+  background:rgba(91,140,255,.14); opacity:0; pointer-events:none; }
+.f102-pcard.is-flash::after { animation:f102-flash 1.5s ease-out 1; }
+@keyframes f102-flash { 0%{opacity:0} 12%{opacity:1} 100%{opacity:0} }
+@media (prefers-reduced-motion: reduce) { .f102-pcard.is-flash::after { animation:none; } }
+@media (max-width: 760px) {
+  .f102-pcard { grid-template-columns:44px minmax(0,1fr); }
+  .f102-pcard > :nth-child(n+3) { grid-column:1 / -1; }
+}
+
+/* ---------- layout helpers (Fix 102: placing only, no new colours) ---------- */
+
+/* Lot view: rows and lists run inside the section's own padding. */
+.f102-view .f96-filters, .f102-view .f96-move { padding-left:0; padding-right:0; }
+.f102-view .f96-prod:first-of-type, .f102-view .f96-filters + .f96-move { border-top:0; }
+.f102-view .f102-ok { margin:10px 0 0; }
+.f102-view .f102-owed { margin-top:8px; }
+.f102-view .f96-bad { padding-top:10px; padding-bottom:0; }
+.f102-stack { display:grid; gap:12px; min-width:0; }
+.f102-stack > .f95-sec { margin-bottom:0; }
+
+/* Payment rows from LotPayments keep their own class too. */
+.f95 .form-input.f95-field { background:var(--f95-field); border-style:solid; border-color:var(--f95-fieldline); color:var(--f95-fg); }
+
+/* Edit / New lot: Products title row, and the card's columns. */
+.f102-phead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.f102-phead .f95-head__end { margin-left:auto; }
+.f102-pcard .f95-cell-label { display:block; font-size:11px; color:var(--f95-mut); margin-bottom:4px; }
+.f102-pcard .f95-name__sub { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.f102-pcard__qty { width:118px; }
+.f102-pcard__price { width:132px; }
+.f102-pcard__exp { width:168px; }
+.f102-pcard .f95-thumb { width:44px; height:44px; flex-basis:44px; }
+.f102-foot { display:flex; justify-content:space-between; align-items:center; padding:12px 4px 0; font-size:13px; }
+.f102-foot b { font-size:15px; }
+.f102-tray .f95-empty { padding:16px 8px; }
+.f95-sum .f102-owed { margin-bottom:6px; font-size:13px; }
+@media (max-width: 760px) {
+  .f102-pcard { grid-template-columns:44px minmax(0,1fr) 28px; }
+  .f102-pcard > .f95-x { grid-column:3; grid-row:1; }
+  .f102-pcard__qty, .f102-pcard__price, .f102-pcard__exp { width:auto; }
+  .f102-pcard__cost { text-align:left; }
+}

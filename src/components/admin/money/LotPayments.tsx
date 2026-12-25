@@ -65,7 +65,7 @@ export function LotPaymentRows({
     <div className="inv-stack" data-testid="lot-pay-rows">
       {drafts.map((d) => (
         <div key={d.key} className="money-payrow">
-          <select className="form-input" value={d.accountId} onChange={(e) => set(d.key, { accountId: e.target.value })} aria-label="Paid from account">
+          <select className="form-input f95-field" value={d.accountId} onChange={(e) => set(d.key, { accountId: e.target.value })} aria-label="Paid from account">
             <option value="">Account…</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -73,8 +73,8 @@ export function LotPaymentRows({
               </option>
             ))}
           </select>
-          <input className="form-input" inputMode="decimal" value={d.amount} onChange={(e) => set(d.key, { amount: e.target.value })} placeholder="৳" aria-label="Amount paid" />
-          <input className="form-input" type="date" value={d.date} max={dhakaToday()} onChange={(e) => set(d.key, { date: e.target.value })} aria-label="Date paid" />
+          <input className="form-input f95-field" inputMode="decimal" value={d.amount} onChange={(e) => set(d.key, { amount: e.target.value })} placeholder="৳" aria-label="Amount paid" />
+          <input className="form-input f95-field" type="date" value={d.date} max={dhakaToday()} onChange={(e) => set(d.key, { date: e.target.value })} aria-label="Date paid" />
           <button type="button" className="adm-btn adm-btn--ghost" onClick={() => onChange(drafts.filter((x) => x.key !== d.key))} aria-label="Remove this payment">
             Remove
           </button>
@@ -184,7 +184,7 @@ export function LotPaymentsBody({ pay, isOpening }: { pay: LotPaymentsState; isO
               </div>
             ))
           )}
-          <div className="f96-row">
+          <div className={data.owed > 0 ? 'f102-owed' : 'f96-row'}>
             <span className="f96-k">Still owed to the supplier</span>
             <b className={`f96-v${data.owed > 0 ? ' f96-v--owed' : ''}`} data-testid="lot-owed">
               {moneyText(data.owed)}
