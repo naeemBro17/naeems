@@ -646,7 +646,7 @@ test('Part 5: shop — every field and button: tap shows no box, keyboard shows 
     { name: 'Shop: bottom nav', open: goto('/', (p) => p.locator('.b71-nav a').first()) },
     { name: 'Shop: Search page field', open: goto('/search', (p) => p.locator('.search-bar__input').first()) },
     { name: 'Shop: cart quantity stepper', open: goto('/cart', (p) => p.getByRole('button', { name: /^Increase quantity of/ }).first()) },
-    { name: 'Shop: checkout field', open: goto('/checkout/delivery', (p) => p.locator('.form-input').first()) },
+    { name: 'Shop: checkout field', open: goto('/checkout/delivery', (p) => p.locator('#delivery-name')) },
     {
       // Batch 67: the field opens from the "Add a promo code" row.
       name: 'Shop: promo code field',

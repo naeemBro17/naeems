@@ -1,0 +1,149 @@
+/* Fix 149: the Delivery Details page (/checkout/delivery), approved design
+   "delivery-details-new-design.html". Everything is scoped under .dd, so
+   nothing else on the site changes. Dark tokens follow the shop's switch
+   (tokens.css): the chosen theme, else the phone's setting. */
+.dd{
+  --dd-bg:#f3f3f5;--cell:#fff;--edge:#d3d4da;--fg:#111114;--mut:#62646d;--off:#8b8d96;--bar:#d3d4da;
+  --pick:#ffe9df;--onpick:#111114;--onpickmut:#8f3c17;--pickline:#ff7a45;--step:#ff7a45;--err:#c62f25;
+  background:var(--dd-bg);color:var(--fg);min-height:100%;
+  font-family:inherit;-webkit-tap-highlight-color:transparent;
+}
+:root[data-theme='dark'] .dd{
+  --dd-bg:#000;--cell:#1b1b1e;--edge:#3b3c43;--fg:#fff;--mut:#a5a7b0;--off:#74767f;--bar:#33343a;
+  --pick:#3a1d10;--onpick:#fff;--onpickmut:#ffb797;--err:#ff7b72;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme='light']) .dd{
+    --dd-bg:#000;--cell:#1b1b1e;--edge:#3b3c43;--fg:#fff;--mut:#a5a7b0;--off:#74767f;--bar:#33343a;
+    --pick:#3a1d10;--onpick:#fff;--onpickmut:#ffb797;--err:#ff7b72;
+  }
+}
+.dd *{box-sizing:border-box}
+.dd button,.dd input,.dd select,.dd textarea{font:inherit;color:inherit}
+.dd button{touch-action:manipulation}
+.dd main{padding:18px 16px 16px;display:grid;gap:14px}
+.dd .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:20px 16px 0;list-style:none;margin:0}
+.dd .steps li{position:relative;padding-top:8px;font-size:13px;font-weight:600;color:var(--mut)}
+.dd .steps s{position:absolute;left:0;right:0;top:0;height:3px;background:var(--bar);border-radius:3px;overflow:hidden;text-decoration:none}
+.dd .steps s i{display:block;height:100%;background:var(--step,var(--fg));transform-origin:left;transform:scaleX(var(--p,1));transition:transform .5s cubic-bezier(.3,.8,.3,1)}
+.dd .steps .now{color:var(--fg);font-weight:700}
+.dd .van{position:absolute;left:0;top:-17px;color:var(--fg);transition:transform .5s cubic-bezier(.3,.8,.3,1)}
+.dd .van svg{display:block}
+.dd .go{position:sticky;bottom:0;margin-top:auto;padding:10px 16px max(16px,env(safe-area-inset-bottom));background:var(--dd-bg)}
+.dd .go button{position:relative;width:100%;height:52px;border:0;border-radius:16px;background:#ff7a45;color:#fff;font-size:16px;font-weight:800;cursor:pointer;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.dd .go button:active{transform:scale(.98)}
+.dd .go button::after{content:"";position:absolute;inset:-2px;border-radius:inherit;border:2px solid #ff7a45;opacity:0;pointer-events:none}
+.dd .go button.pulse::after{animation:dd-ring .9s ease-out 1}
+.dd .go button:focus-visible,.dd .back:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.dd .lnk.del{color:var(--err)}
+.dd .err{font-size:13px;font-weight:600;color:var(--err)}
+@media(prefers-reduced-motion:reduce){.dd *,.dd *::before,.dd *::after{animation:none!important;transition:none!important}}
+
+.dd .hd h2{font-size:24px;line-height:1.2;font-weight:800;letter-spacing:-.02em}
+.dd .hd p{margin-top:4px;font-size:15px;color:var(--mut);font-weight:500}
+.dd .hd.sw{animation:dd-fade .35s both}
+.dd .zones{display:grid;grid-template-columns:1fr 1fr;gap:10px;border:0;padding:0;min-width:0}
+.dd .zone{position:relative;display:block;cursor:pointer}
+.dd .zone input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.dd .zone span{display:block;background:var(--cell);border-radius:18px;padding:14px 16px 13px;box-shadow:inset 0 0 0 1px var(--edge)}
+.dd .zone small{display:block;font-size:14px;font-weight:600;color:var(--mut)}
+.dd .zone b{display:block;font-size:27px;line-height:1.2;font-weight:800;letter-spacing:-.02em;margin-top:3px;font-variant-numeric:tabular-nums}
+.dd .zone input:checked+span{background:var(--pick);color:var(--onpick);box-shadow:inset 0 0 0 2px var(--pickline,transparent);animation:dd-pop .4s cubic-bezier(.3,1.5,.5,1)}
+.dd .zone input:checked+span small{color:var(--onpickmut)}
+.dd .zone input:focus-visible+span{outline:2px solid var(--fg);outline-offset:3px}
+.dd .block{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--edge);border:1px solid var(--edge);border-radius:18px;overflow:hidden}
+.dd .c{position:relative;background:var(--cell);grid-column:1/-1;min-width:0;display:block}
+.dd .c.h{grid-column:auto}
+.dd .c>i{position:absolute;left:16px;top:11px;font-style:normal;font-size:13px;font-weight:600;color:var(--mut);pointer-events:none}
+.dd .c input,.dd .c select,.dd .c textarea{display:block;width:100%;border:0;background:none;outline:0;padding:31px 16px 12px;font-size:17px;line-height:23px;font-weight:600;appearance:none;-webkit-appearance:none;border-radius:0;text-overflow:ellipsis}
+.dd .c select{padding-right:36px;cursor:pointer}
+.dd .c textarea{height:92px;resize:none}
+.dd .c select.none{color:var(--mut);font-weight:500}
+.dd .c select option{color:#111;background:#fff}
+.dd .c>svg{position:absolute;right:14px;bottom:15px;pointer-events:none;color:var(--mut)}
+.dd .c:has(:disabled)>i,.dd .c select:disabled{color:var(--off);opacity:1}
+.dd .c:has(:disabled)>svg{opacity:.35}
+.dd .c:focus-within{box-shadow:inset 0 0 0 2px var(--fg);z-index:1}
+.dd .c.bad{box-shadow:inset 0 0 0 2px var(--err);z-index:1}
+.dd .c.bad>i{color:var(--err)}
+.dd .block .c:first-child{border-radius:17px 17px 0 0}
+.dd .block .c:last-child{border-radius:0 0 17px 17px}
+.dd .tick{position:absolute;right:14px;top:12px;width:22px;height:22px;border-radius:50%;background:var(--fg);color:var(--bg);display:grid;place-items:center;transform:scale(.3);opacity:0;transition:transform .35s cubic-bezier(.3,1.7,.5,1),opacity .2s;pointer-events:none}
+.dd .c.ok .tick{transform:none;opacity:1}
+.dd .phrow{display:flex}
+.dd .cc{position:relative;flex:none;display:flex;align-items:center;gap:4px;padding:31px 8px 12px 16px;font-size:17px;line-height:23px;font-weight:700;cursor:pointer}
+.dd .cc svg{color:var(--mut)}
+.dd .cc select{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;cursor:pointer}
+.dd .cc::after{content:"";position:absolute;right:0;top:26px;bottom:10px;width:1px;background:var(--edge)}
+.dd .phrow input{flex:1;min-width:0;padding-left:12px;padding-right:44px}
+.dd .save{display:grid;gap:8px}
+.dd .save>b{font-size:13px;font-weight:600;color:var(--mut)}
+.dd .chips{display:flex;gap:8px;flex-wrap:wrap}
+.dd .chip{position:relative}
+.dd .chip input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.dd .chip span{display:flex;align-items:center;gap:7px;height:42px;padding:0 16px 0 13px;border-radius:999px;background:var(--cell);box-shadow:inset 0 0 0 1px var(--edge);font-weight:600;font-size:15px;transition:transform .25s}
+.dd .chip input:checked+span{background:var(--fg);color:var(--bg);box-shadow:none;transform:scale(1.03)}
+.dd .chip input:focus-visible+span{outline:2px solid var(--fg);outline-offset:2px}
+.dd .lnk{background:none;border:0;padding:6px 0;color:var(--fg);font-weight:700;font-size:15px;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:4px}
+.dd .cards{display:grid;gap:10px}
+.dd .ad{position:relative;display:block;cursor:pointer}
+.dd .ad>input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;z-index:1}
+.dd .adc{display:grid;gap:3px;background:var(--cell);border-radius:18px;padding:14px 16px 15px;box-shadow:inset 0 0 0 1px var(--edge);transition:transform .25s}
+.dd .ad>input:checked+.adc{box-shadow:inset 0 0 0 2px var(--pickline,var(--fg));animation:dd-pop .4s cubic-bezier(.3,1.5,.5,1)}
+.dd .ad>input:focus-visible+.adc{outline:2px solid var(--fg);outline-offset:3px}
+.dd .adc .t{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.dd .adc .lab{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.dd .adc .rd{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--edge);display:grid;place-items:center;color:var(--bg)}
+.dd .adc .rd svg{transform:scale(0);transition:transform .3s cubic-bezier(.3,1.7,.5,1)}
+.dd .ad>input:checked+.adc .rd{background:var(--fg);box-shadow:none}
+.dd .ad>input:checked+.adc .rd svg{transform:none}
+.dd .adc b{font-size:17px;font-weight:700}
+.dd .adc span.s{font-size:15px;color:var(--mut);font-weight:500}
+.dd .adc p{font-size:15px;line-height:1.4;font-weight:500;margin-top:2px}
+.dd .adc .ed{position:relative;z-index:2;justify-self:start;margin-top:6px;background:none;border:0;padding:4px 0;font-weight:700;font-size:14px;color:var(--fg);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.dd .add{display:flex;align-items:center;justify-content:center;gap:8px;height:54px;border-radius:18px;border:1.5px dashed var(--edge);background:none;font-weight:700;font-size:16px;cursor:pointer}
+.dd .add:active{transform:scale(.98)}
+.dd .in>*{animation:dd-up .45s both}
+.dd .in>*:nth-child(2){animation-delay:.05s}
+.dd .in>*:nth-child(3){animation-delay:.1s}
+.dd .in>*:nth-child(4){animation-delay:.15s}
+.dd .in>*:nth-child(5){animation-delay:.2s}
+@keyframes dd-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes dd-fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes dd-pop{0%{transform:scale(.96)}100%{transform:scale(1)}}
+@keyframes dd-ring{from{opacity:.75;transform:scale(1)}to{opacity:0;transform:scale(1.07)}}
+.dd .nudge{animation:dd-fade .4s both}
+.dd .zone span,.dd .adc,.dd .chip span{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.dd .zone input:active+span,.dd .ad>input:active+.adc,.dd .chip input:active+span{transform:scale(.97)}
+.dd .add:active,.dd .back:active,.dd .lnk:active{transform:scale(.97)}
+.dd .c .pk{display:block;width:100%;border:0;background:none;outline:0;padding:31px 36px 12px 16px;font-size:17px;line-height:23px;font-weight:600;text-align:left;border-radius:0;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit;font-family:inherit}
+.dd .c .pk.none{color:var(--mut);font-weight:500}
+.dd .c .pk:disabled{color:var(--off);cursor:default}
+
+/* ---- Fitting the design onto the shop's own parts ---- */
+/* The tick and radio badge colour (the design's --bg is the page colour). */
+.dd{--bg:var(--dd-bg)}
+.dd h2,.dd p{margin:0}
+/* The site's header sits on the page colour. */
+.dd .detail-header{background:var(--dd-bg)}
+.dd .detail-header__back{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.dd .detail-header__back:active{transform:scale(.97)}
+/* The shop's stepper (CheckoutProgressBar) drawn as the design's bars:
+   its steps are spans, not list items. */
+.dd .steps.checkout-stepper{display:grid;align-items:stretch;font-size:13px}
+.dd .steps .checkout-stepper__step{display:block;position:relative;padding-top:8px;font-size:13px;font-weight:600;color:var(--mut);white-space:nowrap}
+.dd .steps .checkout-stepper__step.now{color:var(--fg);font-weight:700}
+/* Orange only on the Delivery fill; Cart (done) stays neutral. */
+.dd .steps .checkout-stepper__step--done s i{background:var(--fg)}
+/* Keyboard focus: the cell's own inset ring, no second outline around it. */
+.dd .c.focus-host:focus-within{outline:none}
+.dd .c .pk:focus-visible,.dd .c input:focus-visible,.dd .c textarea:focus-visible,.dd .cc select:focus-visible{outline:none}
+/* The shop already has a .chip (category filters, app.css): none of its
+   box, colours or press pulse here; the design draws the inner span. */
+.dd .chips .chip{flex-shrink:0;padding:0;border:0;border-radius:999px;background:none;color:inherit;font-size:inherit;font-weight:inherit;white-space:nowrap;animation:none;transform:none}
+/* The card's "pop" (a transform) would put the card, and its Edit button,
+   under the invisible radio for that moment. The card sits above the radio
+   but lets taps through to it; only Edit catches its own taps. */
+.dd .ad>.adc{position:relative;z-index:2;pointer-events:none}
+.dd .adc .ed{pointer-events:auto}
+.dd .delivery-wait{display:grid;place-items:center;padding:24px 0}

@@ -1,0 +1,32 @@
+/* Fix 149 Part B: the admin's upload boxes (components/admin/FileDropArea).
+   On a computer a file can be dropped on the box or the box clicked; on a
+   phone the whole box is one tap area. Neutral colours only: the admin's
+   own tokens (admin.css), with plain fallbacks where a box opens outside
+   the .adm panel. Only transform and opacity animate. */
+.file-drop{position:relative;display:block;cursor:pointer;border-radius:12px;outline:none;color:var(--adm-text,inherit);transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.file-drop:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.file-drop--disabled{cursor:default;opacity:.6}
+.file-drop--over{box-shadow:inset 0 0 0 2px currentColor}
+.file-drop--over::after{content:"Drop to upload";position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;background:rgba(0,0,0,.55);color:#fff;font-weight:700;font-size:15px;pointer-events:none;animation:fd-fade .15s both}
+.file-drop--wrong{box-shadow:inset 0 0 0 2px var(--adm-red-text,#c62f25)}
+.file-drop__hint{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 12px;font-size:13px;font-weight:600;color:var(--adm-muted,inherit);opacity:.9}
+.file-drop__click{display:none}
+.file-drop__tap{display:inline}
+@media (hover:hover) and (pointer:fine){.file-drop__tap{display:none}.file-drop__click{display:inline}}
+.file-drop__wrong{width:100%;text-align:center;color:var(--adm-red-text,#c62f25)}
+.file-drop:active:not(.file-drop--disabled){transform:scale(.99)}
+@keyframes fd-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.file-drop,.file-drop *{animation:none!important;transition:none!important}}
+
+/* Boxes that already had their own drop area: the shared box takes over
+   the old look's frame, so the frame is not drawn twice. */
+.file-drop.image-uploader__drop{border:2px dashed var(--color-border-strong);border-radius:var(--radius-md);color:var(--color-text-muted)}
+.file-drop.image-uploader__drop .image-uploader__dropzone{border:0;padding-bottom:0;cursor:inherit;background:none}
+
+/* The single-picture field (AdminImagePicker): the picture with the hint
+   under it, beside its buttons. */
+.file-drop.admin-image-picker__drop{flex-shrink:0;display:flex;flex-direction:column;align-items:center;max-width:170px}
+.file-drop.admin-image-picker__drop .file-drop__hint{padding:6px 4px 0;font-size:12px;text-align:center}
+/* Settings / account intro picture (expert-photo-uploader). */
+.file-drop.photo-drop{flex-shrink:0;display:flex;flex-direction:column;align-items:center;max-width:180px}
+.file-drop.photo-drop .file-drop__hint{padding:6px 4px 0;font-size:12px;text-align:center}

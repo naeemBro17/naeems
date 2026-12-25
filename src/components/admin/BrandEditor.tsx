@@ -6,6 +6,7 @@ import { formatDhakaTime } from '../../lib/staff';
 import { AdminIcon } from './ui/AdminIcon';
 import { BrandLogoImage, brandCardStyle, useBrandLogo } from '../viewer/BrandLogo';
 import type { Brand } from '../../types';
+import { FileDropArea } from './FileDropArea';
 
 interface BrandEditorProps {
   /** null = a new brand. */
@@ -118,10 +119,14 @@ function MediaField({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; warn: boolean } | null>(null);
 
-  const choose = async (e: ChangeEvent<HTMLInputElement>) => {
+  const choose = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) void chooseFile(file);
+  };
+
+  // Fix 149: a chosen, dropped or tapped-in file all end here.
+  const chooseFile = async (file: File) => {
     const problem = checkMediaFile(kind, file);
     if (problem) {
       setError(problem);
@@ -156,6 +161,7 @@ function MediaField({
     <div className="form-field adm-media-field">
       <span className="form-label">{label}</span>
       <p className="form-helper adm-media-field__help">{help}</p>
+      <FileDropArea accept={accept} disabled={busy} onFiles={(files) => void chooseFile(files[0])} label={`Upload ${label.toLowerCase()}`}>
       <div className={`adm-media-field__box adm-media-field__box--${kind}`}>
         {value ? (
           isVideo ? (
@@ -180,6 +186,7 @@ function MediaField({
           </span>
         )}
       </div>
+      </FileDropArea>
       <div className="adm-media-field__actions">
         <button type="button" className="adm-btn adm-btn--ghost adm-btn--sm" disabled={busy} onClick={() => inputRef.current?.click()}>
           {value ? 'Replace' : 'Upload'}
@@ -195,7 +202,7 @@ function MediaField({
         type="file"
         accept={accept}
         className="visually-hidden"
-        onChange={(e) => void choose(e)}
+        onChange={choose}
         aria-label={label}
         data-testid={`${testId}-input`}
       />

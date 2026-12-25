@@ -25,6 +25,8 @@ import './styles/batch75-1.css';
 import './styles/orderStatus.css';
 // Fix 91: FOLLOW US in the shop footer.
 import './styles/fix91-footer.css';
+// Fix 149: the Delivery Details page (all under .dd).
+import './styles/fix149-delivery.css';
 // Fix 72.1: last, after app.css (App.tsx's own stylesheets load before it).
 import './styles/fix72-1.css';
 
