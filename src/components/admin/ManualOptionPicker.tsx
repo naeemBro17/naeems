@@ -50,7 +50,7 @@ function PhotoRow({
         {...(optionId ? { id: optionId, role: 'option', 'aria-selected': selected, tabIndex: -1 } : {})}
       >
         <span className="nord-thumb nord-thumb--sm">
-          {thumb ? <img src={thumb} alt="" width={44} height={44} loading="lazy" decoding="async" /> : <BottleIcon />}
+          {thumb ? <img loading="lazy" src={thumb} alt="" width={44} height={44} decoding="async" /> : <BottleIcon />}
         </span>
         <span className="f96-res-main">
           <span className="f96-res-name">{single ? single.label : group.name}</span>
@@ -90,7 +90,7 @@ function PhotoRow({
       {...(optionId ? { id: optionId, role: 'option', 'aria-selected': selected, tabIndex: -1 } : {})}
     >
       <span className="nord-thumb">
-        {thumb ? <img src={thumb} alt="" width={52} height={52} loading="lazy" decoding="async" /> : <BottleIcon />}
+        {thumb ? <img loading="lazy" src={thumb} alt="" width={52} height={52} decoding="async" /> : <BottleIcon />}
       </span>
       <span className="nord-res__main">
         <span className="nord-res__name">{single ? single.label : group.name}</span>

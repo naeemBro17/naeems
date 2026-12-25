@@ -37,7 +37,7 @@ function DragGlyph() {
 export function BrandThumb({ brand }: { brand: Pick<Brand, 'name' | 'logo_url'> }) {
   return (
     <span className="adm-brand-thumb">
-      {brand.logo_url ? <img src={brand.logo_url} alt="" loading="lazy" /> : <span>{brand.name.slice(0, 2).toUpperCase()}</span>}
+      {brand.logo_url ? <img loading="lazy" src={brand.logo_url} alt="" /> : <span>{brand.name.slice(0, 2).toUpperCase()}</span>}
     </span>
   );
 }

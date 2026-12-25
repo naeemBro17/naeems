@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { Action } from '@remix-run/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHUNK_RELOAD_WINDOW_MS, claimChunkReload, installChunkReload, isMissingChunkError } from './chunkReload';
@@ -95,5 +97,35 @@ describe('Fix 101 Part 2 — reload once for a code file gone after a deploy', (
     expect(isMissingChunkError(new Error('error loading dynamically imported module'))).toBe(true);
     expect(isMissingChunkError(new Error('Network request failed'))).toBe(false);
     expect(isMissingChunkError(undefined)).toBe(false);
+  });
+});
+
+describe('Fix 101 Part 1 — "lazy" reaches the browser before the photo address', () => {
+  // React sets an <img>'s attributes in the order they are written. With
+  // src first, Chrome starts downloading at once whenever the page is fast
+  // (a second visit, code already on the phone) and only then sees
+  // loading="lazy": a reload of /shop downloaded all ~145 card photos
+  // (~2.3 MB) instead of the ~22 on screen. loading= must come before src=.
+  it('every <img> in src/ that has loading= writes it before src=', () => {
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (path.endsWith('.tsx')) {
+          const text = readFileSync(path, 'utf8');
+          for (const match of text.matchAll(/<img\b([\s\S]*?)\/>/g)) {
+            const body = match[1];
+            const src = body.search(/\ssrc=/);
+            const loading = body.search(/\sloading=/);
+            if (src !== -1 && loading !== -1 && src < loading) {
+              offenders.push(`${path}:${text.slice(0, match.index).split('\n').length}`);
+            }
+          }
+        }
+      }
+    };
+    walk('src');
+    expect(offenders).toEqual([]);
   });
 });

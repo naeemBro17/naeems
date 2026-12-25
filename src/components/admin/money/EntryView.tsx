@@ -208,7 +208,7 @@ export function EntryView({ entryId, onBack }: { entryId: string; onBack: () => 
           Added by {row.created_by_username ?? '—'}
           {row.updated_by_username ? ` · changed by ${row.updated_by_username}` : ''}
         </p>
-        {bill && <img src={bill} alt="Bill photo" className="money-bill" loading="lazy" />}
+        {bill && <img loading="lazy" src={bill} alt="Bill photo" className="money-bill" />}
         {WHERE_CHANGED[row.type] && <p className="inv-muted">{WHERE_CHANGED[row.type]}</p>}
         {editable && !editing && (
           <button type="button" className="adm-btn" onClick={startEdit} data-testid="money-entry-edit">

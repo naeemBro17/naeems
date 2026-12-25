@@ -500,11 +500,11 @@ function DetailContent({
                   {(['sharp', 'soft'] as const).map((layer) => (
                     <img
                       key={layer}
+                      loading={index === 0 ? 'eager' : 'lazy'}
                       src={url}
                       alt=""
                       {...protectedImageProps}
                       className={`product-detail__mirror-img product-detail__mirror-img--${layer} ${PROTECTED_IMAGE_CLASS}`}
-                      loading={index === 0 ? 'eager' : 'lazy'}
                     />
                   ))}
                 </span>
@@ -520,11 +520,11 @@ function DetailContent({
             {images.map((url, index) => (
               <img
                 key={url}
+                loading={index === 0 ? 'eager' : 'lazy'}
                 src={url}
                 alt={`${product.name}, image ${index + 1}`}
                 {...protectedImageProps}
                 className={`product-detail__image ${PROTECTED_IMAGE_CLASS}`}
-                loading={index === 0 ? 'eager' : 'lazy'}
               />
             ))}
           </div>

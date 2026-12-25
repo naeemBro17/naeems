@@ -68,7 +68,7 @@ function WishCard({ product }: { product: ProductListItem }) {
   return (
     <li className="wish-card" data-testid="wish-card">
       <Link to={productPath(product)} className="wish-card__photo" aria-label={product.name}>
-        {image ? <img src={image} alt="" loading="lazy" decoding="async" width={96} height={96} /> : <span className="wish-card__photo-empty" />}
+        {image ? <img loading="lazy" src={image} alt="" decoding="async" width={96} height={96} /> : <span className="wish-card__photo-empty" />}
       </Link>
       <div className="wish-card__body">
         <div className="wish-card__top">

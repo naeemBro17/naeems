@@ -131,7 +131,7 @@ export function SideCartRoutine({
               return (
                 <div key={product.id} className="b72-rc" data-testid="side-cart-routine-card">
                   <a href={productPath(product)} className="b72-rc__img" onClick={(e) => openPick(e, product)} tabIndex={-1} aria-hidden="true">
-                    {image ? <img src={image} alt="" width={44} height={44} loading="lazy" decoding="async" /> : <PlaceholderIcon />}
+                    {image ? <img loading="lazy" src={image} alt="" width={44} height={44} decoding="async" /> : <PlaceholderIcon />}
                   </a>
                   <p>
                     <em>{label}</em>

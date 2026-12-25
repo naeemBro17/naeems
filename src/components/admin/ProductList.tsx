@@ -593,7 +593,7 @@ export function ProductList() {
                 </span>
                 <span className="adm-lrow__thumb">
                   {cover ? (
-                    <img src={cover} alt="" loading="lazy" decoding="async" />
+                    <img loading="lazy" src={cover} alt="" decoding="async" />
                   ) : (
                     <AdminIcon name="products" />
                   )}

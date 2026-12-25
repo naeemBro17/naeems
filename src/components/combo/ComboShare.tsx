@@ -100,7 +100,7 @@ export function ComboThumbs({ lines, size = 'md' }: { lines: readonly LiveComboL
     <span className={`combo-thumbs combo-thumbs--${size}`} data-testid="combo-thumbs">
       {shown.map((line) => (
         <span key={line.key} className="combo-thumbs__item">
-          {line.thumb ? <img src={line.thumb} alt="" width={56} height={56} loading="lazy" decoding="async" /> : null}
+          {line.thumb ? <img loading="lazy" src={line.thumb} alt="" width={56} height={56} decoding="async" /> : null}
         </span>
       ))}
       {lines.length > shown.length && <span className="combo-thumbs__more">+{lines.length - shown.length}</span>}

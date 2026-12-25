@@ -162,7 +162,7 @@ export function ComboPage() {
                 <li key={line.key} className={`combo-row${line.available ? '' : ' combo-row--out'}`} data-testid="combo-row">
                   <Link to={productPath(line.product)} className="combo-row__link">
                     <span className="combo-row__photo">
-                      {line.thumb ? <img src={line.thumb} alt="" width={64} height={64} loading="lazy" decoding="async" /> : null}
+                      {line.thumb ? <img loading="lazy" src={line.thumb} alt="" width={64} height={64} decoding="async" /> : null}
                     </span>
                     <span className="combo-row__body">
                       <span className="combo-row__name">

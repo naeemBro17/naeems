@@ -158,7 +158,7 @@ export function AccountHome({
             <div className="b68-lm">
               <div className="b68-thumbs" aria-hidden="true">
                 {latestItems.slice(0, 3).map((item) => (
-                  <span key={item.id}>{item.image_url && <img src={item.image_url} alt="" loading="lazy" decoding="async" />}</span>
+                  <span key={item.id}>{item.image_url && <img loading="lazy" src={item.image_url} alt="" decoding="async" />}</span>
                 ))}
               </div>
               <div>

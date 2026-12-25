@@ -92,7 +92,7 @@ export function VariantPickerSheet({
       <div className="variant-picker">
         <div className="variant-picker__head">
           <div className="variant-picker__thumb">
-            {image && <img src={image} alt="" width={72} height={72} loading="lazy" decoding="async" />}
+            {image && <img loading="lazy" src={image} alt="" width={72} height={72} decoding="async" />}
           </div>
           <div className="variant-picker__summary">
             <p className="variant-picker__name">{product.name}</p>

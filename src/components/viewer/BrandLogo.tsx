@@ -139,11 +139,11 @@ export function BrandLogoImage({ view, className, width, height, alt = '', lazy 
   return (
     <img
       className={className}
+      loading={lazy ? 'lazy' : undefined}
       src={view.src}
       alt={alt}
       width={width}
       height={height}
-      loading={lazy ? 'lazy' : undefined}
       decoding="async"
       onError={onError}
       data-logo-tone={view.tone}

@@ -13,7 +13,7 @@ export function ReviewCard({ review }: { review: Review }) {
     <article className="exp-review">
       <div className="exp-review__top">
         <span className="exp-review__avatar" aria-hidden="true">
-          {review.photo_url ? <img src={review.photo_url} alt="" loading="lazy" decoding="async" /> : initial}
+          {review.photo_url ? <img loading="lazy" src={review.photo_url} alt="" decoding="async" /> : initial}
         </span>
 
         <div className="exp-review__who">

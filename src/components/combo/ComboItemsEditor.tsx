@@ -84,7 +84,7 @@ export function ComboItemsEditor({
             const status = comboLineStatus(line);
             return (
               <li key={line.key} className="combo-edit__row" data-testid="combo-edit-row">
-                <span className="combo-edit__thumb">{line.thumb ? <img src={line.thumb} alt="" width={44} height={44} loading="lazy" /> : null}</span>
+                <span className="combo-edit__thumb">{line.thumb ? <img loading="lazy" src={line.thumb} alt="" width={44} height={44} /> : null}</span>
                 <span className="combo-edit__main">
                   <span className="combo-edit__name">{line.product.name}</span>
                   {line.optionLabel && <span className="combo-edit__sub">{line.optionLabel}</span>}
