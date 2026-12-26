@@ -63,16 +63,16 @@
 .b71-nav a[aria-current='page'] span.b71-nav__label--in { animation: b71-label-in 0.22s 0.12s ease-out both; }
 @keyframes b71-label-in { from { opacity: 0; } to { opacity: 1; } }
 :root {
-  --b71-glass: rgba(242, 242, 245, 0.78); --b71-glass-line: rgba(255, 255, 255, 0.9);
-  --b71-pill: #ffffff; --b71-pill-line: rgba(0, 0, 0, 0.06); --b71-pill-ink: var(--color-text-primary);
+  --b71-glass: rgba(234, 226, 207, 0.78); --b71-glass-line: rgba(255, 255, 255, 0.9);
+  --b71-pill: var(--color-surface); --b71-pill-line: rgba(0, 0, 0, 0.06); --b71-pill-ink: var(--color-text-primary);
 }
 :root[data-theme='dark'] {
-  --b71-glass: rgba(36, 36, 40, 0.72); --b71-glass-line: rgba(255, 255, 255, 0.12);
+  --b71-glass: rgba(45, 43, 40, 0.72); --b71-glass-line: rgba(255, 255, 255, 0.12);
   --b71-pill: rgba(255, 255, 255, 0.2); --b71-pill-line: rgba(255, 255, 255, 0.38); --b71-pill-ink: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --b71-glass: rgba(36, 36, 40, 0.72); --b71-glass-line: rgba(255, 255, 255, 0.12);
+    --b71-glass: rgba(45, 43, 40, 0.72); --b71-glass-line: rgba(255, 255, 255, 0.12);
     --b71-pill: rgba(255, 255, 255, 0.2); --b71-pill-line: rgba(255, 255, 255, 0.38); --b71-pill-ink: #ffffff;
   }
 }

@@ -39,19 +39,19 @@
   --adm-tabbar-h: 62px;
 
   /* ---- Colour tokens: light ---- */
-  --adm-bg: #f4f4f6;
-  --adm-card: #ffffff;
-  --adm-card-2: #f0f0f3;
-  --adm-input-bg: #ffffff;
-  --adm-line: #e3e3e8;
-  --adm-row-line: #ececf0;
-  --adm-divider: #ececf0;
-  --adm-sidebar: #fbfbfc;
-  --adm-active: #ececf0;
-  --adm-th: #f7f7f9;
-  --adm-text: #16161a;
-  --adm-text-2: #4a4a52;
-  --adm-muted: #6e6e76;
+  --adm-bg: var(--color-bg);
+  --adm-card: var(--color-surface);
+  --adm-card-2: var(--color-bg-secondary);
+  --adm-input-bg: var(--color-surface);
+  --adm-line: var(--color-border);
+  --adm-row-line: #EBE4D4;
+  --adm-divider: #EBE4D4;
+  --adm-sidebar: #F7F2E7;
+  --adm-active: #EBE4D4;
+  --adm-th: #F6F1E6;
+  --adm-text: var(--color-text-primary);
+  --adm-text-2: #4A453A;
+  --adm-muted: var(--color-text-secondary);
   --adm-or: #f2592a;
   --adm-or-line: rgba(242, 89, 42, 0.5);
   --adm-or-bg: rgba(242, 89, 42, 0.1);
@@ -65,18 +65,18 @@
   --adm-amber-bg: rgba(255, 159, 10, 0.16);
   --adm-blue-text: #0a66c2;
   --adm-blue-bg: rgba(10, 132, 255, 0.12);
-  --adm-switch-off: #d4d4da;
-  --adm-tag-bg: #f0f0f3;
-  --adm-tag-text: #55555c;
-  --adm-nav-bg: rgba(255, 255, 255, 0.96);
-  --adm-kpi-hi: linear-gradient(135deg, #ffe7dc, #ffffff);
+  --adm-switch-off: #D6CDB8;
+  --adm-tag-bg: var(--color-bg-secondary);
+  --adm-tag-text: #5A5446;
+  --adm-nav-bg: rgba(251, 248, 240, 0.96);
+  --adm-kpi-hi: linear-gradient(135deg, #ffe7dc, #FBF8F0);
   --adm-kpi-hi-line: rgba(242, 89, 42, 0.35);
   --adm-chip-on-bg: #16161a;
   --adm-chip-on-text: #ffffff;
   --adm-thumb: linear-gradient(160deg, #ffffff, #dde6ef);
   --adm-overlay: rgba(10, 10, 12, 0.4);
   --adm-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
-  --adm-skeleton: #e9e9ee;
+  --adm-skeleton: #E6DECB;
 
   min-height: 100vh;
   min-height: 100dvh;
@@ -89,19 +89,19 @@
 
 /* ---- Colour tokens: dark (the mockup) ---- */
 :root[data-theme='dark'] .adm {
-  --adm-bg: #0e0e10;
-  --adm-card: #1b1b1e;
-  --adm-card-2: #232327;
-  --adm-input-bg: #141416;
-  --adm-line: #2c2c31;
-  --adm-row-line: #26262a;
-  --adm-divider: #1d1d21;
-  --adm-sidebar: #151517;
-  --adm-active: #26262b;
-  --adm-th: #18181b;
-  --adm-text: #f2f2f4;
-  --adm-text-2: #b9b9c0;
-  --adm-muted: #8b8b93;
+  --adm-bg: var(--color-bg);
+  --adm-card: var(--color-surface);
+  --adm-card-2: var(--color-bg-secondary);
+  --adm-input-bg: #1F1E1C;
+  --adm-line: var(--color-border);
+  --adm-row-line: #2F2D2A;
+  --adm-divider: #282624;
+  --adm-sidebar: #201F1D;
+  --adm-active: #302E2B;
+  --adm-th: #22211F;
+  --adm-text: var(--color-text-primary);
+  --adm-text-2: #C1BCB1;
+  --adm-muted: #959086;
   --adm-or-bg: rgba(242, 89, 42, 0.14);
   --adm-green-text: #4cd471;
   --adm-green-bg: rgba(52, 199, 89, 0.16);
@@ -112,34 +112,34 @@
   --adm-amber-bg: rgba(255, 159, 10, 0.16);
   --adm-blue-text: #64a8ff;
   --adm-blue-bg: rgba(10, 132, 255, 0.16);
-  --adm-switch-off: #3a3a40;
-  --adm-tag-bg: #26262b;
-  --adm-tag-text: #bbbbbb;
-  --adm-nav-bg: rgba(22, 22, 25, 0.96);
-  --adm-kpi-hi: linear-gradient(135deg, #3a1c10, #1b1b1e);
+  --adm-switch-off: #45423C;
+  --adm-tag-bg: #302E2B;
+  --adm-tag-text: #C2BDB2;
+  --adm-nav-bg: rgba(32, 31, 29, 0.96);
+  --adm-kpi-hi: linear-gradient(135deg, #3a1c10, #242321);
   --adm-chip-on-bg: #ffffff;
   --adm-chip-on-text: #111111;
   --adm-thumb: linear-gradient(160deg, #2a313a, #1e242b);
   --adm-overlay: rgba(0, 0, 0, 0.6);
   --adm-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
-  --adm-skeleton: #232327;
+  --adm-skeleton: #2D2B28;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .adm {
-    --adm-bg: #0e0e10;
-    --adm-card: #1b1b1e;
-    --adm-card-2: #232327;
-    --adm-input-bg: #141416;
-    --adm-line: #2c2c31;
-    --adm-row-line: #26262a;
-    --adm-divider: #1d1d21;
-    --adm-sidebar: #151517;
-    --adm-active: #26262b;
-    --adm-th: #18181b;
-    --adm-text: #f2f2f4;
-    --adm-text-2: #b9b9c0;
-    --adm-muted: #8b8b93;
+    --adm-bg: var(--color-bg);
+    --adm-card: var(--color-surface);
+    --adm-card-2: var(--color-bg-secondary);
+    --adm-input-bg: #1F1E1C;
+    --adm-line: var(--color-border);
+    --adm-row-line: #2F2D2A;
+    --adm-divider: #282624;
+    --adm-sidebar: #201F1D;
+    --adm-active: #302E2B;
+    --adm-th: #22211F;
+    --adm-text: var(--color-text-primary);
+    --adm-text-2: #C1BCB1;
+    --adm-muted: #959086;
     --adm-or-bg: rgba(242, 89, 42, 0.14);
     --adm-green-text: #4cd471;
     --adm-green-bg: rgba(52, 199, 89, 0.16);
@@ -150,17 +150,17 @@
     --adm-amber-bg: rgba(255, 159, 10, 0.16);
     --adm-blue-text: #64a8ff;
     --adm-blue-bg: rgba(10, 132, 255, 0.16);
-    --adm-switch-off: #3a3a40;
-    --adm-tag-bg: #26262b;
-    --adm-tag-text: #bbbbbb;
-    --adm-nav-bg: rgba(22, 22, 25, 0.96);
-    --adm-kpi-hi: linear-gradient(135deg, #3a1c10, #1b1b1e);
+    --adm-switch-off: #45423C;
+    --adm-tag-bg: #302E2B;
+    --adm-tag-text: #C2BDB2;
+    --adm-nav-bg: rgba(32, 31, 29, 0.96);
+    --adm-kpi-hi: linear-gradient(135deg, #3a1c10, #242321);
     --adm-chip-on-bg: #ffffff;
     --adm-chip-on-text: #111111;
     --adm-thumb: linear-gradient(160deg, #2a313a, #1e242b);
     --adm-overlay: rgba(0, 0, 0, 0.6);
     --adm-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
-    --adm-skeleton: #232327;
+    --adm-skeleton: #2D2B28;
   }
 }
 
@@ -3617,7 +3617,7 @@ a.adm-lrow__open:focus-visible {
    The orange wash is decoration (approved by Naeem), not an action.
    --------------------------------------------------------------------- */
 .adm {
-  --adm-hero-bg: #fbfbfc;
+  --adm-hero-bg: #F7F2E7;
   --adm-hero-line: rgba(0, 0, 0, 0.06);
   --adm-hero-warm: rgba(242, 110, 60, 0.32);
   --adm-hero-cool: rgba(150, 150, 160, 0.3);
@@ -3639,7 +3639,7 @@ a.adm-lrow__open:focus-visible {
 }
 
 :root[data-theme='dark'] .adm {
-  --adm-hero-bg: #161618;
+  --adm-hero-bg: #201F1D;
   --adm-hero-line: rgba(255, 255, 255, 0.06);
   --adm-hero-warm: rgba(242, 100, 50, 0.55);
   --adm-hero-cool: rgba(150, 150, 165, 0.28);
@@ -3662,7 +3662,7 @@ a.adm-lrow__open:focus-visible {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .adm {
-    --adm-hero-bg: #161618;
+    --adm-hero-bg: #201F1D;
     --adm-hero-line: rgba(255, 255, 255, 0.06);
     --adm-hero-warm: rgba(242, 100, 50, 0.55);
     --adm-hero-cool: rgba(150, 150, 165, 0.28);

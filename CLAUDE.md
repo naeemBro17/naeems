@@ -119,6 +119,8 @@ Orange is currently **overused across the entire site** — it appears on prices
 
 Apply this to any screen you build or redesign. Do not perform a site-wide colour change unless the task asks for one.
 
+Since Fix 151 the shop is NOT pure white or pure black. Light mode is cream (`--color-bg` `#F3EDDF`, cards `#FBF8F0`), dark mode is warm charcoal (`--color-bg` `#1A1917`, cards `#242321`). Text is warm near-black / near-white. Never write a literal `#fff` or `#000` as a page, card or sheet background; use the tokens in `src/styles/tokens.css`. Brand orange is unchanged.
+
 ### Product card (grid view)
 
 Two columns on mobile, four cards comfortably visible per screen.

@@ -75,8 +75,8 @@ export default defineConfig({
         // The page background in light mode (--color-bg). A manifest can hold
         // one colour only; dark mode's bar colour comes from the theme-color
         // meta tags in index.html.
-        theme_color: '#FFFFFF',
-        background_color: '#FFFFFF',
+        theme_color: '#F3EDDF',
+        background_color: '#F3EDDF',
         display: 'standalone',
         id: '/',
         orientation: 'portrait-primary',

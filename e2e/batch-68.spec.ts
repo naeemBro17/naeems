@@ -377,8 +377,8 @@ test.describe('Account, signed in', () => {
     test.setTimeout(90_000);
     await openAccount(page, { theme: 'dark', at: '2026-11-25T14:00:00+06:00' });
     await expect(page.getByTestId('account-greeting')).toHaveText('Good Afternoon');
-    expect(await page.getByTestId('account-home').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)');
-    expect(await page.locator('.b68-acct--footer').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)');
+    expect(await page.getByTestId('account-home').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(26, 25, 23)');
+    expect(await page.locator('.b68-acct--footer').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(26, 25, 23)');
     await noSideScroll(page);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/08-account-dark-390.png`, fullPage: true });

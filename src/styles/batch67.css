@@ -16,7 +16,7 @@
   --b67-save: #1F8A47;
   --b67-save-bg: #E9F6EE;
   --b67-chip: #F2F2F5;
-  --b67-glass: rgba(255, 255, 255, 0.82);
+  --b67-glass: var(--glass-bg-strong);
   --b67-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.04);
   background: var(--b67-page);
   min-height: 100vh;
@@ -29,7 +29,7 @@
   --b67-save: #4CD07D;
   --b67-save-bg: rgba(52, 199, 89, 0.14);
   --b67-chip: #2C2C2E;
-  --b67-glass: rgba(28, 28, 30, 0.82);
+  --b67-glass: var(--glass-bg-strong);
   --b67-shadow: none;
 }
 @media (prefers-color-scheme: dark) {
@@ -39,7 +39,7 @@
     --b67-save: #4CD07D;
     --b67-save-bg: rgba(52, 199, 89, 0.14);
     --b67-chip: #2C2C2E;
-    --b67-glass: rgba(28, 28, 30, 0.82);
+    --b67-glass: var(--glass-bg-strong);
     --b67-shadow: none;
   }
 }
