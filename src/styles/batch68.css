@@ -90,10 +90,10 @@
 .b68-legal a { color: inherit; text-underline-offset: 2px; }
 
 /* ---------- signed in: Account ---------- */
-.b68-acct { --page: #F5F5F7; --card: #fff; --line: #ECECEF; --line2: #E2E2E7; --t1: #1C1C1E; --t2: #6E6E73; --t3: #A1A1A6; --ink: #1C1C1E; --chip: #F2F2F5; --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px rgba(0, 0, 0, .05); --g1: #FFD3BF; --g2: #CFE8D9; --g3: #DCD5F5; --glass: rgba(255, 255, 255, .6); --glass-line: rgba(255, 255, 255, .9);
+.b68-acct { --page: var(--color-bg); --card: var(--color-surface); --line: #EFE8DA; --line2: var(--color-border); --t1: var(--color-text-primary); --t2: var(--color-text-secondary); --t3: var(--color-text-muted); --ink: var(--color-text-primary); --chip: var(--color-bg-secondary); --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px rgba(0, 0, 0, .05); --g1: #FFD3BF; --g2: #CFE8D9; --g3: #DCD5F5; --glass: rgba(251, 248, 240, .6); --glass-line: rgba(255, 255, 255, .9);
   position: relative; min-height: 100vh; min-height: 100dvh; background: var(--page); color: var(--t1); overflow-x: hidden; }
-:root[data-theme='dark'] .b68-acct { --page: #000; --card: #1C1C1E; --line: #2C2C2E; --line2: #3A3A3C; --t1: #fff; --t2: #98989D; --t3: #636366; --ink: #fff; --chip: #2C2C2E; --shadow: none; --g1: #4A2416; --g2: #123325; --g3: #261F48; --glass: rgba(44, 44, 46, .6); --glass-line: rgba(255, 255, 255, .08); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .b68-acct { --page: #000; --card: #1C1C1E; --line: #2C2C2E; --line2: #3A3A3C; --t1: #fff; --t2: #98989D; --t3: #636366; --ink: #fff; --chip: #2C2C2E; --shadow: none; --g1: #4A2416; --g2: #123325; --g3: #261F48; --glass: rgba(44, 44, 46, .6); --glass-line: rgba(255, 255, 255, .08); } }
+:root[data-theme='dark'] .b68-acct { --page: var(--color-bg); --card: var(--color-surface); --line: #2F2D2A; --line2: var(--color-border); --t1: var(--color-text-primary); --t2: var(--color-text-secondary); --t3: var(--color-text-muted); --ink: var(--color-text-primary); --chip: var(--color-bg-secondary); --shadow: none; --g1: #4A2416; --g2: #123325; --g3: #261F48; --glass: rgba(46, 44, 41, .6); --glass-line: rgba(255, 255, 255, .08); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .b68-acct { --page: var(--color-bg); --card: var(--color-surface); --line: #2F2D2A; --line2: var(--color-border); --t1: var(--color-text-primary); --t2: var(--color-text-secondary); --t3: var(--color-text-muted); --ink: var(--color-text-primary); --chip: var(--color-bg-secondary); --shadow: none; --g1: #4A2416; --g2: #123325; --g3: #261F48; --glass: rgba(46, 44, 41, .6); --glass-line: rgba(255, 255, 255, .08); } }
 .b68-aura { position: absolute; inset: 0 0 auto; height: 380px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
 .b68-aura span { position: absolute; border-radius: 50%; filter: blur(60px); }
 .b68-aura span:nth-child(1) { width: 280px; height: 280px; background: var(--g1); left: -100px; top: -60px; }
@@ -104,7 +104,7 @@
 .b68-mem { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--t2); background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .b68-mem svg { color: #E0A84B; }
 .b68-me { position: relative; z-index: 3; display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 16px; align-items: center; padding: 24px 20px 8px; }
-.b68-av { width: 68px; height: 68px; border-radius: 50%; padding: 3px; background: #fff; box-shadow: 0 10px 26px rgba(0, 0, 0, .1); }
+.b68-av { width: 68px; height: 68px; border-radius: 50%; padding: 3px; background: var(--color-surface); box-shadow: 0 10px 26px rgba(0, 0, 0, .1); }
 :root[data-theme='dark'] .b68-av { background: #2C2C2E; box-shadow: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .b68-av { background: #2C2C2E; box-shadow: none; } }
 .b68-av img, .b68-av span { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: linear-gradient(145deg, #F4C9B3, #E39A79); font-size: 22px; font-weight: 700; color: #fff; }

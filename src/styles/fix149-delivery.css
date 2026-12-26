@@ -3,18 +3,18 @@
    nothing else on the site changes. Dark tokens follow the shop's switch
    (tokens.css): the chosen theme, else the phone's setting. */
 .dd{
-  --dd-bg:#f3f3f5;--cell:#fff;--edge:#d3d4da;--fg:#111114;--mut:#62646d;--off:#8b8d96;--bar:#d3d4da;
+  --dd-bg:var(--color-bg);--cell:var(--color-surface);--edge:#d3d4da;--fg:#111114;--mut:#62646d;--off:#8b8d96;--bar:#d3d4da;
   --pick:#ffe9df;--onpick:#111114;--onpickmut:#8f3c17;--pickline:#ff7a45;--step:#ff7a45;--err:#c62f25;
   background:var(--dd-bg);color:var(--fg);min-height:100%;
   font-family:inherit;-webkit-tap-highlight-color:transparent;
 }
 :root[data-theme='dark'] .dd{
-  --dd-bg:#000;--cell:#1b1b1e;--edge:#3b3c43;--fg:#fff;--mut:#a5a7b0;--off:#74767f;--bar:#33343a;
+  --dd-bg:var(--color-bg);--cell:var(--color-surface);--edge:#3b3c43;--fg:#fff;--mut:#a5a7b0;--off:#74767f;--bar:#33343a;
   --pick:#3a1d10;--onpick:#fff;--onpickmut:#ffb797;--err:#ff7b72;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme='light']) .dd{
-    --dd-bg:#000;--cell:#1b1b1e;--edge:#3b3c43;--fg:#fff;--mut:#a5a7b0;--off:#74767f;--bar:#33343a;
+    --dd-bg:var(--color-bg);--cell:var(--color-surface);--edge:#3b3c43;--fg:#fff;--mut:#a5a7b0;--off:#74767f;--bar:#33343a;
     --pick:#3a1d10;--onpick:#fff;--onpickmut:#ffb797;--err:#ff7b72;
   }
 }

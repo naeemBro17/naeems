@@ -42,19 +42,19 @@
   --color-accent:         #FF7A45;
   --color-accent-soft:    #FFF3EE;
 
-  --color-bg:             #FFFFFF;
+  --color-bg:             #F3EDDF;   /* cream page */
   /* Recessed surfaces: search input, story circles, bento front faces, chips */
-  --color-bg-secondary:   #F5F5F7;
+  --color-bg-secondary:   #EAE2CF;   /* recessed: search input, chips */
   /* One step deeper — bento back faces, pressed states */
-  --color-bg-tertiary:    #EDEDF0;
-  --color-surface:        #FFFFFF;
-  --color-border:         #E5E5EA;   /* iOS systemGray5 */
-  --color-border-strong:  #D1D1D6;   /* iOS systemGray4 */
+  --color-bg-tertiary:    #E2D9C3;   /* one step deeper, pressed states */
+  --color-surface:        #FBF8F0;   /* cards, sheets */
+  --color-border:         #E4DCC9;
+  --color-border-strong:  #CDC2A8;
   --color-border-warm:    #FFD4BC;
 
-  --color-text-primary:   #1C1C1E;   /* iOS label */
-  --color-text-secondary: #6E6E73;   /* iOS secondaryLabel */
-  --color-text-muted:     #AEAEB2;   /* iOS tertiaryLabel */
+  --color-text-primary:   #25221C;   /* warm near-black */
+  --color-text-secondary: #665F51;
+  --color-text-muted:     #A39B8A;
 
   --color-success:        #34C759;   /* iOS systemGreen */
   --color-success-bg:     #E8F9EC;
@@ -76,30 +76,30 @@
   --color-stock-out:      #EF4444;
 
   /* Out-of-stock image dim + legible scrim behind image-overlay chips */
-  --overlay-dim:          rgba(255, 255, 255, 0.55);
-  --chip-scrim:           rgba(255, 255, 255, 0.85);
+  --overlay-dim:          rgba(243, 237, 223, 0.55);
+  --chip-scrim:           rgba(251, 248, 240, 0.85);
 
   /* Product card overlays */
-  --card-dim:             rgba(255, 255, 255, 0.5);
-  --card-badge-scrim:     rgba(255, 255, 255, 0.88);
+  --card-dim:             rgba(243, 237, 223, 0.5);
+  --card-badge-scrim:     rgba(251, 248, 240, 0.88);
   --card-dots-scrim:      rgba(0, 0, 0, 0.18);
   --card-dots-fg:         #FFFFFF;
 
   /* Offer "Save X%" pill on cards — neutral, not a tint of the brand
      orange (see CLAUDE.md's colour rule). */
-  --save-pill-bg:         #F5F5F7;
-  --save-pill-border:     #E5E5EA;
+  --save-pill-bg:         #E9E1CD;
+  --save-pill-border:     #DCD2BA;
 
   /* Hero banner + expert bento tile warm grounds */
-  --banner-bg:            #FFF3EE;
-  --expert-tile-bg:       #FFF3EE;
+  --banner-bg:            #F7EFDD;
+  --expert-tile-bg:       #F7EFDD;
 
   /* Filter button — inverted against the page in both themes */
-  --filter-btn-bg:        #1C1C1E;
-  --filter-btn-fg:        #FFFFFF;
+  --filter-btn-bg:        #25221C;
+  --filter-btn-fg:        #FBF8F0;
 
   /* Frosted bottom navigation */
-  --nav-glass:            rgba(255, 255, 255, 0.75);
+  --nav-glass:            rgba(251, 248, 240, 0.78);
   --nav-border:           rgba(128, 128, 128, 0.1);
 
   --shadow-xs:     0 1px 2px rgba(0,0,0,0.05);
@@ -137,20 +137,20 @@
   /* Batch 27: neutral card cart button, the "− 1 +" stepper, and the
      frosted glass used by the floating cart button and the product page's
      header / sticky bar (semi-transparent, blurred, soft light border). */
-  --cart-btn-bg:          #F2F2F4;
-  --cart-btn-border:      #E5E5EA;
-  --stepper-bg:           #1C1C1E;
-  --stepper-fg:           #FFFFFF;
-  --glass-bg:             rgba(255, 255, 255, 0.62);
-  --glass-bg-strong:      rgba(255, 255, 255, 0.82);
+  --cart-btn-bg:          #E9E1CD;
+  --cart-btn-border:      #D9CFB6;
+  --stepper-bg:           #25221C;
+  --stepper-fg:           #FBF8F0;
+  --glass-bg:             rgba(251, 248, 240, 0.62);
+  --glass-bg-strong:      rgba(251, 248, 240, 0.82);
   --glass-border:         rgba(255, 255, 255, 0.85);
   --glass-edge:           rgba(0, 0, 0, 0.06);
   --glass-shadow:         0 8px 24px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
-  --glass-fg:             #1C1C1E;
+  --glass-fg:             #25221C;
 
   /* Batch 28: product page sheet + crystal glass buttons + glass buy bar. */
-  --pdp-bg:               #FAF8F5;   /* warm off-white page + sheet */
-  --pdp-bar-bg:           rgba(250, 248, 245, 0.9);
+  --pdp-bg:               #F3EDDF;
+  --pdp-bar-bg:           rgba(243, 237, 223, 0.9);
   --pdp-sheet-overlap:    24px;
   /* Batch 29: price row → "In stock" capsule (between --space-4 and -5). */
   --pdp-gap-price-stock:  18px;
@@ -173,7 +173,7 @@
   --buybar-height:        66px;
   --buybar-offset:        14px;
   --pdp-cart-gap:         11px;
-  --buybar-bg:            rgba(255, 255, 255, 0.6);
+  --buybar-bg:            rgba(251, 248, 240, 0.6);
   --buybar-border:        rgba(255, 255, 255, 0.75);
   --buybar-highlight:     rgba(255, 255, 255, 0.9);
   --buybar-shadow:        0 14px 34px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.06);
@@ -188,19 +188,19 @@
    Keep both blocks identical. */
 :root[data-theme='dark'] {
   --color-primary-bg:     rgba(240, 80, 32, 0.12);
-  --color-accent-soft:    #1C1410;
+  --color-accent-soft:    #231D17;
 
-  --color-bg:             #000000;   /* iOS true black for OLED */
-  --color-bg-secondary:   #161616;
-  --color-bg-tertiary:    #1F1F1F;
-  --color-surface:        #1C1C1E;   /* iOS secondarySystemBackground dark */
-  --color-border:         #38383A;
-  --color-border-strong:  #48484A;
+  --color-bg:             #1A1917;   /* warm charcoal, no longer pure black */
+  --color-bg-secondary:   #2D2B28;
+  --color-bg-tertiary:    #363431;
+  --color-surface:        #242321;
+  --color-border:         #34322E;
+  --color-border-strong:  #45423C;
   --color-border-warm:    #5A2A10;
 
-  --color-text-primary:   #FFFFFF;
-  --color-text-secondary: #98989D;
-  --color-text-muted:     #636366;
+  --color-text-primary:   #F4F1EA;
+  --color-text-secondary: #A29D92;
+  --color-text-muted:     #7A766D;
 
   --color-success-bg:     rgba(52, 199, 89, 0.15);
   --color-warning-bg:     rgba(255, 149, 0, 0.15);
@@ -213,39 +213,39 @@
   --track-red-bg:    rgba(255, 85, 75, 0.18);   --track-red-fg:    #FF8F87;
   --track-grey-bg:   rgba(255, 255, 255, 0.1);  --track-grey-fg:   #BDBDC4;
 
-  --overlay-dim:          rgba(0, 0, 0, 0.55);
-  --chip-scrim:           rgba(28, 28, 30, 0.72);
+  --overlay-dim:          rgba(26, 25, 23, 0.55);
+  --chip-scrim:           rgba(36, 35, 33, 0.72);
 
-  --card-dim:             rgba(0, 0, 0, 0.5);
-  --card-badge-scrim:     rgba(22, 22, 22, 0.88);
+  --card-dim:             rgba(26, 25, 23, 0.5);
+  --card-badge-scrim:     rgba(36, 35, 33, 0.88);
   --card-dots-scrim:      rgba(255, 255, 255, 0.12);
   --card-dots-fg:         #FFFFFF;
 
-  --save-pill-bg:         #1F1F1F;
-  --save-pill-border:     #38383A;
+  --save-pill-bg:         #2F2D2A;
+  --save-pill-border:     #3B3935;
 
-  --banner-bg:            #1C1410;
-  --expert-tile-bg:       #1A1210;
+  --banner-bg:            #26221C;
+  --expert-tile-bg:       #26221C;
 
-  --filter-btn-bg:        #EFEFEF;
-  --filter-btn-fg:        #1C1C1E;
+  --filter-btn-bg:        #F4F1EA;
+  --filter-btn-fg:        #1A1917;
 
-  --nav-glass:            rgba(12, 12, 12, 0.75);
+  --nav-glass:            rgba(26, 25, 23, 0.78);
   --nav-border:           rgba(128, 128, 128, 0.1);
 
-  --cart-btn-bg:          #2C2C2E;
-  --cart-btn-border:      #3A3A3C;
-  --stepper-bg:           #F2F2F4;
-  --stepper-fg:           #1C1C1E;
-  --glass-bg:             rgba(40, 40, 42, 0.55);
-  --glass-bg-strong:      rgba(28, 28, 30, 0.8);
+  --cart-btn-bg:          #2F2D2A;
+  --cart-btn-border:      #3E3B36;
+  --stepper-bg:           #F4F1EA;
+  --stepper-fg:           #1A1917;
+  --glass-bg:             rgba(46, 44, 41, 0.55);
+  --glass-bg-strong:      rgba(36, 35, 33, 0.8);
   --glass-border:         rgba(255, 255, 255, 0.14);
   --glass-edge:           rgba(255, 255, 255, 0.06);
   --glass-shadow:         0 8px 24px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
-  --glass-fg:             #FFFFFF;
+  --glass-fg:             #F4F1EA;
 
-  --pdp-bg:               #000000;
-  --pdp-bar-bg:           rgba(10, 10, 12, 0.86);
+  --pdp-bg:               #1A1917;
+  --pdp-bar-bg:           rgba(26, 25, 23, 0.86);
   --pdp-save-bg:          rgba(255, 105, 80, 0.14);
   --pdp-save-fg:          #FF7461;
   --crystal-border:       rgba(255, 255, 255, 0.24);
@@ -253,9 +253,9 @@
   --crystal-shadow:       0 4px 14px rgba(0, 0, 0, 0.4);
   --crystal-bar-bg:       rgba(255, 255, 255, 0.1);
   --crystal-bar-border:   rgba(255, 255, 255, 0.14);
-  --crystal-surface-bg:   rgba(30, 30, 34, 0.42);
+  --crystal-surface-bg:   rgba(40, 38, 35, 0.42);
   --crystal-surface-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
-  --buybar-bg:            rgba(30, 30, 34, 0.45);
+  --buybar-bg:            rgba(40, 38, 35, 0.45);
   --buybar-border:        rgba(255, 255, 255, 0.12);
   --buybar-highlight:     rgba(255, 255, 255, 0.08);
   --buybar-shadow:        0 14px 34px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
@@ -266,19 +266,19 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --color-primary-bg:     rgba(240, 80, 32, 0.12);
-    --color-accent-soft:    #1C1410;
+    --color-accent-soft:    #231D17;
 
-    --color-bg:             #000000;   /* iOS true black for OLED */
-    --color-bg-secondary:   #161616;
-    --color-bg-tertiary:    #1F1F1F;
-    --color-surface:        #1C1C1E;   /* iOS secondarySystemBackground dark */
-    --color-border:         #38383A;
-    --color-border-strong:  #48484A;
+    --color-bg:             #1A1917;   /* warm charcoal, no longer pure black */
+    --color-bg-secondary:   #2D2B28;
+    --color-bg-tertiary:    #363431;
+    --color-surface:        #242321;
+    --color-border:         #34322E;
+    --color-border-strong:  #45423C;
     --color-border-warm:    #5A2A10;
 
-    --color-text-primary:   #FFFFFF;
-    --color-text-secondary: #98989D;
-    --color-text-muted:     #636366;
+    --color-text-primary:   #F4F1EA;
+    --color-text-secondary: #A29D92;
+    --color-text-muted:     #7A766D;
 
     --color-success-bg:     rgba(52, 199, 89, 0.15);
     --color-warning-bg:     rgba(255, 149, 0, 0.15);
@@ -291,39 +291,39 @@
   --track-red-bg:    rgba(255, 85, 75, 0.18);   --track-red-fg:    #FF8F87;
   --track-grey-bg:   rgba(255, 255, 255, 0.1);  --track-grey-fg:   #BDBDC4;
 
-    --overlay-dim:          rgba(0, 0, 0, 0.55);
-    --chip-scrim:           rgba(28, 28, 30, 0.72);
+    --overlay-dim:          rgba(26, 25, 23, 0.55);
+    --chip-scrim:           rgba(36, 35, 33, 0.72);
 
-    --card-dim:             rgba(0, 0, 0, 0.5);
-    --card-badge-scrim:     rgba(22, 22, 22, 0.88);
+    --card-dim:             rgba(26, 25, 23, 0.5);
+    --card-badge-scrim:     rgba(36, 35, 33, 0.88);
     --card-dots-scrim:      rgba(255, 255, 255, 0.12);
     --card-dots-fg:         #FFFFFF;
 
-    --save-pill-bg:         #1F1F1F;
-    --save-pill-border:     #38383A;
+    --save-pill-bg:         #2F2D2A;
+    --save-pill-border:     #3B3935;
 
-    --banner-bg:            #1C1410;
-    --expert-tile-bg:       #1A1210;
+    --banner-bg:            #26221C;
+    --expert-tile-bg:       #26221C;
 
-    --filter-btn-bg:        #EFEFEF;
-    --filter-btn-fg:        #1C1C1E;
+    --filter-btn-bg:        #F4F1EA;
+    --filter-btn-fg:        #1A1917;
 
-    --nav-glass:            rgba(12, 12, 12, 0.75);
+    --nav-glass:            rgba(26, 25, 23, 0.78);
     --nav-border:           rgba(128, 128, 128, 0.1);
 
-    --cart-btn-bg:          #2C2C2E;
-    --cart-btn-border:      #3A3A3C;
-    --stepper-bg:           #F2F2F4;
-    --stepper-fg:           #1C1C1E;
-    --glass-bg:             rgba(40, 40, 42, 0.55);
-    --glass-bg-strong:      rgba(28, 28, 30, 0.8);
+    --cart-btn-bg:          #2F2D2A;
+    --cart-btn-border:      #3E3B36;
+    --stepper-bg:           #F4F1EA;
+    --stepper-fg:           #1A1917;
+    --glass-bg:             rgba(46, 44, 41, 0.55);
+    --glass-bg-strong:      rgba(36, 35, 33, 0.8);
     --glass-border:         rgba(255, 255, 255, 0.14);
     --glass-edge:           rgba(255, 255, 255, 0.06);
     --glass-shadow:         0 8px 24px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
-    --glass-fg:             #FFFFFF;
+    --glass-fg:             #F4F1EA;
 
-    --pdp-bg:               #000000;
-    --pdp-bar-bg:           rgba(10, 10, 12, 0.86);
+    --pdp-bg:               #1A1917;
+    --pdp-bar-bg:           rgba(26, 25, 23, 0.86);
     --pdp-save-bg:          rgba(255, 105, 80, 0.14);
     --pdp-save-fg:          #FF7461;
     --crystal-border:       rgba(255, 255, 255, 0.24);
@@ -331,9 +331,9 @@
     --crystal-shadow:       0 4px 14px rgba(0, 0, 0, 0.4);
     --crystal-bar-bg:       rgba(255, 255, 255, 0.1);
     --crystal-bar-border:   rgba(255, 255, 255, 0.14);
-    --crystal-surface-bg:   rgba(30, 30, 34, 0.42);
+    --crystal-surface-bg:   rgba(40, 38, 35, 0.42);
     --crystal-surface-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
-    --buybar-bg:            rgba(30, 30, 34, 0.45);
+    --buybar-bg:            rgba(40, 38, 35, 0.45);
     --buybar-border:        rgba(255, 255, 255, 0.12);
     --buybar-highlight:     rgba(255, 255, 255, 0.08);
     --buybar-shadow:        0 14px 34px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);

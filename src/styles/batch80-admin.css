@@ -44,7 +44,7 @@
 }
 
 .b80-add-product, .b80-add { align-self: flex-start; min-height: 40px; }
-.adm-btn.b80-add-product { background: #fff; color: #1a1a1a; border-color: var(--adm-line); }
+.adm-btn.b80-add-product { background: var(--adm-card); color: #1a1a1a; border-color: var(--adm-line); }
 .adm-btn.b80-add-product:hover:not(:disabled) { background: #f2f2f2; }
 
 .adm-btn.b80-remove { flex: none; margin-left: auto; min-height: 36px; padding: 0 12px; background: var(--adm-red-bg); color: var(--adm-red-text); border-color: transparent; }

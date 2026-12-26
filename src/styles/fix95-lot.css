@@ -2,12 +2,12 @@
    block is exactly the approved style; the small layout helpers below it
    only place things (no new colours). */
 
-.f95 { --f95-fg:#f1f1f4; --f95-mut:#8e8e99; --f95-line:rgba(255,255,255,.07); --f95-field:rgba(0,0,0,.35); --f95-fieldline:rgba(255,255,255,.09);
-  --f95-red:#ff6b63; --f95-grn:#4fd38a; --f95-org:#ff7a45; --f95-card:linear-gradient(180deg,#1a1b22,#131318); --f95-pop:#1d1d23; color: var(--f95-fg); }
-:root[data-theme='light'] .f95 { --f95-fg:#16181d; --f95-mut:#6b7280; --f95-line:rgba(0,0,0,.08); --f95-field:#ffffff; --f95-fieldline:rgba(0,0,0,.12);
-  --f95-red:#d93d35; --f95-grn:#1f9d57; --f95-card:#ffffff; --f95-pop:#ffffff; }
-@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) .f95 { --f95-fg:#16181d; --f95-mut:#6b7280; --f95-line:rgba(0,0,0,.08); --f95-field:#ffffff;
-  --f95-fieldline:rgba(0,0,0,.12); --f95-red:#d93d35; --f95-grn:#1f9d57; --f95-card:#ffffff; --f95-pop:#ffffff; } }
+.f95 { --f95-fg:var(--color-text-primary); --f95-mut:#8e8e99; --f95-line:rgba(255,255,255,.07); --f95-field:rgba(0,0,0,.35); --f95-fieldline:rgba(255,255,255,.09);
+  --f95-red:#ff6b63; --f95-grn:#4fd38a; --f95-org:#ff7a45; --f95-card:linear-gradient(180deg,#272522,#201F1D); --f95-pop:#2A2825; color: var(--f95-fg); }
+:root[data-theme='light'] .f95 { --f95-fg:#16181d; --f95-mut:#6b7280; --f95-line:rgba(0,0,0,.08); --f95-field:var(--color-surface); --f95-fieldline:rgba(0,0,0,.12);
+  --f95-red:#d93d35; --f95-grn:#1f9d57; --f95-card:var(--color-surface); --f95-pop:var(--color-surface); }
+@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) .f95 { --f95-fg:#16181d; --f95-mut:#6b7280; --f95-line:rgba(0,0,0,.08); --f95-field:var(--color-surface);
+  --f95-fieldline:rgba(0,0,0,.12); --f95-red:#d93d35; --f95-grn:#1f9d57; --f95-card:var(--color-surface); --f95-pop:var(--color-surface); } }
 
 .f95-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:18px; align-items:start; }
 .f95-sec { position:relative; border-radius:20px; padding:20px 20px 18px; margin-bottom:16px; border:1px solid var(--f95-line); overflow:visible;

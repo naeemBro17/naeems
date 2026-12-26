@@ -1,0 +1,194 @@
+FIX 151 — SOFT CREAM LIGHT THEME + WARM CHARCOAL DARK THEME
+Version 1.151.0 · branch fix/fix-151-cream-colours · 26 Dec 2026
+
+Build: PASSED (zero errors).
+Unit tests: 1321 of 1321 passed (15 of them are the new colour checks).
+Browser tests: 57 of 58 passed, 1 skipped on purpose, 0 failed (details in part 3).
+
+
+1. WHAT I DID
+-------------
+
+New colours. The shop was pure white in light mode and pure black in dark
+mode. It is now cream (page #F3EDDF, cards #FBF8F0) in light mode and warm
+charcoal (page #1A1917, cards #242321) in dark mode. Text is a warm
+near-black / near-white. The brand orange is exactly the same as before.
+Almost every screen reads its colours from one file,
+src/styles/tokens.css, so changing that file changed most of the site.
+
+Phone bar. The strip at the top of the phone (the "status bar") and the
+installed app's colours now match the new page colour, so there is no
+white or black strip above the shop. (index.html, ThemeContext.tsx and the
+app manifest in vite.config.ts.)
+
+Screens that ignored the shared colours. Some screens have their own colour
+sets that were written as fixed white / black, so they would have stayed
+white or black on a cream page. I pointed their page, card and panel
+backgrounds at the shared colours:
+  - The whole admin area. It had its own colour set (pure white cards on a
+    cool grey page; near-black in dark). The page, cards, inputs, lines and
+    text now follow the shop colours, with warm in-between shades for table
+    headers, the side menu, dividers and tags. This is the same admin colour
+    set as before with warmer values. It is not a second palette.
+  - Inventory, the lot page and New / Edit lot. White cards in light mode,
+    and a cool navy gradient in dark mode, are now cream / warm charcoal.
+  - Account page (signed in): page, cards, text, chips, frosted buttons and
+    the ring around the photo.
+  - Delivery Details (checkout step 2): the grey page and white boxes in
+    light, and the pure black page in dark.
+  - Wishlist page, the "limit" popup and the frosted wishlist glass.
+  - Cart: the frosted bar at the bottom.
+  - The floating bottom menu bar (its glass and the white pill behind the
+    active tab).
+  - The admin "Add product" button (was a white box).
+
+New tests.
+  - src/lib/colourTokens.test.ts checks that the two dark-mode blocks in
+    tokens.css stay identical. It checks that text is readable (at least
+    4.5:1 contrast, the accessibility standard) on the page, the cards and
+    the search box, in light and dark. It checks the page is never pure white
+    or black and that the orange is still #FF7A45. All passed on the first
+    try, so no text colour had to be adjusted.
+  - e2e/fix-151.spec.ts opens the shop Home and admin Orders in light and
+    dark. It checks the page colour is exactly cream / warm charcoal (not
+    pure white or black) and that nothing scrolls sideways.
+  - e2e/fix-151-screens.spec.ts takes the screenshots (part 5). It only opens
+    pages: it places no order and saves nothing.
+
+Old tests updated. Three older tests checked for the old white / black
+(status bar colour, app manifest, Account page in dark), so I updated them
+to the new colours. One older test (batch-31, checkout thana search) had
+already been broken by Fix 149 and was not caused by colours: since Fix 149
+a signed-in customer first sees their saved address cards. I added one
+line so it opens the address form first, the same way the other checkout
+tests already do. It now passes.
+
+CLAUDE.md: added the Fix 151 colour paragraph to section 4 "Colour".
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+---------------------------------
+
+None needed.
+
+
+3. WHAT I COULD NOT FINISH
+--------------------------
+
+- Campaign page screenshot: no campaign is showing on Home right now, so the
+  screenshot test had nothing to open. Campaign pages have their own fixed
+  colours (dark card, gold, winter theme) and I did not touch them, so they
+  look the same as before. Please glance at one when a campaign is live.
+- Real product photos: tests never download real photos (to save the
+  Supabase allowance). Every photo in the screenshots is a grey placeholder,
+  so I could not judge the "white photo on cream" look from them. See part 4.
+- Browser tests in detail: the quick check ran the build, all unit tests and
+  the 5 test files this branch touched. 47 passed, 1 failed (the old
+  thana-search test, fixed as described above) and 10 were skipped only
+  because that file runs in order and stopped at the failure. I then ran
+  that one file alone: 14 passed and 1 skipped itself on purpose (it only
+  runs when a product has no small card photo). As CLAUDE.md allows for a
+  colour-only change, I did NOT run the full "npm run verify".
+
+
+4. WHAT I FOUND ALONG THE WAY
+-----------------------------
+
+Hard-coded whites and blacks I left alone on purpose:
+  - Product photo frames stay white, because shop photos are shot on white:
+    product card image area (app.css .product-card__image-wrap), variant
+    thumbnails, compare-bundle photos (batch66.css .cmpb__im). On a cream card
+    a white photo shows as a white square with soft corners. It looks clean,
+    like a photo on a page, but it is visible. Screenshot: shop-grid-390-light.png
+    (with placeholders). Look at it with real photos on your phone. If you
+    dislike it, the fix is to make product photos transparent, not to tint
+    the frame.
+  - Brand logo circles ("Shop by brand", brand page banner, admin brand
+    logos): logos are drawn for white, so they stay white.
+    Screenshot: home-full-390-light.png.
+  - On/off switch knobs, the white "unlock" button on the red safety bar,
+    the Google sign-in button and tile, video frames (black), banner dots,
+    the bKash / Nagad pink and orange boxes at Payment, the QR code box.
+  - Order Placed scene (sky, shop wall, van), the orange intro and the Sign
+    in screen (its own cream / night design), campaign pages, the Expert
+    page (/contact, its own off-white design), the receipt, invoices and
+    PDFs, the flags in Inventory.
+  - Photo scrims, shadows and status pill colours.
+
+Other things I noticed:
+  - Admin Money in dark mode: the "Set buying prices" link is dark blue on a
+    dark card and hard to read. This was already the case before Fix 151.
+  - Inventory "Lots" filter and the lot "Overview" box have a light-blue
+    tint in dark mode. That is the design's colour code for sections, not a
+    leftover, so I kept it.
+  - A few small screens still use cool grey lines and chips (#ECECEF /
+    #F2F2F5) on the cream: cart lines, the admin "Share as combo" card and
+    the rich-text "Benefits" box. They are light and do not look broken, but
+    they are slightly cooler than the cream. Left as they are, to keep this a
+    page / card / sheet change only.
+  - Delivery Details screen: the selected delivery zone and the "Save and
+    continue" button are both orange. That breaks the one-orange rule and
+    was like that before this fix.
+
+
+5. DESIGN DECISIONS
+-------------------
+
+- Secondary grey text in light mode is #665F51, a little darker than the
+  mockup's #7A7364, so small grey text stays readable on cream (it passes
+  the 4.5:1 rule on both the page and the cards).
+- Admin. CLAUDE.md asks for one consistent look and no separate admin
+  palette, so the admin's own colour set now points at the shop colours for
+  page, cards, inputs, lines and main text. Where the admin needed a shade
+  in between (table headers, side menu, dividers, tags, skeleton loading
+  boxes) I picked warm shades that sit between the shop's page and card
+  colours.
+- Account page: the page is now cream (--color-bg), like Home, with cream
+  cards on it. Before it was light grey. I chose this so the Account tab
+  looks like the rest of the shop.
+- The cart page keeps its slightly deeper cream (it already used the shared
+  "recessed" colour, #EAE2CF). It reads as a separate step and the cards
+  stand out well.
+- The frosted bottom bar uses a deeper cream glass so it stays visible on
+  the cream page.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS (not implemented)
+------------------------------------------------
+
+1. Product photos on transparent or cream backgrounds. Weak now: white
+   photos make white squares on cream cards. Why it matters: consistent,
+   clean product photos are the biggest single trust signal in skincare
+   e-commerce and lift conversion. Size: medium (re-export photos, or an
+   automatic background removal step when uploading).
+2. One colour system everywhere. Weak now: about 15 screens each define their
+   own colour set (admin, account, delivery, wishlist, inventory, combo,
+   expert page and more). Every future colour change has to hunt through
+   them, which is why this fix touched so many files. Why it matters: slower,
+   riskier design changes. Size: medium (move each screen onto
+   tokens.css, one screen per batch).
+3. Real-photo visual check. Weak now: tests use placeholder photos, so
+   nobody sees the real look until the phone. Why it matters: layout and
+   colour problems with real photos reach customers. Size: small (a monthly
+   by-hand screenshot run of 5 pages with real photos, kept within the
+   Supabase allowance).
+4. Link colours in dark mode. Weak now: some admin links use a dark blue
+   that is hard to read in dark mode. Why it matters: staff miss actions.
+   Size: small.
+5. Theme choice on the customer side. Weak now: the theme button is on Home
+   and in Account. Many shops follow the phone setting by default and hide
+   the switch in settings. Why it matters: fewer accidental taps on Home,
+   which is the most valuable screen. Size: small.
+
+
+WHAT TO LOOK AT FIRST ON YOUR PHONE
+-----------------------------------
+
+Home, a product page, the cart, checkout (Delivery Details and Payment),
+My Wallet and admin Orders, in light and in dark (Account → Dark mode).
+
+If the cream feels too yellow or too light later, it can be changed in the
+one file src/styles/tokens.css (--color-bg for the page, --color-surface
+for cards).
+
+Screenshots: reports/fix-151-frames/ (390 px, light and dark).

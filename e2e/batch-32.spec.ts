@@ -728,7 +728,7 @@ test('Part 6: manifest — NAEEM\'S, white, a transparent round "any" icon for t
     icons: { src: string; sizes: string; purpose: string }[];
   };
   expect(manifest.name).toBe("NAEEM'S");
-  expect(manifest.background_color).toBe('#FFFFFF');
+  expect(manifest.background_color).toBe('#F3EDDF');
   const anyIcon = manifest.icons.find((i) => i.purpose === 'any' && i.sizes === '512x512')!;
   const maskable = manifest.icons.find((i) => i.purpose === 'maskable' && i.sizes === '512x512')!;
   expect(anyIcon.src).toBe('/icons/icon-splash-512.png');

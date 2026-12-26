@@ -6,6 +6,7 @@ import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_MOD_PASSWORD, E2E_P
 import { callFunction, passwordSession, makeTestProduct, placeTestOrder, rpc, select, useSessionInPage, type TestSession } from './helpers/api';
 import { tryDeleteTestOrders } from './helpers/orderCleanup';
 import { mockSteadfast, type MockFraudResult } from './helpers/steadfastMock';
+import { openDeliveryForm } from './helpers/deliveryForm';
 
 // Batch 31 (reports/batch-31.txt). Steadfast is always mocked (e2e/
 // fixtures.ts); the only real function calls below are the "refused" checks,
@@ -246,6 +247,7 @@ test('Part 3: checkout thana search — 4 letters in a row keep the keyboard, th
   await page.goto('/cart');
   await page.getByRole('button', { name: 'Checkout' }).click();
   await expect(page).toHaveURL(/\/checkout\/delivery/);
+  await openDeliveryForm(page);
   const prefix = (await page.locator('[id$="-division"]').first().getAttribute('id'))!.replace(/-division$/, '');
   await pickDhakaDhaka(page, prefix);
   await page.locator(`#${prefix}-thana`).click();
@@ -438,8 +440,8 @@ test('Part 7: manifest, theme colours, the offline helper and the version in Set
   expect(manifest.name).toBe("NAEEM'S");
   expect(manifest.short_name).toBe("NAEEM'S");
   expect(manifest.display).toBe('standalone');
-  expect(manifest.theme_color).toBe('#FFFFFF');
-  expect(manifest.background_color).toBe('#FFFFFF');
+  expect(manifest.theme_color).toBe('#F3EDDF');
+  expect(manifest.background_color).toBe('#F3EDDF');
   expect(manifest.icons.some((i) => i.purpose === 'maskable' && i.sizes === '512x512')).toBe(true);
   expect(manifest.icons.some((i) => i.purpose === 'any' && i.sizes === '512x512')).toBe(true);
   for (const icon of manifest.icons) expect((await page.request.get(icon.src)).ok()).toBe(true);
@@ -449,12 +451,12 @@ test('Part 7: manifest, theme colours, the offline helper and the version in Set
   await page.waitForSelector('.product-card');
   await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')).toHaveCount(1);
   await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]')).toHaveCount(1);
-  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#FFFFFF');
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#F3EDDF');
   // The status bar follows the app's own theme button (Batch 71: on Home).
   await page.goto('/');
   await page.getByTestId('home-theme').click();
-  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#000000');
-  await expect(page.locator('meta[name="theme-color"]').last()).toHaveAttribute('content', '#000000');
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#1A1917');
+  await expect(page.locator('meta[name="theme-color"]').last()).toHaveAttribute('content', '#1A1917');
 
   // The offline helper registers after load.
   const scope = await page.evaluate(async () => {
