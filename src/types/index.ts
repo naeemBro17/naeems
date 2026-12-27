@@ -466,6 +466,9 @@ export interface FormImage {
   status?: 'waiting' | 'uploading' | 'done' | 'failed';
   /** Why it failed, in one short line. */
   error?: string | null;
+  /** Fix 156: a new photo's small tile preview (240 px object URL) until it
+   *  is uploaded; the full-size file itself is never shown. */
+  previewUrl?: string | null;
 }
 
 export type ToastType = 'success' | 'error' | 'info';

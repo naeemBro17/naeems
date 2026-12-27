@@ -546,8 +546,13 @@ test.describe('Part 5 — brand logos', () => {
     const [, , slug] = await useTestLogos(page);
     await page.goto('/');
     const img = page.locator(`[data-testid="brand-row"] [data-brand-slug="${slug}"] img`);
-    await img.scrollIntoViewIfNeeded();
-    await expect(img).toBeVisible({ timeout: 15_000 });
+    // Fix 156: the brand row draws again when fresh brands arrive, so the
+    // first <img> can be replaced while it is being scrolled to. Retry on
+    // the new one instead of failing with "not attached to the DOM".
+    await expect(async () => {
+      await img.scrollIntoViewIfNeeded({ timeout: 2_000 });
+      await expect(img).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(img).toHaveAttribute('src', logoUrl('e2e-b29-no-cors.png'));
     await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   });

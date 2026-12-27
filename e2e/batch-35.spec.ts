@@ -78,12 +78,14 @@ async function bookedOrder(courierStatus: string): Promise<{ id: string; orderNu
   return order;
 }
 
-/** Shows the customer the "Show rider's phone" switch as On (the real
- *  setting is not touched). */
-async function riderSettingOn(page: Page): Promise<void> {
+/** Shows the customer the "Show rider's phone" switch as On or Off (the
+ *  real setting is not touched). Fix 156: the live switch has been On since
+ *  22 Oct 2026, so the "Off" case must be set here too, not assumed. */
+async function riderSetting(page: Page, on: boolean): Promise<void> {
   const real = await select<{ key: string; value: string }[]>(null, 'app_settings?select=key,value');
   const rows = (real.data ?? []).filter((r) => r.key !== 'show_rider_phone');
-  rows.push({ key: 'show_rider_phone', value: 'true' });
+  rows.push({ key: 'show_rider_phone', value: on ? 'true' : 'false' });
+  await page.unroute(/\/rest\/v1\/app_settings\?/);
   await page.route(/\/rest\/v1\/app_settings\?/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(rows) })
   );
@@ -191,15 +193,16 @@ test('Part 2: In transit — friendly courier words, internal edits never shown,
 test('Part 2: Out for delivery — "Today", no rider row unless the setting is On and Steadfast names the rider', async ({ page }) => {
   const order = await bookedOrder('pending');
   const events = [CREATED, TO_SORTING, AT_HUB, RIDER];
+  await riderSetting(page, false);
   await openCustomerOrder(page, order.id, { courierStatus: 'pending', events, rider: { name: 'Md. Karim', phone: '01711111111' } });
   await expect(page.getByTestId('delivery-status')).toHaveText('Out for Delivery');
   await expect(page.getByTestId('tracking-headline')).toHaveText('Today');
   await expect(page.locator('.ot-step__sentence')).toHaveText('A rider is bringing your parcel to you today.');
-  // Setting Off (the default): nothing about the rider.
+  // Setting Off: nothing about the rider.
   await expect(page.getByTestId('rider-row')).toHaveCount(0);
 
   // Setting On + rider named → the row with a Call button.
-  await riderSettingOn(page);
+  await riderSetting(page, true);
   await openCustomerOrder(page, order.id, { courierStatus: 'pending', events, rider: { name: 'Md. Karim', phone: '01711111111' } });
   await expect(page.getByTestId('rider-row')).toContainText('Your rider: Md. Karim');
   await expect(page.getByTestId('rider-row').getByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+8801711111111');
@@ -243,8 +246,9 @@ test('Part 2: 360 px dark mode — no sideways scroll, readable grey', async ({ 
   await page.getByTestId('toggle-updates').click();
   await noSideScroll(page);
   const grey = await page.locator('.ot-track__label').evaluate((el) => getComputedStyle(el).color);
-  // #98989D in dark mode — light enough on black.
-  expect(grey).toBe('rgb(152, 152, 157)');
+  // --color-text-secondary in dark mode: #A29D92 since Fix 151's warm
+  // charcoal theme (was #98989D) — light enough on the dark background.
+  expect(grey).toBe('rgb(162, 157, 146)');
 });
 
 test('Part 2: My orders uses the same names and colours', async ({ page }) => {

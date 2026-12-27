@@ -30,6 +30,16 @@
   overflow-wrap: anywhere;
 }
 
+/* Fix 156: a plain text link inside a note ("Set buying prices"): the
+   admin's normal text colour, underlined, in light and dark. Not orange. */
+.inv-note-link,
+.inv-note-link:visited {
+  color: var(--adm-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .inv-mode__title {
   margin: 0 0 4px;
   color: var(--adm-text);

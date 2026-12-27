@@ -266,9 +266,10 @@ test('Lot page: L-000 has Edit and Delete like any lot; one confirmation says wh
   await adminAt(page, `/admin?tab=inventory&inv=lot&lot=${id}`);
   await expect(page.getByTestId('inv-lot-totals')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('section.inv')).not.toContainText(/weight/i);
-  await page.getByRole('button', { name: /More actions/ }).first().click();
-  await expect(page.getByRole('menuitem', { name: 'Edit lot' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Delete lot' }).click();
+  // Since the Lot page redesign, Edit lot and Delete lot are plain buttons
+  // in the header (there is no "More actions" menu any more).
+  await expect(page.getByRole('button', { name: 'Edit lot' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete lot' }).click();
   await expect(page.getByTestId('inv-delete-text')).toHaveText(
     'Delete lot L-000? 120 units leave stock. 3 orders were sold from this lot — the orders stay. This can’t be undone.'.replace('’', "'")
   );
