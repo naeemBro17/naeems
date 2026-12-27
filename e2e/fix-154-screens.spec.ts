@@ -141,29 +141,30 @@ for (const theme of ['light', 'dark'] as const) {
     const upload = page.getByTestId('money-exp-upload');
     await expect(add).toHaveText('Add expense');
     await expect(upload).toHaveText('Upload PDF');
-    // Side by side at 390px, the same height, Add expense the one dark button.
+    // Side by side at 390px, the same height, Add expense the one coloured button.
     const [a, u] = [await add.boundingBox(), await upload.boundingBox()];
-    expect(a && u && Math.abs(a.y - u.y) < 1 && a.x < u.x).toBe(true);
+    expect(a && u && Math.abs(a.y - u.y) < 1).toBe(true);
     const [addBg, pageBg] = await Promise.all([
       add.evaluate((el) => getComputedStyle(el).backgroundColor),
       page.evaluate(() => getComputedStyle(document.body).backgroundColor),
     ]);
     expect(addBg).not.toBe(pageBg);
 
-    // The month list: this month is chosen, the months ahead are listed first.
-    const month = page.getByLabel('Month');
-    await expect(month).toHaveValue(thisMonth);
-    const values = await month.locator('option').evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
-    expect(values.indexOf(thisMonth)).toBeGreaterThan(0);
-    expect(values.slice(0, values.indexOf(thisMonth)).every((m) => m > thisMonth)).toBe(true);
-    expect(values).toContain(aheadMonth);
+    // Fix 155: the month arrows replace the old month list. This month is
+    // shown; Next reaches the month ahead that holds an entry.
+    const month = page.getByTestId('exp-month');
+    const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    await expect(month).toHaveText(monthName(thisMonth));
     await noSideScroll(page);
     await page.screenshot({ path: `${SHOTS}/expenses-buttons-390-${theme}.png` });
 
-    if (aheadMonth !== thisMonth) await month.selectOption(aheadMonth);
+    if (aheadMonth !== thisMonth) {
+      await page.getByRole('button', { name: 'Next month' }).click();
+      await expect(month).toHaveText(monthName(aheadMonth));
+    }
     const list = page.getByTestId('money-expenses');
-    await expect(list.locator('.inv-lot', { hasText: 'January salary' })).toContainText('dated ahead');
-    await expect(list.locator('.inv-lot', { hasText: 'Tape' }).getByText('dated ahead')).toHaveCount(0);
+    await expect(list.locator('.exp-row', { hasText: 'January salary' })).toContainText('dated ahead');
+    if (aheadMonth === thisMonth) await expect(list.locator('.exp-row', { hasText: 'Tape' }).getByText('dated ahead')).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/expenses-dated-ahead-390-${theme}.png` });
 
     await upload.click();

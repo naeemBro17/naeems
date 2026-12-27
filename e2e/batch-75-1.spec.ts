@@ -500,7 +500,8 @@ test('Add entry menu: Expense, Profit share, Move money, Supplier payment; Escap
   const menu = page.getByTestId('home-add-menu');
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem')).toHaveText([/Expense/, /Profit share/, /Move money/, /Supplier payment/]);
-  await expect(page.getByTestId('home-add-expense')).toHaveAttribute('href', /tab=money&m=add&id=expense$/);
+  // Fix 155: Expense opens the Expenses page.
+  await expect(page.getByTestId('home-add-expense')).toHaveAttribute('href', /tab=money&m=expenses$/);
   await expect(page.getByTestId('home-add-share')).toHaveAttribute('href', /tab=money&m=add&id=investor_profit_share$/);
   await expect(page.getByTestId('home-add-move')).toHaveAttribute('href', /tab=money&m=add&id=transfer$/);
   await expect(page.getByTestId('home-add-supplier')).toHaveAttribute('href', /tab=suppliers&s=pay$/);

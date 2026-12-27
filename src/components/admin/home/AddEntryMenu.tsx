@@ -20,10 +20,11 @@ interface Item {
   testId: string;
 }
 
-/** Each one opens Money's Add money form already on that kind; Supplier
- *  payment (Batch 77) opens the Suppliers tab's payment form. */
+/** Each one opens Money's Add money form already on that kind, except
+ *  Expense (Fix 155: the Expenses page) and Supplier payment (Batch 77:
+ *  the Suppliers tab's payment form). */
 const ITEMS: readonly Item[] = [
-  { id: 'expense', icon: 'receipt', title: 'Expense', hint: 'Rent, packaging, ads, bills', params: { m: 'add', id: 'expense' }, testId: 'home-add-expense' },
+  { id: 'expense', icon: 'receipt', title: 'Expense', hint: 'See, add or upload expenses', params: { m: 'expenses' }, testId: 'home-add-expense' },
   {
     id: 'share',
     icon: 'customers',
@@ -50,14 +51,20 @@ interface Props {
   onOpen: (section: AdminSection, params?: Record<string, string>) => void;
   /** The real Super Admin role (useAuth().isAdmin): shows Supplier payment. */
   isAdmin: boolean;
+  /** "View profit & costs": may open the Expenses page. Without it, Expense
+   *  opens the Add money form on Expense (Fix 155). */
+  canSeeExpenses: boolean;
 }
+
+/** Fix 155: Expense for someone who may add money entries but not see the Expenses page. */
+const ADD_EXPENSE_ONLY: Item = { id: 'expense', icon: 'receipt', title: 'Expense', hint: 'Rent, packaging, ads, bills', params: { m: 'add', id: 'expense' }, testId: 'home-add-expense' };
 
 /**
  * Batch 75 Part 1: Home's "Add entry" button and its small menu. Closes on
  * a tap outside, on Escape and after a pick. The rows are real links.
  */
-export function AddEntryMenu({ onOpen, isAdmin }: Props) {
-  const items = ITEMS.filter((item) => !item.adminOnly || isAdmin);
+export function AddEntryMenu({ onOpen, isAdmin, canSeeExpenses }: Props) {
+  const items = ITEMS.filter((item) => !item.adminOnly || isAdmin).map((item) => (item.id === 'expense' && !canSeeExpenses ? ADD_EXPENSE_ONLY : item));
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);

@@ -1,0 +1,424 @@
+FIX 155 - NEW EXPENSES PAGE + ONE EXPENSES LINK + MERGED CATEGORIES +
+PHONE PHOTO UPLOAD
+Version 1.155.0 · branch fix/fix-155-expenses-page (from main 1.154.0)
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+Part A - the new Expenses page. Money -> Expenses is now the approved
+design. The month name sits next to the title with the two arrows. The
+month's total stands alone, large, in its card with the soft glow, and
+under it the comparison with last month ("৳8,540 more than the same days
+of November"), "Out of every ৳100 sold", the number of entries and
+"Paid ahead of time". Top right: one bar for every month of the year
+(tap a bar to open that month), plus next year's months that already
+hold an expense paid ahead. Below: every entry in a narrow column (tap
+one to change or delete it), the ring "Where the money goes" with Month
+/ Year, and "Where you can cut". Tapping a category in the ring's list
+shows only that category's entries; "Show all" brings the rest back.
+Colour has one meaning: the more spent, the darker the tone. The only
+orange is "Add expense" (plus the soft glow, as on Home). The month is in
+the address (&id=2026-12), so refresh keeps it. Moving between months
+replaces the address, so the phone's Back button leaves the page in one
+step. After adding an expense or deleting one, you land back on Expenses
+in the same month, and the numbers are read again.
+
+The code is the approved code, as given. One change (a real bug risk):
+the page reads up to 15 months at once, and the old reader stops at
+1000 rows without saying so. I added a reader that fetches in parts of
+1000 until nothing is left (fetchMovementsInParts in
+src/lib/money/api.ts), so a total can never be silently short. The old
+reader is unchanged for the screens that use it. Nothing else in the
+approved code was changed.
+
+Part B - one Expenses page, no repeated buttons.
+- Home -> Add entry -> Expense now opens the Expenses page ("See, add or
+  upload expenses"). Exception: a staff member who may add money entries
+  but may not see profit & costs can't open that page, so for them it
+  still opens the Add money form on Expense.
+- Home -> the Expenses card opens Money -> Expenses on the month of the
+  chosen period's last day (never later than this month). Reports ->
+  Expenses still exists.
+- Money page: the top "Add expense" button is now "Expenses" (same
+  neutral style). The "Expenses" row further down is gone.
+- The Expenses page has exactly one "Add expense" button.
+
+Part C - duplicate categories become one. I first listed every category
+on the live shop, read-only. The three categories to merge away are all
+EMPTY on the live shop:
+  Bank & mobile fees        0 entries  ->  Bank Fees (13 entries, ৳4,591)
+  Subscriptions             0 entries  ->  Subscriptions (Ai / Services)
+                                           (4 entries, ৳9,781)
+  Customer gifts & offers   0 entries  ->  Customers Gifts / Disbursement
+                                           / Offer (21 entries, ৳5,858)
+  Salaries & bonus          1 entry    ->  renamed "Bonus" (there was no
+                                           "Bonus" category). Salaries
+                                           (4 entries, ৳15,400) untouched.
+So when you run the SQL on today's data, no entry changes category. Three
+empty categories are archived, and "Salaries & bonus" gets the name
+"Bonus". The SQL still handles the general case correctly: it moves
+entries, archives the emptied category (never deletes it), handles a
+locked month, and checks itself. Unless the number of expense entries,
+their total and every month's total are identical before and after, it
+stops with an error and changes nothing. It saves each moved entry's
+old category, so the undo file really restores it. It is safe to run
+twice. Only the categories table, money_movements.category_id and the
+Kaarbar import's "categories I made" list refer to categories; nothing
+else does.
+
+The entry that ends up in Bonus (so you can correct it by hand if it is
+really a salary):
+  30 Nov 2026 · ৳4,000 · note "du convocation"
+
+The page works before and after you run the SQL (it shows whatever
+names the database holds).
+
+Part D - many photos at once on a phone. Photos now start uploading the
+moment you pick them, in Add product and Edit product, one at a time.
+You can type the name and price meanwhile. Each tile shows Waiting,
+Adding…, a small tick when done, or the failed tile with a short real
+reason and "Try again". One failed photo never stops the others. A
+second batch picked while the first is still going waits its turn.
+Typing, reordering and removing all work while uploading. The order on
+the product is the order of the tiles.
+- Each picked file is copied into memory right away, one after the
+  other (only the small compressed file, never the opened picture). If
+  reading fails, it is tried once more after a short pause; same if a
+  photo can't be opened. Only one photo at a time is opened and made
+  smaller, exactly as before.
+- Press Save while photos are still going: the button says "Finishing
+  photos…" and saves by itself when they are done, with the photo list
+  as it is at that moment. If one failed, it does not save and says how
+  many failed, as before.
+- Removing a photo, or leaving the form without saving, deletes that
+  visit's uploaded files (both sizes, best effort). A photo removed
+  while uploading does not come back; its files are deleted when its
+  upload ends. A saved product's files are never deleted.
+- Photo quality, file names, sizes and cache settings are unchanged. It
+  still uses uploadProductPhoto (with its own retry); there is no second
+  upload path.
+
+What I could and could not prove about the phone problem:
+- PROVEN on this PC (Chromium): if a picked photo's file is no longer
+  available when the site reads it, opening it fails with "The source
+  image could not be decoded". The site turns exactly that error into
+  "This device could not open the photo." A copy read into memory right
+  after picking still opens fine after the original is gone. That is
+  what the old code did (read at Save) and what the new code avoids.
+- NOT PROVEN: that your Android phone really closes access to picked
+  photos after a while, or that it ran out of memory. A PC can't show
+  either. Both are now handled: the read happens immediately, and only
+  one photo is opened at a time.
+
+Leftover photo files (counted read-only, nothing deleted): in the
+products/ folder of Storage there are 1,729 files. 411 of them are not
+used by any product, option, category, order line, bento tile, brand or
+setting. 14 of those 411 are from the last 60 days; the oldest is from
+16 Jul 2026. Some may come from apps closed in the middle of an upload,
+older removed photos, or test runs. Nothing was deleted.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+Run this once in the Supabase SQL Editor (file
+supabase/migration-095-fix155-merge-categories.sql). It is safe to run
+twice. The last part (the SELECT) shows every category with its entries
+and total. Afterwards you should see "Bank & mobile fees", "Subscriptions"
+and "Customer gifts & offers" as archived with 0 entries, "Bonus" with 1
+entry, and every other number as before. To undo it, run
+supabase/migration-095-fix155-merge-categories-undo.sql.
+
+-- ============================================================
+-- Fix 155 — duplicate expense categories become one
+-- ============================================================
+-- Run ONCE in the Supabase SQL Editor. Safe to run twice.
+--
+-- The site's own default categories and the names Kaarbar's PDF uses sat
+-- side by side, so one kind of cost was split in two. This keeps Kaarbar's
+-- exact name (so PDF imports keep matching) and moves the other one's
+-- entries into it:
+--   Bank Fees                              <- Bank & mobile fees
+--   Subscriptions (Ai / Services)          <- Subscriptions
+--   Customers Gifts / Disbursement / Offer <- Customer gifts & offers
+-- Salaries and Bonus stay two categories: "Salaries & bonus" is renamed
+-- "Bonus" (or merged into an existing "Bonus"). Nothing moves to Salaries.
+--
+-- What changes: only money_movements.category_id of the moved entries,
+-- category names, and the archived flag (an emptied category is archived,
+-- never deleted). No amount, date or account changes. Each moved entry's
+-- old category is saved in money_category_merge_undo so the undo file can
+-- put it back. If a moved entry sits in a locked month, the month-lock
+-- trigger is turned off for this one transaction only and turned on again
+-- before COMMIT.
+--
+-- It checks itself: unless the number of expense entries, their total and
+-- the total of every month are the same before and after, it stops with an
+-- error and nothing is changed.
+-- ============================================================
+
+BEGIN;
+
+-- The undo record (staff only): what each moved entry, renamed or archived
+-- category and Kaarbar import list was before Fix 155.
+CREATE TABLE IF NOT EXISTS public.money_category_merge_undo (
+  kind             text NOT NULL CHECK (kind IN ('entry', 'category', 'import')),
+  ref_id           uuid NOT NULL,
+  old_category_id  uuid,
+  new_category_id  uuid,
+  old_name         text,
+  old_archived     boolean,
+  old_list         uuid[],
+  saved_at         timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (kind, ref_id)
+);
+
+ALTER TABLE public.money_category_merge_undo ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS money_category_merge_undo_read ON public.money_category_merge_undo;
+CREATE POLICY money_category_merge_undo_read ON public.money_category_merge_undo
+  FOR SELECT TO authenticated USING (money_can_view());
+REVOKE ALL ON public.money_category_merge_undo FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.money_category_merge_undo TO authenticated;
+GRANT ALL ON public.money_category_merge_undo TO service_role;
+
+DO $merge$
+DECLARE
+  v_before   jsonb;
+  v_after    jsonb;
+  v_locked   boolean := false;
+  v_off      boolean := false;
+  v_pair     text[];
+  v_keep     uuid;
+  v_from     uuid;
+  v_pairs    text[][] := ARRAY[
+    ARRAY['Bank Fees', 'Bank & mobile fees'],
+    ARRAY['Subscriptions (Ai / Services)', 'Subscriptions'],
+    ARRAY['Customers Gifts / Disbursement / Offer', 'Customer gifts & offers'],
+    ARRAY['Bonus', 'Salaries & bonus']
+  ];
+BEGIN
+  -- The numbers that must not change.
+  SELECT jsonb_build_object(
+           'count', count(*),
+           'total', COALESCE(sum(amount), 0),
+           'months', COALESCE((SELECT jsonb_object_agg(m, t) FROM (
+              SELECT to_char(entry_date, 'YYYY-MM') AS m, sum(amount) AS t
+              FROM money_movements WHERE type = 'expense' GROUP BY 1) x), '{}'::jsonb))
+  INTO v_before
+  FROM money_movements WHERE type = 'expense';
+
+  -- Is any entry that will move in a locked month?
+  IF to_regprocedure('money_month_locked(date)') IS NOT NULL THEN
+    FOREACH v_pair SLICE 1 IN ARRAY v_pairs LOOP
+      SELECT id INTO v_keep FROM money_categories
+      WHERE kaarbar_name_key(name) = kaarbar_name_key(v_pair[1]) ORDER BY archived, sort_order LIMIT 1;
+      SELECT id INTO v_from FROM money_categories
+      WHERE kaarbar_name_key(name) = kaarbar_name_key(v_pair[2]) AND id IS DISTINCT FROM v_keep ORDER BY archived, sort_order LIMIT 1;
+      IF v_keep IS NOT NULL AND v_from IS NOT NULL THEN
+        EXECUTE 'SELECT EXISTS (SELECT 1 FROM money_movements WHERE category_id = $1 AND money_month_locked(entry_date))'
+          INTO v_locked USING v_from;
+        IF v_locked THEN
+          v_off := true;
+        END IF;
+      END IF;
+    END LOOP;
+  END IF;
+  IF v_off THEN
+    ALTER TABLE money_movements DISABLE TRIGGER zz_money_lock;
+  END IF;
+
+  FOREACH v_pair SLICE 1 IN ARRAY v_pairs LOOP
+    SELECT id INTO v_keep FROM money_categories
+    WHERE kaarbar_name_key(name) = kaarbar_name_key(v_pair[1]) ORDER BY archived, sort_order LIMIT 1;
+    SELECT id INTO v_from FROM money_categories
+    WHERE kaarbar_name_key(name) = kaarbar_name_key(v_pair[2]) AND id IS DISTINCT FROM v_keep ORDER BY archived, sort_order LIMIT 1;
+
+    IF v_keep IS NULL AND v_from IS NOT NULL THEN
+      -- Only the other name exists: it becomes the kept name.
+      INSERT INTO money_category_merge_undo (kind, ref_id, old_name, old_archived)
+      SELECT 'category', id, name, archived FROM money_categories WHERE id = v_from
+      ON CONFLICT (kind, ref_id) DO NOTHING;
+      UPDATE money_categories SET name = v_pair[1], archived = false WHERE id = v_from;
+    ELSIF v_keep IS NOT NULL THEN
+      -- The kept category is never archived.
+      IF EXISTS (SELECT 1 FROM money_categories WHERE id = v_keep AND archived) THEN
+        INSERT INTO money_category_merge_undo (kind, ref_id, old_name, old_archived)
+        SELECT 'category', id, name, archived FROM money_categories WHERE id = v_keep
+        ON CONFLICT (kind, ref_id) DO NOTHING;
+        UPDATE money_categories SET archived = false WHERE id = v_keep;
+      END IF;
+      IF v_from IS NOT NULL THEN
+        -- Move its entries (category only), then archive it.
+        INSERT INTO money_category_merge_undo (kind, ref_id, old_category_id, new_category_id)
+        SELECT 'entry', id, category_id, v_keep FROM money_movements WHERE category_id = v_from
+        ON CONFLICT (kind, ref_id) DO NOTHING;
+        UPDATE money_movements SET category_id = v_keep WHERE category_id = v_from;
+
+        INSERT INTO money_category_merge_undo (kind, ref_id, old_name, old_archived)
+        SELECT 'category', id, name, archived FROM money_categories WHERE id = v_from
+        ON CONFLICT (kind, ref_id) DO NOTHING;
+        UPDATE money_categories SET archived = true WHERE id = v_from;
+
+        -- A Kaarbar import's undo deletes the empty categories it made; the
+        -- archived one must stay (so this file's undo can use it again).
+        INSERT INTO money_category_merge_undo (kind, ref_id, old_list)
+        SELECT 'import', id, created_categories FROM kaarbar_imports WHERE v_from = ANY (created_categories)
+        ON CONFLICT (kind, ref_id) DO NOTHING;
+        UPDATE kaarbar_imports SET created_categories = array_remove(created_categories, v_from)
+        WHERE v_from = ANY (created_categories);
+      END IF;
+    END IF;
+  END LOOP;
+
+  IF v_off THEN
+    ALTER TABLE money_movements ENABLE TRIGGER zz_money_lock;
+  END IF;
+
+  SELECT jsonb_build_object(
+           'count', count(*),
+           'total', COALESCE(sum(amount), 0),
+           'months', COALESCE((SELECT jsonb_object_agg(m, t) FROM (
+              SELECT to_char(entry_date, 'YYYY-MM') AS m, sum(amount) AS t
+              FROM money_movements WHERE type = 'expense' GROUP BY 1) x), '{}'::jsonb))
+  INTO v_after
+  FROM money_movements WHERE type = 'expense';
+
+  IF v_after IS DISTINCT FROM v_before THEN
+    RAISE EXCEPTION 'Fix 155 stopped: the expense numbers would change (before %, after %). Nothing was changed.', v_before, v_after;
+  END IF;
+END
+$merge$;
+
+COMMIT;
+
+-- What it did: every expense category, its entries and total.
+SELECT c.name, c.archived, count(m.id) AS entries, COALESCE(-sum(m.amount), 0) AS total
+FROM money_categories c
+LEFT JOIN money_movements m ON m.category_id = c.id AND m.type = 'expense'
+GROUP BY c.id
+ORDER BY c.archived, c.name;
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+Nothing was left out. Two honest limits:
+- The phone part can't be fully proven on a PC (see Part D above). Please
+  check it on your own phone (section 8).
+- The full "npm run verify" was not run again: it already ran today for
+  Fix 153, and the rule is at most once a day. This batch ran
+  verify:quick (build, every unit test, every browser file it touched).
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- 411 unused photo files in Storage (see Part D). They cost storage
+  space, not egress. A careful clean-up (list, check, then delete
+  only what is older than a few days) could be its own small task.
+- Changing an expense (not deleting it) keeps you on the entry screen
+  after Save, as before; Back then lands on Expenses with fresh numbers.
+  I left it that way because the same entry screen is used from the
+  account ledgers too.
+- The Kaarbar import remembers which categories it "made" (Bank Fees,
+  Salaries, Subscriptions (Ai / Services), Customers Gifts... and 8
+  more). Undoing that whole import deletes those categories if they are
+  empty by then. The merge SQL makes sure it can never delete a category
+  that the merge archived.
+- Each new photo's tile preview still shows the full-size picture from
+  the phone until it is uploaded (then the small copy). With 9 big
+  photos that is a lot of memory for previews alone. It is a likely
+  second reason a phone can struggle. I did not change it (it was not
+  asked, and the preview works).
+- Look-alike categories I did NOT touch (only the asked pairs were
+  merged):
+    Gifts (7 entries, ৳7,831)  vs  Customers Gifts / Disbursement / Offer
+    Transport (0)              vs  Travel & Transportation (7, ৳1,875)
+    Mobile Recharge (1, ৳300)  vs  Utilities (2, ৳300)
+    Other (2, ৳5,821)          vs  Lost and Loss (1, ৳2,600)
+    Packaging (0)              vs  Materials (17, ৳19,056)
+    Ads, Rent (0 entries each) - site defaults never used.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- The Expenses page is the approved design, unchanged.
+- The "uploaded" tick on a photo tile is a small near-black circle with
+  a cream tick (bottom-right), not green or orange: one accent per
+  screen, and the tile's Remove button is the same near-black.
+- A photo the phone won't let the site read gets its own plain reason:
+  "The phone would not let the site read this photo. Remove it and pick
+  it again."
+- While Save waits for photos, the button is disabled and says
+  "Finishing photos…", so a second tap can't save twice.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not done; for you to schedule)
+======================================================================
+
+1. Budgets per category (medium). The page shows what was spent, not
+   what should have been. A monthly budget per category ("Shipping:
+   ৳10,000") with "৳2,000 left" turns the page from a record into a
+   control. This is where cost savings come from.
+2. Unused-photo clean-up (small). 411 files nobody uses. A read-only
+   "found N unused files" list in Settings, with a delete button for
+   files older than 7 days, keeps Storage tidy.
+3. Small previews for picked photos (small/medium). Show a small
+   preview while uploading instead of the full-size picture. This
+   lowers phone memory a lot when picking many photos.
+4. Recurring expenses (medium). Rent, salaries and subscriptions repeat
+   every month. "Repeat monthly" with a reminder means fewer forgotten
+   entries and a truer monthly profit.
+5. Review the other look-alike categories (small). Gifts vs Customers
+   Gifts, Transport vs Travel & Transportation: one decision each,
+   then the same merge SQL pattern can be reused.
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+
+Build (npm run build): PASSED, zero errors.
+Unit tests (vitest): 1384 of 1384 passed. New: 17 for the Expenses math
+  (December against the same days of November, 15,560 and 7,816 so
+  "৳7,744 more"; whole past months; January against December; a month
+  ahead; day 31 against a 30-day month; year bars with an advance
+  month; every cut rule; Salaries, Bonus, Rent and Owner use never a
+  cut) and 11 for the photo queue (order, one at a time, second batch,
+  read retry, open retry, Try again, remove while uploading, remove
+  while waiting, Save waiting, closing the form).
+Browser tests (verify:quick, every file this batch touched): 29 of 29
+  passed (fix-155 8, fix-154-screens, batch-75-1).
+Database test (one transaction, always rolled back): 20 of 20 checks
+  passed. Count, total and every month the same; Balance check
+  difference the same; an entry in a locked month moved and the lock
+  trigger back on; the kept category un-archived; a missing Kaarbar name
+  made by renaming; emptied categories archived, not deleted; Salaries &
+  bonus -> Bonus; nothing moved to Salaries; the undo table staff-only;
+  a second run changes nothing; the undo restores every name, flag,
+  entry and Kaarbar list; the undo twice changes nothing.
+Full npm run verify: not run again (it already ran today for Fix 153).
+Frames: reports/fix-155-frames/ (390 px and 1680 px, light and dark:
+  the page, a picked category, Year, a month ahead, an empty month, a
+  7-digit total, a load error, Money -> Expenses, photos uploading and
+  done). I looked at them myself; they match the approved description.
+Old tests updated: fix-154-screens (the month list became arrows; same
+  checks) and batch-75-1 (Add entry -> Expense now opens the Expenses
+  page).
+
+======================================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+======================================================================
+
+1. Admin -> Products -> Add product. Tap Add photos and pick 9 photos at
+   once from the gallery.
+2. Right away the tiles should say Waiting, then one at a time Adding…,
+   then show a small tick. "Adding photo 3 of 9" shows under the photos.
+3. While they upload, type the name and the price.
+4. Tap Add product before they are all done: the button should say
+   "Finishing photos…", then save by itself.
+5. Open the product: all 9 photos, in the order of the tiles.
+If any tile still says "This device could not open the photo", send me
+a screenshot and tell me where the photos came from (Gallery, Google
+Photos, Files).

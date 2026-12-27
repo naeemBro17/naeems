@@ -135,6 +135,33 @@ export async function fetchMovements(
   return { kind: 'ready', data: ((data ?? []) as Record<string, unknown>[]).map(toMovement) };
 }
 
+/**
+ * Fix 155: like fetchMovements, but read in parts of 1000 until the last
+ * part is short, so a long range (the Expenses page reads 15 months) is
+ * never silently cut at the 1000-row limit. The id keeps the order fixed
+ * between parts.
+ */
+export async function fetchMovementsInParts(filter: { from: string; to: string; types?: readonly string[] }, part = 1000): Promise<LoadState<MoneyMovement[]>> {
+  const all: MoneyMovement[] = [];
+  for (let start = 0; ; start += part) {
+    let query = supabase
+      .from('money_movements')
+      .select(MOVEMENT_COLUMNS)
+      .gte('entry_date', filter.from)
+      .lte('entry_date', filter.to)
+      .order('entry_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(start, start + part - 1);
+    if (filter.types && filter.types.length > 0) query = query.in('type', [...filter.types]);
+    const { data, error } = await query;
+    if (error) return fail(error);
+    const rows = ((data ?? []) as Record<string, unknown>[]).map(toMovement);
+    all.push(...rows);
+    if (rows.length < part) return { kind: 'ready', data: all };
+  }
+}
+
 export async function fetchMovement(id: string): Promise<LoadState<MoneyMovement | null>> {
   const { data, error } = await supabase.from('money_movements').select(MOVEMENT_COLUMNS).eq('id', id).maybeSingle();
   if (error) return fail(error);

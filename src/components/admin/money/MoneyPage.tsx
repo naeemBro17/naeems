@@ -58,12 +58,12 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
   const p = data?.profit;
   const pos = data?.position;
 
-  // Fix 72.10: "Add expense" beside "Add money" (neutral: Add money stays
-  // the page's one orange button); it opens the same form on Expense.
+  // Fix 72.10: a neutral button beside "Add money" (Add money stays the
+  // page's one orange button). Fix 155: it opens the Expenses page.
   const addButton = (
     <>
-      <button type="button" className="adm-btn" onClick={() => onOpen('add', 'expense')} data-testid="money-add-expense">
-        Add expense
+      <button type="button" className="adm-btn" onClick={() => onOpen('expenses')} data-testid="money-add-expense">
+        Expenses
       </button>
       <button type="button" className="adm-btn adm-btn--primary" onClick={() => onOpen('add')} data-testid="money-add">
         Add money
@@ -253,7 +253,6 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
       )}
 
       <ListGroup title="MONEY">
-        <ListRow icon="receipt" label="Expenses" to="/admin?tab=money&m=expenses" onClick={() => onOpen('expenses')} />
         <ListRow icon="payouts" label="Accounts" detail={pos ? moneyText(pos.accounts_total) : undefined} to="/admin?tab=money&m=accounts" onClick={() => onOpen('accounts')} />
         <ListRow icon="customers" label="Investors and what I owe" detail={pos ? moneyText(pos.to_give) : undefined} to="/admin?tab=money&m=people" onClick={() => onOpen('people')} />
         {/* Batch 77: the one line that opens the Suppliers tab (Super Admin). */}
