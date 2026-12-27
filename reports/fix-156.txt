@@ -29,11 +29,15 @@ inventory_fill_shortfalls never run). Nothing was changed. The full
 tables are in section 4.
 
 Part B - old failing browser tests. Every file Fix 153 listed, plus
-fix-97 and checkout, was run once on its own. Five already pass (they
-were timing flakes or depended on live data that has since changed).
-The others were out of date with today's screens or depended on live
-numbers; I changed only the tests (never the app). No test was skipped
-or hidden. Details per file in section 7.
+fix-97 and checkout, was run once on its own. Six passed at once
+(batch-40, fix-97, batch-24, batch-27, checkout, fix-150: timing flakes
+or live data that has since changed; fix-150 was still made immune to
+live orders). The others were out of date with today's screens or
+depended on live numbers; I changed only the tests (never the app). The
+full run then showed two more out-of-date tests, also fixed: batch-53's
+grey-colour check (warm greys since Fix 151) and fix-99 (it replayed an
+old money calculation). No test was skipped or hidden. Details per file
+in section 7.
 
 Part C - small photo previews. A photo picked in Add / Edit product now
 shows a small copy (240 px wide) on its tile while it waits to upload,
@@ -374,7 +378,81 @@ with no lot AND not in the short list: 0. Nothing fell through.
 7. TESTS AND BUILD
 ======================================================================
 
-(filled in below)
+Build: PASSED (npm run build, zero errors, version 1.156.0).
+Unit tests (vitest): 1398 of 1398 passed (14 new: 10 in
+  src/lib/photoPreview.test.ts, 4 in
+  src/components/admin/ImageUploader.preview.test.tsx; the 11 existing
+  photo-queue tests unchanged and passing).
+
+Part B - each file from the task, run ONCE on its own first:
+File            Project   What failed                                  Group  What I changed                                           Re-run
+batch-29        parallel  brand logo: picture replaced while scrolled  timing That one step retries on the new picture             19/20 -> 20/20
+                          to ("not attached to the DOM"); the Fix 153
+                          "empty order note" test passed
+batch-40        parallel  nothing (16/16)                              -      nothing (Fix 153: 1 of 3 = flaky)                        -
+batch-45        parallel  Lot page "More actions" menu gone            1      Edit lot / Delete lot are plain buttons now              (in verify)
+batch-53        parallel  DB: expected courier fee                     2      the test also removes the order's frozen expected        1 passed
+                                                                              fee (Batch 73) inside the rolled-back run; one snapshot
+                later:    "grey, not a colour" (warm grey, Fix 151)    1      allow warm greys (spread <= 30), check not orange        13/13
+batch-55-1      parallel  DB: totals 1 paisa apart after conversion    2      totals compared to the paisa (+-0.01); one snapshot       1 passed
+batch-63        parallel  search row (Fix 96 look), New order search   1 + 3  checks updated to Fix 96 rows; sheet closed with its     12/12
+                          sheet covers the customer box, old checkout         Close button; old "checkout form exactly as before"
+                          form check                                          test REMOVED (Fix 149 replaced that form on purpose,
+                                                                              e2e/fix-149.spec.ts tests the new one)
+fix-150         parallel  nothing (1/1); failed in Fix 153 on a live   2      runs in one frozen snapshot of the shop                  1 passed
+                          order changing profit mid-test
+fix-97          parallel  nothing (7/7)                                -      nothing                                                  -
+batch-24        serial    nothing (12/12)                              -      nothing                                                  -
+batch-27        serial    nothing (23/23)                              -      nothing                                                  -
+batch-30        serial    delivery form now behind "Add another        1      opens the form with Add another address when the         15/15
+                          address" (Fix 149)                                  saved cards show
+batch-35        serial    dark grey colour (Fix 151); rider row        1 + 2  new warm grey; the rider switch is set in the browser    26/26
+                          assumed the live switch Off (it is On since         for both Off and On (live switch untouched)
+                          22 Oct)
+checkout        serial    nothing (1/1)                                -      nothing                                                  -
+No test.skip / test.fixme was added. One test removed (batch-63 checkout
+form, reason above). No app code was changed for Part B.
+
+New browser file: e2e/fix-156-screens.spec.ts - 4 of 4 passed.
+Part D frames (390 px):
+  reports/fix-156-frames/money-set-buying-prices-390-light.png
+  reports/fix-156-frames/money-set-buying-prices-390-dark.png
+  (close-ups: money-set-buying-prices-note-390-light.png / -dark.png)
+Part C frames (390 px): photos-previews-waiting-390-light.png / -dark.png,
+  photos-uploaded-390-light.png / -dark.png
+
+npm run verify:quick (touched files + fix-155 + fix-72-9 because of the
+photo change): build OK, vitest 1398/1398, e2e 104 passed, 10 skipped,
+2 failed: batch-53 warm-grey check (fixed, above) and fix-155 database
+(below).
+
+FULL npm run verify (run once, 58 min): build OK, vitest 1398/1398;
+parallel 562 passed, 111 skipped, 7 failed; serial 232 passed, 14
+skipped, 3 failed. Total 794 passed, 10 failed, 0 leftover test orders.
+The 10 failures and what happened next (single-file runs only):
+  - fix-99 database (-৳7,000 difference): the test replayed
+    migration-089, which put back an older money_position from before
+    Fix 154, so the ৳7,000 of expenses dated 1 Jan 2027 (৳4,400 +
+    ৳2,600, entered 28 Dec 00:54) looked like a difference. Live has both
+    089 and 094. Test now runs on the live functions: 2/2 passed. NOT a
+    live problem.
+  - fix-155 database: FAILS EVERY TIME, not fixed. Naeem already ran
+    migration-095 (merge categories) on the live shop; the test is built
+    for the state BEFORE the merge and its undo step now clashes ("Salaries
+    & bonus already exists"). It needs rewriting as an "already merged"
+    check (small). Not skipped.
+  - batch-29 (2 tests: floating cart, buy bar - not the step I changed):
+    re-run 20/20.
+  - batch-35 (Processing: WhatsApp button not there within 5 s): re-run
+    once 1 failed / 15 passed, then 26/26. Timing (the button waits for
+    shop settings to load).
+  - batch-73 (2 tests, untouched): 3 of 3 re-runs passed (timing).
+  - batch-34 (untouched): 3 of 3 re-runs passed (timing).
+  - fix-97 reload scroll (untouched): 2 of 3 re-runs passed (flaky:
+    scroll position off by 118 px once).
+  - batch-27 card Back scroll (untouched): 1 of 3 re-runs passed - the
+    same as in Fix 153 (1 of 3). A real flaky timing test, worth its own
+    look; not caused by this batch (no file it uses was changed).
 
 ======================================================================
 8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
