@@ -253,7 +253,37 @@ money_position (latest 089), money_profit_parts_cash (069), the month lock
 TESTS AND BUILD
 ======================================================================
 
-(filled in at the end of the session - see below)
+Build: PASSED (npm run build, zero errors).
+Unit tests: 1344 of 1344 passed (this batch adds 23: 9 expense PDF, 12
+invoice + matching, 2 on your real PDFs - those 2 run only on this PC).
+Browser tests for this batch: 7 of 7 screen tests passed
+(e2e/fix-153-screens.spec.ts, frames in reports/fix-153-frames/).
+Database test: 1 of 1 passed (e2e/fix-153.spec.ts, 22 checks, rolled back).
+
+Full npm run verify, run once at the end (no full run earlier today):
+752 passed, 187 skipped, 11 FAILED. NONE of the 11 is in a file this batch
+touched, and none visits a screen this batch changed:
+  batch-29 (empty order note), batch-40 (every product photo), batch-45
+  (Lot page L-000), batch-53 (payout fee, database), batch-55-1 (pack-size
+  conversion, database), batch-63 (manual order product search), fix-150
+  (customer payment, database), batch-24 (Safety Lock), batch-27, batch-30
+  (checkout thanas), batch-35 (rider row).
+Each file was re-run 3 times on its own (CLAUDE.md rule):
+  batch-24 passed 3 of 3, batch-40 1 of 3, batch-27 1 of 3; the other 8
+  failed all 3 times.
+They are NOT caused by Fix 153:
+  - batch-45 and batch-63 were run against a clean copy of main (1.151.0,
+    without this batch) and fail there in exactly the same way. batch-45
+    looks for a "More actions" button the Lot page no longer has (the test
+    is older than the Lot page redesign).
+  - The database ones (batch-53, batch-55-1, fix-150) do not include this
+    batch's SQL at all; their messages show live numbers moving during the
+    run (fix-150: today's profit changed from 5,680 to 6,780 while the test
+    ran, i.e. a real order was delivered meanwhile; batch-55-1: a 1 paisa
+    difference; batch-53: the expected courier fee depends on recent
+    orders). They need their checks made independent of live activity.
+  This is worth its own small fix batch (old tests out of date with today's
+  screens and live data).
 
 ======================================================================
 FOR NAEEM
