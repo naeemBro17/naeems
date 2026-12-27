@@ -371,8 +371,9 @@ export function categoryKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+/** "PROFIT SHARE", or (Fix 153, Kaarbar's PDF) "Profit Share Expense". */
 export function isProfitShare(category: string): boolean {
-  return categoryKey(category).replace(/[^a-z]/g, '') === 'profitshare';
+  return categoryKey(category).replace(/\s+expense$/, '').replace(/[^a-z]/g, '') === 'profitshare';
 }
 
 /** Kaarbar's Payment Mode → the money account with that name / method. */

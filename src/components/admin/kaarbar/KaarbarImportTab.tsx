@@ -53,7 +53,7 @@ export function KaarbarImportTab() {
     <section className="inv kb" aria-label="Import from Kaarbar">
       <AdminPageHeader title="Import from Kaarbar" subtitle="Customers, expenses and old sales from your Kaarbar reports" />
       <p className="inv-muted">
-        Pick a report you exported from Kaarbar (Excel, or PDF for the party statements). The file is read on this phone and is never uploaded. Nothing is saved until you
+        Pick a report you exported from Kaarbar (Excel, or PDF for the party statements and the Expense report). The file is read on this phone and is never uploaded. Nothing is saved until you
         press Import and type your password. No message is sent to anyone.
       </p>
       {error ? (
