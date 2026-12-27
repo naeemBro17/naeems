@@ -1,0 +1,394 @@
+FIX 156 - STOCK AUDIT (READ-ONLY) + OLD FAILING TESTS + SMALL PHOTO
+PREVIEWS + ONE DARK-MODE LINK
+Version 1.156.0 · branch fix/fix-156-cleanup (from main 1.155.0)
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+THE STOCK ANSWER IN THREE SENTENCES:
+(1) There is one real gap: when a unit goes BACK into a lot (an order is
+cancelled, returned, deleted, or a line is removed in Edit order), it is
+NOT given to a customer who is waiting in "sold without stock"; only a
+newly saved lot does that. Today this affects exactly one line
+(NM-10563, Mursalin, CeraVe Foaming Cleanser 87 ml), and the other 19
+open lines are correct (no stock exists for them).
+(2) Celimax shows 3 because the site has 5 units recorded as coming in
+since 13 Nov (L-000: 2, L-003: 2, L-030: 1) and only 2 sold since then
+(NM-8482, NM-10728); if Naeem really has 2, one Celimax unit left the
+shelf without any record on the site (sold outside, gift, damaged, lost)
+or one of those lots was typed 1 too high.
+(3) By hand: open lot L-016 and press Save without changing anything
+(this fills NM-10563 and corrects CeraVe Foaming Cleanser 87 ml from 1
+to 0), count Celimax on the shelf, and if it is 2, remove 1 unit with
+Products -> Celimax -> Remove stock, reason "Count difference".
+
+Part A - stock audit. I only READ the live database (SELECT only, no
+writes, money_position() never called, Inventory mode not touched,
+inventory_fill_shortfalls never run). Nothing was changed. The full
+tables are in section 4.
+
+Part B - old failing browser tests. Every file Fix 153 listed, plus
+fix-97 and checkout, was run once on its own. Five already pass (they
+were timing flakes or depended on live data that has since changed).
+The others were out of date with today's screens or depended on live
+numbers; I changed only the tests (never the app). No test was skipped
+or hidden. Details per file in section 7.
+
+Part C - small photo previews. A photo picked in Add / Edit product now
+shows a small copy (240 px wide) on its tile while it waits to upload,
+not the full-size phone picture. Until that small copy is ready, or if
+the phone's browser cannot make one, the tile is a plain grey block with
+"Waiting" / "Adding…". The small copies are made one at a time, in the
+order picked, and never at the same moment as the upload is opening a
+photo to make it smaller (both take turns through one lock). Each small
+copy is thrown away (freed from memory) when the photo is removed, when
+the form is left, and when the upload finishes and the uploaded copy
+takes over. Upload quality, file names, sizes, cache settings, order and
+the Fix 155 behaviour (Waiting / Adding / tick / Try again / "Finishing
+photos…") are unchanged.
+
+Part D - "Set buying prices" link. On Money (and also on Sales profit and
+Reports, because it is the same note), the link now uses the admin's
+normal text colour, bold and underlined, in light and dark. Before, it
+had no colour of its own, so the browser's default blue / visited purple
+was used, which is hard to read on the dark background. Not orange.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+None needed. No SQL file was written. The proposed stock fix in section
+4 is a proposal only; it has NOT been written as a migration and must
+not be run until it is scheduled as its own fix.
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+- The stock bug itself is not fixed (the task said report only).
+- Whether L-000 was too high in general cannot be proved from the data:
+  the opening stock numbers were typed in by hand (the template has no
+  pre-filled stock), and most products never had a typed stock number
+  before 13 Nov to compare with. See A4.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY (PART A TABLES + OTHER FINDINGS)
+======================================================================
+
+---------------- A1. What the database really has ----------------
+
+Inventory mode: ON. Switched on ONCE, on 13 Nov 2026 at 06:26:23 Dhaka
+time (00:26:23 UTC), activity log "inventory.mode_on": 142 units in
+lots, 3 open orders took their stock, 2 open shortfalls. Never switched
+off since. Setting row app_settings.inventory_mode = 'true'. The oldest
+order_item_lots row and the oldest stock_shortfalls row are both at that
+same moment. L-000 was saved 25 minutes earlier: 13 Nov 06:01:50 Dhaka
+(48 rows, 145 units).
+
+inventory_fill_shortfalls: EXISTS, two versions.
+  - inventory_fill_shortfalls(p_lot_id uuid) - only calls the second
+    one with p_product_id = NULL.
+  - inventory_fill_shortfalls(p_lot_id uuid, p_product_id uuid) - the
+    real one; its text matches supabase/migration-087-fix93-merge-
+    photos-shortfalls.sql. For each OPEN shortfall (oldest first) whose
+    product + option has free units IN THIS ONE LOT, it takes units from
+    that lot (earliest expiry first), writes order_item_lots rows
+    (shortfall_id set), a cost adjustment if the real cost differs from
+    the provisional cost, and marks the shortfall filled (a partly
+    filled one is split, the rest stays open).
+It is NOT a trigger. It is called only by:
+  - inventory_save_lot (after inventory_allocate_lot, "New stock fills
+    sold without stock units first") - i.e. when a lot is created OR
+    edited and saved;
+  - inventory_confirm_opening (L-000);
+  - admin_merge_products (with the merged product's id).
+It is NOT called when units go back into a lot (inventory_give_back).
+
+Triggers (name / timing / event / function):
+  order_items:
+    order_items_pre_units           BEFORE INSERT/UPDATE  inventory_pre_units
+    order_items_inventory_take      AFTER  INSERT/UPDATE  inventory_order_item_changed
+    order_items_inventory_give_back BEFORE DELETE         inventory_order_item_changed
+    zz_money_lock                   BEFORE INS/UPD/DEL    money_lock_order_items
+  orders (inventory one):
+    orders_inventory_released       AFTER  UPDATE         inventory_order_released
+  orders (others, not stock): kaarbar_order_guard, order-telegram,
+    orders_activity_log, orders_courier_expected, orders_courier_time,
+    orders_payment_bridge, orders_private_note, orders_promo_use,
+    orders_steadfast_cod, store_wallet_order_changed,
+    store_wallet_order_deleted, zz_money_lock
+  lots:      lots_country_from_supplier BEFORE INSERT; zz_money_lock
+  lot_items: lot_items_shop_stock AFTER INS/UPD/DEL inventory_lot_item_sync;
+             zz_money_lock BEFORE money_lock_lot_items
+  lot_costs: zz_money_lock
+  order_item_lots: NO triggers
+  order_item_costs: zz_money_lock_sync AFTER INS/UPD/DEL money_lock_sync_trigger
+  stock_shortfalls: stock_shortfalls_flush_log AFTER INS/UPD inventory_flush_log
+  products / product_variants: inventory_force_*_stock BEFORE UPDATE,
+    inventory_sync_new_* AFTER INSERT, inventory_fill_*_weight
+  app_settings: app_settings_inventory_mode_guard BEFORE INS/UPD
+
+Tables and columns (all exist):
+  order_item_lots: id, seq, order_id, order_item_id, lot_item_id, units,
+    units_back, unit_cost_bdt, adjust_bdt, shortfall_id, created_at
+  order_item_costs: order_item_id, unit_cost_bdt, source, updated_at
+  stock_shortfalls ("sold without stock"): id, order_id, order_item_id,
+    product_id, variant_id, units, provisional_unit_cost_bdt, status
+    (open / filled / cancelled), filled_lot_item_id, real_unit_cost_bdt,
+    filled_at, created_by, created_at
+  order_item_unstocked (lines sold short while mode was Off): 0 rows.
+  stock_write_offs: 0 rows. stock_counts: 0 rows. No money month locked.
+
+Health checks (both clean):
+  - Every lot row: bought - (taken - given back) = units left. 0 wrong.
+  - Every product / option with lots: shop stock = whole packs in lots.
+    0 wrong. So the shop number always follows the lots exactly; when a
+    number is wrong, a lot is wrong, not the sync.
+
+---------------- A2. The 20 open "sold without stock" lines ----------------
+
+Order     Placed (Dhaka)    Customer  Product (option)                         Short  Free stock today, same product+option   Group
+NM-3788   11 Nov 21:30      Lamia     Plunketts Aloe Vera Gel 75g (AU 240ml)     1    no                                     G4
+NM-8481   30 Nov 12:00      Mesbah    Plunketts Aloe Vera Gel (Australia)         1    no                                     G2
+NM-9059   10 Dec 14:20      Mursalin  Plunketts Aloe Vera Gel (Australia)         1    no                                     G2
+NM-10552  17 Dec 02:48      Hridoy    Dove Deeply Nourishing Body Wash 400ml      1    no                                     G2
+NM-10552  17 Dec 02:48      Hridoy    Scalpe Plus Anti-Dandruff Shampoo           1    no (L-006, L-011 empty)                G2
+NM-10555  18 Dec 23:14      Masuda    CeraVe Moisturising Cream 50 ml             1    no (L-016, L-028 empty)                G2
+NM-10555  18 Dec 23:14      Masuda    CeraVe Moisturizing Lotion 236ml            1    no (L-022 empty)                       G2
+NM-10555  18 Dec 23:14      Masuda    Hamilton SPF 50+ Face Cream 75g             1    no (L-000 empty)                       G2
+NM-10555  18 Dec 23:14      Masuda    CeraVe Hydrating Cleanser 236ml             1    no (L-002 empty)                       G2
+NM-10556  20 Dec 03:18      Samira    Ego QV Ceramides Cleanser 350g              1    no                                     G2
+NM-10556  20 Dec 03:18      Samira    Cancer Council Active SPF 50+ 200ml Pump    1    no                                     G2
+NM-10557  20 Dec 21:16      Tamannaa  Cancer Council Sport Dry Touch SPF50+       1    no                                     G2
+NM-10557  20 Dec 21:16      Tamannaa  Hamilton SPF 50+ Face Cream (AU 200g)       1    no (L-000 base row empty)              G2 *
+NM-10559  21 Dec 05:21      Riba      Hamilton SPF 50+ Face Cream                 1    no (L-000 empty)                       G2
+NM-10560  21 Dec 13:34      Afsana    Garnier Fructis Banana Hair Food 390ml      1    no (L-016 empty)                       G2
+NM-10561  22 Dec 15:18      Priyanka  Hamilton SPF 50+ Face Cream (AU 200g)       1    no (L-000 base row empty)              G2 *
+NM-10563  23 Dec 00:13      Mursalin  CeraVe Foaming Cleanser 87 ml               1    YES: L-016, 1 unit free                G1
+NM-10565  24 Dec 20:56      Farhana   Hamilton SPF 50+ Face Cream                 1    no (L-000 empty)                       G2
+NM-10567  25 Dec 14:13      Tamannaa  CeraVe Moisturising Cream 177 ml            1    no (L-019 empty)                       G2
+NM-10726  26 Dec 22:51      Lamia     Cancer Council 150mL Daily SPF50            1    no                                     G2
+
+Totals: G1 = 1, G2 = 18, G3 = 0, G4 = 1.
+* Hamilton: the product has an option "AU 200g", but its only lot row
+  (L-000) is on the product without an option. Today nothing is free
+  anyway, so these are G2, but it becomes a G3 mismatch the day a lot is
+  saved for the wrong one: when Hamilton stock arrives, it must be
+  entered on the option the orders used (two lines use "AU 200g", two
+  use no option).
+G4: NM-3788 was placed on 11 Nov, before Inventory mode; it was still
+  pending at 06:26 on 13 Nov, so mode-on tried to take its stock and
+  found none. Correct behaviour.
+None of the 20 had a lot saved for its product + option AFTER it went
+short (so no newly saved lot "forgot" them).
+
+Why NM-10563 is G1 (the movements of L-016's CeraVe Foaming 87 ml row):
+  23 Nov 18:41  L-016 saved with 2 units; 1 filled NM-5298 at once (works).
+  18 Dec 16:12  NM-10554 takes the other unit.
+  23 Dec 00:13  NM-10563 is placed: nothing free -> correctly short.
+  25 Dec 18:19  NM-10554's line removed -> the unit goes back to L-016.
+                NM-10563 is NOT filled (give-back does not call the filler).
+  27 Dec 17:02  NM-10727 (Oni) takes it; 17:21 removed again -> back to
+                L-016, again NOT filled.
+So the shop shows CeraVe Foaming Cleanser 87 ml = 1 in stock, but
+NM-10563 is already DELIVERED, so that unit has physically gone. The
+shop number is 1 too high until NM-10563 is filled.
+
+---------------- A3. Celimax ----------------
+
+One product: "Celimax The Vita A Retinal Shot Tightening Booster"
+(id 8f54dbb6…), no options, pack size 1 (pcs), "keep selling" on.
+Shop stock_quantity = 3. Free units in lots = 3 = 3 whole packs.
+
+Lot     Date    Bought  Left  Cost per unit  Taken by
+L-000   13 Nov    2      0    ৳1,100         NM-8482 (1), NM-10728 (1)
+L-003   14 Nov    2      2    ৳1,100         never (supplier BKB, wholesale)
+L-030   26 Dec    1      1    ৳1,164.71      never
+
+Every order line (all dates):
+Order     Placed           Customer  Status     Lot
+NM-3320   28 Oct 22:11     Ismita    delivered  no lot (before Inventory mode; delivered 31 Oct)
+NM-3325   02 Nov 15:01     Lamia     delivered  no lot (before Inventory mode; delivered 6 Nov)
+NM-8482   01 Dec 23:02     Tamannaa  delivered  L-000, 1
+NM-10728  27 Dec 17:24     Oni       delivered  L-000, 1
+Orders that took L-000 and gave it back (cancelled / deleted, do not
+exist any more): NM-7946, NM-9632, NM-9894, NM-10151, NM-10195, NM-10727.
+NM-10727 (Oni) was deleted at 17:22 on 27 Dec and replaced by NM-10728
+two minutes later, so "NM-10727" in Naeem's sales list is now NM-10728.
+Orders that took stock but show no lot: only NM-3320 and NM-3325, and
+that is correct: they were placed and delivered BEFORE Inventory mode
+(they lowered the old shop number instead; pre_inventory_units = 1).
+
+Why 3, not 2, in plain words: since 13 Nov the site was told 5 Celimax
+came in (2 counted in the opening stock, 2 bought from BKB on 14 Nov, 1
+in L-030 on 26 Dec) and 2 were sold. 5 - 2 = 3. There is no write-off
+and no stock count. The two old orders do not matter: they had already
+been delivered before the 13 Nov count. So either one unit left without
+being recorded on the site, or one of the three lots was typed 1 too
+high (most likely L-000 or L-003: L-003 was saved the day after the
+opening count; if 1 of those BKB units had already arrived and been
+counted in L-000, L-000 is 1 too high). The data cannot tell which.
+Selling uses the oldest lot first, so L-003 was never touched and still
+says 2. I did not change the number.
+
+---------------- A4. L-000 ----------------
+
+Order lines dated up to L-000 (13 Nov 06:01) with no order_item_lots row:
+  - 658 lines whose order was already DELIVERED at that moment, and 31
+    already SHIPPED: they had physically left; no lot is correct.
+  - 1 line still open at that moment: NM-3788 (Plunketts 75g AU 240ml,
+    qty 1, Lamia) - it is the G4 shortfall above.
+  - The 3 orders that were pending/confirmed at mode-on took their units
+    from L-000 correctly.
+The 28 Oct and 2 Nov Celimax orders are in the "delivered" group: they
+were delivered on 31 Oct and 6 Nov, a week before L-000 was counted.
+
+L-000 per product: start, taken since, left - every row adds up (A1
+health check). Whether a START number was too high: the template Naeem
+filled has no pre-filled stock, so the numbers were his own count. Only
+11 of the 47 L-000 products ever had a typed stock number before 13 Nov
+to compare with; 4 of them match "last typed number minus sales after
+it" exactly, the other 7 differ in both directions (e.g. Avène 300 ml:
+last typed 4 on 9 Nov, L-000 says 6), which looks like recounts, not a
+pattern of "sold units still counted". Plainly: there is NO sign that
+L-000 is systematically too high because of the older orders. It may be
+wrong for single products (Celimax possibly by 1), which only a shelf
+count can show.
+
+---------------- A5. Lines after Inventory mode that fell through ----------------
+
+Lines placed after 13 Nov 06:26: 121 lines in 64 orders. 102 took from a
+lot, 19 are open short (the 20th open line, NM-3788, is older). Lines
+with no lot AND not in the short list: 0. Nothing fell through.
+
+---------------- Conclusion ----------------
+
+1. Is inventory_fill_shortfalls in the database and wired to run when a
+   lot is saved? YES (called inside inventory_save_lot and
+   inventory_confirm_opening; not a trigger).
+2. Real bug or old data? One real bug (G1, 1 line today), one line from
+   before Inventory mode (G4), no size mismatch today (G3 = 0, but
+   Hamilton is at risk), the rest correct (G2).
+3. The exact cause and the smallest safe fix (NOT applied):
+   a) Units given back are not offered to waiting short lines.
+      inventory_give_back (supabase/migration-042-batch39-inventory-
+      sales.sql, function starts line 686; the loop that puts units back
+      is around line 732, "WHERE order_item_id = p_item_id AND units >
+      units_back") adds units to the lot row and stops. Proposed fix:
+      at the end of inventory_give_back, for each lot it put units back
+      into, call inventory_fill_shortfalls(that lot, that product). The
+      filler already only takes free units, oldest short line first, and
+      writes the cost adjustment, so nothing else changes. Risk to test:
+      a cancel / edit inside the same order (Edit order removes and
+      re-adds a line) - the freed unit could go to an older short order
+      before the re-add takes it; the re-added line would then itself go
+      short. That is arguably correct (oldest customer first) but must
+      be decided by Naeem.
+   b) A latent stop in the filler itself (no live case found):
+      in inventory_fill_shortfalls (migration-087 line 90)
+      "EXIT WHEN v_done = 0;" and (line 106) "EXIT WHEN v_need > 0;"
+      stop the WHOLE loop, not just that line. If one lot holds two
+      products and the oldest short line's product runs out, the short
+      lines of the OTHER product are skipped. Smallest fix: change both
+      to CONTINUE. I checked every past filled line: all late fills were
+      explained by rows added in a later edit of the lot, or by a
+      product merge (Cetaphil NM-10196), so no line was actually missed.
+4. Orders Naeem must fix by hand:
+   - NM-10563 (Mursalin, CeraVe Foaming Cleanser 87 ml): Inventory ->
+     Lots -> L-016 -> Edit lot -> Save without changing anything. Saving
+     the lot runs the filler, which gives L-016's free unit to NM-10563
+     (shop stock for that product goes 1 -> 0, which is the truth since
+     the parcel is delivered). No month is locked, so this is allowed.
+   - Celimax: count on the shelf. If 2: Products -> Celimax -> Remove
+     stock: 1 unit, reason "Count difference" (or the true reason if he
+     remembers one), from L-003 (or L-000 if he thinks the opening count
+     was wrong - L-000 is empty, so L-003 is the practical choice).
+   - Hamilton: when it is restocked, put the lot on the option the
+     waiting orders used (2 on "AU 200g", 2 on no option), or the lot
+     will not fill them.
+   - The other 18 open lines wait for stock; nothing to do.
+
+---------------- Other things found ----------------
+
+- Product search sheet in New order (Fix 96, src/components/admin/
+  newOrder/SearchSheet.tsx) does not close on the Escape key; it has a
+  Close button, so it is not a dead end on a phone. Small keyboard
+  nicety only.
+- Fix 96 removed the struck-through retail price and the dimmed "out of
+  stock" row from the New order product search. That looks deliberate
+  (its tests were never updated), but if Naeem wanted them kept, it is a
+  small change.
+- The "Waiting" text on a photo tile is very faint in dark mode (Fix 155
+  style, not changed here; see frame photos-previews-waiting-390-dark).
+- The live "Show rider's phone" setting has been ON since 22 Oct 2026.
+- Plunketts Aloe Vera Gel exists as two products ("… 75g" with an option
+  "AU 240ml" and "… (Australia)"): possibly a duplicate to merge.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- Part C: previews and the upload's resizing share ONE first-come lock,
+  but the network upload runs outside it, so previews do not wait for
+  slow internet. A browser that ignores resizeWidth (gives back a
+  full-size bitmap) is treated as "cannot make a preview" - grey block,
+  never the big picture. A failed upload keeps its small preview (Try
+  again shows it again); it is freed on remove / leave / done.
+- Part C: the grey block uses the existing neutral token
+  (--color-bg-secondary, the tile placeholder style). No "Retry" button
+  on a new photo's block (there is nothing to reload).
+- Part D: --adm-text (the same colour as the page's text), weight 600,
+  underlined. The class is on the shared note, so Sales profit and
+  Reports get the same readable link.
+- Part B: database tests that compare shop-wide totals now run in one
+  frozen snapshot of the shop (REPEATABLE READ), so live orders during a
+  run cannot move the numbers; the pack-size conversion check allows a
+  1 paisa (৳0.01) rounding difference.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+
+1. (High, medium) Stock that comes back should fill waiting orders
+   automatically (section 4, fix a). Today a returned or cancelled unit
+   can sit "in stock" while a customer who already paid waits, and the
+   shop shows stock that is promised away.
+2. (High, small) A monthly shelf count. stock_counts has never been
+   used (0 rows). A 15-minute count of the 20 fastest products each
+   month would catch Celimax-type differences while they are still easy
+   to explain.
+3. (Medium, small) Make "sold without stock" lines show "stock is free
+   for this" with a one-tap "fill now" in Inventory, so a gap like
+   NM-10563 is visible instead of silent.
+4. (Medium, small) Selling takes the oldest lot first, so a newer lot
+   (L-003) can look untouched for weeks. Showing "units left per lot"
+   next to the shop number on the product page would make a wrong lot
+   obvious.
+5. (Low, small) Old browser tests still compare exact colours and exact
+   layouts; each redesign breaks a few. Tests that check "readable
+   contrast" and "not orange" (as the new Part D test does) survive
+   redesigns better.
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+
+(filled in below)
+
+======================================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+======================================================================
+
+1. Add product: pick 6-9 photos from the gallery. Each tile should show
+   a small picture within a second or two (grey block first), then the
+   tick when uploaded. The phone should not slow down or reload.
+2. Remove a photo while it says Waiting: it disappears and never comes
+   back. Leave the page with photos still waiting: nothing is saved.
+3. Money in dark mode: if a "N delivered items have no cost" note shows
+   under the profit, the "Set buying prices" link should be white-ish,
+   underlined and easy to read; tapping it opens Set buying prices.
+4. Lot L-016 -> Edit -> Save (no changes): then Inventory -> Sold without
+   stock should show 19 open lines, NM-10563 filled; CeraVe Foaming
+   Cleanser 87 ml stock 0.
+5. Count Celimax on the shelf; if 2, Remove stock 1 (Count difference).

@@ -54,7 +54,9 @@ test('database: payout split, labels, expected fee, guard, Money unchanged (one 
   const fill = (s: string) => s.replaceAll('{{ADMIN_EMAIL}}', E2E_ADMIN_EMAIL);
   const before = fill(readFileSync('e2e/sql/batch-53-before.sql', 'utf8'));
   const tests = fill(readFileSync('e2e/sql/batch-53.sql', 'utf8'));
-  const output = await runSql(`BEGIN;\n${before}\n${tests}`);
+  // Fix 156: one snapshot for the whole run, so a real order that changes
+  // while this runs cannot move the shop totals the checks compare.
+  const output = await runSql(`BEGIN ISOLATION LEVEL REPEATABLE READ;\n${before}\n${tests}`);
   const results = rowResult<{ name: string; ok: boolean; detail: string }[]>(output);
   expect(results, sqlError(output) ?? 'no result').not.toBeNull();
   const failed = (results ?? []).filter((r) => !r.ok).map((r) => `${r.name} → ${r.detail}`);
@@ -123,7 +125,10 @@ for (const [orderNumber, label, note] of LABELS) {
     if (note) await expect(page.getByTestId('order-profit-courier')).toContainText(note);
     const colour = await tag.evaluate((el) => getComputedStyle(el).color);
     const [r, g, b] = (colour.match(/\d+/g) ?? []).map(Number);
-    expect(Math.max(r, g, b) - Math.min(r, g, b), 'grey, not a colour').toBeLessThanOrEqual(12);
+    // Fix 156: since Fix 151 the greys are warm (e.g. #665F51, a spread of
+    // 21), still neutral next to orange (a spread of 186).
+    expect(colour).not.toBe('rgb(255, 122, 69)');
+    expect(Math.max(r, g, b) - Math.min(r, g, b), 'grey, not a colour').toBeLessThanOrEqual(30);
     if (orderNumber === 'NM-3917') {
       await expect(page.getByTestId('order-profit-courier')).toContainText('114');
       await expect(page.getByTestId('order-profit-total')).toContainText('311');

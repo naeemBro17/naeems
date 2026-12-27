@@ -269,6 +269,13 @@ async function openCheckoutAddress(page: Page): Promise<void> {
   await page.goto('/cart');
   await page.getByRole('button', { name: 'Checkout' }).click();
   await expect(page).toHaveURL(/\/checkout\/delivery/);
+  // Fix 156: since Fix 149 a customer with a saved address first sees the
+  // address cards; the form (same division / district / thana pickers)
+  // opens with "Add another address".
+  await expect(page.getByTestId('delivery-page')).not.toHaveAttribute('data-mode', 'loading', { timeout: 20_000 });
+  const add = page.getByTestId('add-address');
+  if (await add.isVisible()) await add.click();
+  await expect(page.locator('[id$="-division"]').first()).toBeVisible();
 }
 
 async function pickDhakaDhaka(page: Page, prefix: string): Promise<void> {
