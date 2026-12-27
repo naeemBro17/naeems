@@ -13,6 +13,7 @@ import { CombineProductsSheet } from './CombineProductsSheet';
 import { DuplicatesSheet, MergeProductsSheet } from './MergeProductsSheet';
 import { mergeIsReady } from '../../lib/productMerge';
 import { RestockSheet } from './RestockSheet';
+import { StockSheetSheet } from './StockSheetSheet';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { BottomSheet } from '../shared/BottomSheet';
 import { hasStock } from '../../lib/stockStatus';
@@ -70,7 +71,9 @@ export function ProductList() {
   const navigate = useNavigate();
   // Batch 24: deleting a product stays with the Super Admin; moderators
   // with "Edit products and stock" can add and edit only.
-  const { isAdmin } = useAuth();
+  const { isAdmin, can } = useAuth();
+  // Fix 157: the Stock sheet reads inventory_stock_units, which needs this permission.
+  const canStockSheet = can('view_profit_costs');
   const [editInfo, setEditInfo] = useState<Map<string, ProductEditInfo>>(() => new Map());
   const threshold = parseLowStockThreshold(settings.low_stock_threshold);
 
@@ -100,6 +103,7 @@ export function ProductList() {
   const [mergeReady, setMergeReady] = useState(false);
   const [merging, setMerging] = useState<{ source: ProductListItem; target: ProductListItem | null } | null>(null);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [stockSheetOpen, setStockSheetOpen] = useState(false);
   useEffect(() => {
     if (!isAdmin) {
       setMergeReady(false);
@@ -475,6 +479,7 @@ export function ProductList() {
         primary={addButton}
         menu={[
           { label: 'Make images light', icon: 'products', onSelect: () => void handleGenerateThumbnails(), disabled: isBackfillingThumbs },
+          ...(canStockSheet ? [{ label: 'Stock sheet', icon: 'document', onSelect: () => setStockSheetOpen(true) } satisfies MenuItem] : []),
           ...(isAdmin && mergeReady
             ? [{ label: 'Possible duplicates', icon: 'search', onSelect: () => setDuplicatesOpen(true) } satisfies MenuItem]
             : []),
@@ -744,6 +749,8 @@ export function ProductList() {
         onConfirm={handleDelete}
         onClose={() => setDeletingProduct(null)}
       />
+
+      {canStockSheet && <StockSheetSheet isOpen={stockSheetOpen} onClose={() => setStockSheetOpen(false)} />}
 
       {isAdmin && mergeReady && (
         <>

@@ -2660,6 +2660,43 @@ html[data-admin] .toast--info .toast__icon {
   margin-top: var(--adm-s2);
 }
 
+/* ---------- Fix 157: Stock sheet ---------- */
+.adm-stocksheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--adm-s3);
+  padding-bottom: var(--adm-s3);
+}
+
+.adm-stocksheet__totals {
+  font-size: var(--adm-fs-body);
+  font-weight: 600;
+  color: var(--adm-text);
+}
+
+.adm-stocksheet__switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--adm-s3);
+  min-height: 44px;
+  font-size: var(--adm-fs-body);
+  color: var(--adm-text);
+}
+
+.adm-stocksheet__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--adm-s2);
+}
+
+.adm-stocksheet__error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--adm-s2);
+}
+
 /* ---------- Restock ---------- */
 .adm-restock {
   display: flex;

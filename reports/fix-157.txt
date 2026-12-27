@@ -1,0 +1,330 @@
+FIX 157 - PRINTABLE STOCK SHEET + CUSTOMER SEARCH SHOWS THE NEW NAME
+Version 1.157.0 - branch fix/fix-157-stock-sheet-search (from main)
+
+==> The Stock sheet works now, with no SQL.
+==> The customer-name fix ONLY works after Naeem runs migration-096 in the
+    Supabase SQL Editor (section 2). Until then the search keeps showing
+    the old name, as it does today.
+
+============================================================
+1. WHAT I DID
+============================================================
+The Stock sheet makes a clean A4 PDF of everything in stock: the product
+name, the stock number and an empty COUNTED box for each item, so you can
+walk the shelf and write in the real count. You open it from Admin ->
+Products: on a phone it is in the three-dots menu at the top ("Stock
+sheet"); on a computer it is a plain button in the header, next to "Make
+images light".
+The customer search in New order took each customer's name from their LAST
+ORDER instead of the name you set when you renamed them, so "Ani" still
+found her and "Oni" did not; after migration-096 the search uses the same
+name as the customer page (the renamed name wins).
+
+Part A - Stock sheet
+- Tapping "Stock sheet" opens a small bottom sheet titled "Stock sheet".
+  It shows one line with the totals (for example "47 items · 123 in
+  stock"), a three-way choice A to Z / Category / Brand (A to Z first), a
+  switch "Also list items with 0 in stock" (off at first), and two
+  buttons: Print (orange, the only orange thing in the sheet) and
+  Download PDF (plain). Nothing else.
+- The stock is read once when the sheet opens. Changing the order or the
+  switch only re-sorts the list, it does not read again. The PDF is made
+  only when you tap a button (the PDF code is downloaded only then, so the
+  Products page does not get heavier).
+- The PDF is exactly the approved sample design: near-black on white, no
+  orange, no SKU, no prices, no costs, no suppliers, no lots. A to Z is one
+  plain list. Category / Brand gives the same list in titled groups (A to
+  Z, with "Other" / "No brand" last), and a group title is never left on
+  its own at the bottom of a page. Each page has "Page X of Y".
+- Items with 0 are left out unless the switch is on. A hidden (not live)
+  product that still has stock is always listed, because it is still on
+  your shelf. A hidden product with 0 is never listed.
+- The number is the same one the shop shows (whole packs). For products
+  sold in packs, the small grey text under the number shows the pieces
+  (for example "36 pcs").
+- The sheet only READS. It changes nothing in the database.
+- Who sees it: only people allowed to see costs (the "view_profit_costs"
+  permission, which you as admin have). The stock list the sheet reads is
+  protected by that same permission in the database, so for any other
+  staff member the button would only give an error; it is hidden for them
+  instead.
+
+Part B - Customer search name
+- The database function behind New order's customer search
+  (admin_find_customers) now picks the name with the same rule as the
+  customer page:
+  * a customer with a login: the name on the profile wins (that is where
+    Rename saves it); the last order's name only if the profile has none;
+  * a customer without a login: the name you set (locked by a rename)
+    wins; otherwise the last order's name, as before.
+  The name search uses this same name, so after the SQL, searching "oni"
+  finds her and "ani" does not.
+- Why the old name kept showing: Fix 74.1 made renaming work by changing
+  the customer PAGE's name rule, but the search has its own copy of the
+  rule, which was never changed. It kept taking the name from the newest
+  order until a new order was placed under the new name.
+- Orders already placed keep the name they were placed with. Nothing
+  about orders changes.
+- Picking a customer in New order copies the search result's name into the
+  order form, so it will now fill in the new name.
+- On the live data (in a test that is always undone) today's search shows
+  a different name from the customer page for 6 login customers in a
+  sample of 104 searches. With the new function: 0 differences in 276
+  results.
+
+============================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+============================================================
+File: supabase/migration-096-fix157-customer-search-name.sql
+Run it ONCE in the Supabase SQL Editor (safe to run twice). It changes one
+function only: no tables, no columns, no orders, no money.
+Undo if ever needed: supabase/migration-096-fix157-customer-search-name-undo.sql
+(it puts back the exact function that is live today; I checked it against
+the live database).
+
+Paste all of this:
+
+-- ============================================================
+-- Fix 157: New order's customer search shows the name Naeem set
+-- ============================================================
+-- Run ONCE in the Supabase SQL Editor. Safe to run twice.
+-- Only the NAME of each person in the search changes (it now follows the
+-- customer page: the renamed name wins over the name on the last order).
+-- No table, column or order changes. Undo: migration-096-fix157-customer-search-name-undo.sql
+-- ============================================================
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION admin_find_customers(p_query text)
+RETURNS TABLE (
+  customer_key text,
+  profile_id   uuid,
+  full_name    text,
+  phone        text,
+  alt_phone    text,
+  division     text,
+  district     text,
+  thana        text,
+  address_line text,
+  order_count  bigint,
+  total_due    numeric
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_q      text := trim(COALESCE(p_query, ''));
+  v_digits text := regexp_replace(v_q, '[^0-9]', '', 'g');
+  v_core   text;
+BEGIN
+  IF NOT (staff_can('create_orders') OR staff_can('view_customers') OR staff_can('edit_orders')) THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  IF length(v_q) < 2 THEN
+    RETURN;
+  END IF;
+  -- The part of a typed number that survives any prefix: "+880 17..",
+  -- "017.." and "17.." all search for "17..".
+  v_core := regexp_replace(v_digits, '^(00)?880', '');
+  v_core := regexp_replace(v_core, '^0', '');
+
+  RETURN QUERY
+  WITH k AS (SELECT * FROM order_customer_keys()),
+  last_order AS (
+    SELECT DISTINCT ON (k.customer_key) k.customer_key, o.customer_name, o.customer_phone, o.alt_phone,
+           o.division, o.district, o.thana, o.address_line
+    FROM k JOIN orders o ON o.id = k.order_id
+    ORDER BY k.customer_key, o.created_at DESC
+  ),
+  counts AS (
+    SELECT k.customer_key, count(*) FILTER (WHERE o.status <> 'cancelled') AS n, COALESCE(sum(k.due), 0) AS due
+    FROM k JOIN orders o ON o.id = k.order_id GROUP BY k.customer_key
+  ),
+  people AS (
+    SELECT 'p:' || p.id AS customer_key, p.id AS profile_id,
+           COALESCE(NULLIF(btrim(p.full_name), ''), NULLIF(lo.customer_name, ''), '') AS full_name,
+           COALESCE(NULLIF(p.phone, ''), lo.customer_phone, '') AS phone,
+           lo.alt_phone,
+           COALESCE(lo.division, p.division, '') AS division,
+           COALESCE(lo.district, p.district, '') AS district,
+           COALESCE(lo.thana, p.thana, '') AS thana,
+           COALESCE(lo.address_line, p.address_line, '') AS address_line
+    FROM profiles p
+    LEFT JOIN last_order lo ON lo.customer_key = 'p:' || p.id
+    WHERE p.role = 'customer'
+    UNION ALL
+    SELECT lo.customer_key, NULL::uuid,
+           COALESCE((SELECT NULLIF(btrim(cu.full_name), '') FROM customers cu WHERE cu.customer_key = lo.customer_key AND cu.name_locked), lo.customer_name),
+           lo.customer_phone, lo.alt_phone,
+           lo.division, lo.district, lo.thana, lo.address_line
+    FROM last_order lo
+    WHERE lo.customer_key NOT LIKE 'p:%'
+  )
+  SELECT pe.customer_key, pe.profile_id, pe.full_name, pe.phone, pe.alt_phone,
+         pe.division, pe.district, pe.thana, pe.address_line,
+         COALESCE(c.n, 0),
+         CASE WHEN staff_can('see_sales') OR staff_can('view_orders') THEN COALESCE(c.due, 0) END
+  FROM people pe
+  LEFT JOIN counts c ON c.customer_key = pe.customer_key
+  WHERE (length(v_core) >= 3 AND regexp_replace(COALESCE(pe.phone, ''), '[^0-9]', '', 'g') LIKE '%' || v_core || '%')
+     OR (length(v_core) < 3 AND pe.full_name ILIKE '%' || v_q || '%')
+  ORDER BY COALESCE(c.n, 0) DESC, pe.full_name
+  LIMIT 8;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION admin_find_customers(text) TO authenticated;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;
+
+SELECT 'Fix 157 customer search update done' AS result;
+
+The last line should say: Fix 157 customer search update done
+
+============================================================
+3. WHAT I COULD NOT FINISH
+============================================================
+Nothing was left out.
+- I did NOT run migration-096 on the live shop (that is for Naeem).
+- I did NOT run the full "npm run verify": the task said not to (the full
+  suite already ran today for Fix 156). Only "npm run verify:quick" and the
+  two Fix 157 test files ran (section 7).
+- The automatic test does not press Print: on a computer it opens the
+  browser's print window, which a test cannot close. Print uses the same
+  file as Download PDF and the same print code as the invoices. Please
+  check it on your phone (section 8).
+
+============================================================
+4. WHAT I FOUND ALONG THE WAY
+============================================================
+- 3 products that are in stock have no category. In the "Category" order
+  they are listed under "Other". Every in-stock product has a brand, so
+  "No brand" stays empty right now. (Hidden products are in the admin's
+  product list, so they get their real category / brand.)
+- The same search function is also used by the "Move order to another
+  customer" sheet and by Admin Home's "find anything" box. Both show the
+  new name too after the SQL. That is the same fix, not an extra change.
+- Places I checked for the old-name rule (nothing changed in them):
+  * Customers list (admin_customers_v3, which uses admin_customers_v2):
+    login customers already use the profile name; customers without a
+    login use the locked (renamed) name first. So renames already show
+    correctly there. One small difference: for a customer without a login
+    who has a saved customer record that was NOT renamed (for example from
+    the Kaarbar import, or after adding a note), the list shows the
+    record's saved name before the last order's name, while the customer
+    page shows the last order's name first. Rare and harmless; not changed.
+  * Customer page (customer_name_for_key): this is the rule I copied.
+  * New order, Move order, Admin Home search: all go through
+    admin_find_customers_v2 -> admin_find_customers, fixed by migration-096.
+- One login customer without orders has a space at the end of their
+  profile name. Old search: "Name " - new search: "Name" (the customer page
+  also shows it without the space). That is the only change for customers
+  nobody renamed.
+- Before branching I put the uncommitted files of the Fix 156 branch
+  (re-rendered test screenshots and the sitemap, made by test runs) into a
+  git stash named "fix-156 branch: re-rendered test frames + sitemap,
+  stashed before fix-157". Nothing was lost; Fix 156 was not changed,
+  rebased or merged.
+
+============================================================
+5. DESIGN DECISIONS
+============================================================
+- The Products header already had a menu ("Make images light",
+  "Possible duplicates"), so "Stock sheet" was added there. Nothing new
+  crowds the phone header; "Add" stays the one orange button.
+- The A to Z / Category / Brand choice uses the admin's general segmented
+  control (the one in the Restock sheet in the same Products tab), not the
+  Expenses page's own. They look and work alike, but the Expenses one is
+  styled only inside the Expenses page; using it here would load all of
+  the Expenses page's styles on Products. The switch is the admin's usual
+  switch (as on Brands).
+- The sheet's buttons: Download PDF on the left (plain), Print on the
+  right (orange), side by side, each easy to tap at 390 px.
+- The PDF file name is "Stock sheet 28 Dec 2026.pdf" (Dhaka date).
+- The PDF code and the two helper files were written exactly as given.
+
+============================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not done)
+============================================================
+1. Enter the counted numbers back into the app (medium). Today the count
+   is written on paper and fixed by hand in Inventory. A "Count stock"
+   screen with the same list and a number box per item, that shows the
+   differences and lets you confirm them in one go, saves time, avoids
+   typing mistakes and keeps a record of who counted what and when.
+2. Give the 3 in-stock products without a category a category (small).
+   It keeps the Category sheet and the shop's category pages complete.
+3. Customer names in one place (medium). The customer page, the Customers
+   list and the search each choose a name with their own SQL. They now
+   agree for renamed customers, but one stored display name per customer
+   would stop this kind of bug from coming back.
+4. Barcodes (medium, later). If products get barcodes, scan-to-count on
+   the phone is faster than paper for 150 SKUs.
+
+============================================================
+7. TESTS AND BUILD
+============================================================
+- npm run build: PASSED, zero errors. No "any", no TODO.
+- Version: package.json and package-lock.json are 1.157.0.
+- npm run verify:quick (build + all unit tests + the Fix 157 browser
+  files): build OK, vitest 1401 / 1401 passed. e2e: 4 passed, 1 failed -
+  the very first Stock sheet test (390 px, light) timed out waiting 30 s
+  for the Products list on the first page load of a fresh browser, while
+  the database test ran beside it. I raised that first wait to 60 s and
+  re-ran both Fix 157 files together, the same way: 5 / 5 passed.
+- New unit tests:
+  * src/lib/inventory/stockSheet.test.ts (11 tests): A to Z is one list
+    sorted by name then option; Category / Brand groups A to Z with
+    "Other" / "No brand" last; a product missing from the labels goes
+    last; same total in every order; 0 left out unless the switch is on;
+    hidden with 0 never listed; hidden with stock listed; whole packs from
+    lots; no shop number and no lots -> "-" and only if in stock; the
+    pieces text for packs; SKU, price and cost never in the rows.
+  * src/lib/inventory/stockSheetPdf.test.ts (6 tests, reads the real Plus
+    Jakarta Sans fonts): starts with %PDF; 5 rows -> 1 page; 150 rows ->
+    several pages, every row whole on one page, page numbers on every
+    page; a group title is never alone at the bottom of a page (I checked
+    that this test FAILS when that rule is removed); a 150-character name
+    does not break and wraps; a long option moves under the name.
+- New browser tests:
+  * e2e/fix-157-screens.spec.ts (4 tests: 390 px and 1680 px, light and
+    dark): opens Products -> Stock sheet; the totals line shows; each of A
+    to Z / Category / Brand keeps the same total; the 0 switch only adds
+    items and goes back; the stock is read exactly once; Download PDF
+    gives a file starting with %PDF; the back button closes the sheet.
+    Every insert / update / delete to the shop is blocked and would fail
+    the test. The PDF is only read, never saved (it holds real numbers).
+    Frames in reports/fix-157-frames/ (I looked at them: the sheet fits at
+    390 px, no sideways scroll, light and dark).
+  * e2e/fix-157.spec.ts + e2e/sql/fix-157.sql (database, ONE transaction,
+    always rolled back): 9 checks, all passed:
+    01 search name = customer page name: 101 rows (26 logins, 75
+       no-login), 0 different;
+    04 nobody renamed: 98 rows identical, 1 differs only by the end space
+       (section 4), 0 different, 0 missing;
+    05 phone search: 15 numbers, the same people as before;
+    02a/02b a login customer renamed (made-up "Zzoni Testname") is found
+       by the new name and no longer by the old order name (the old search
+       still found them by it);
+    03a/03b the same for a customer without a login (locked name);
+    06 after the undo file the search is exactly the old one again;
+    the migration ran twice without error.
+    Afterwards a separate check confirmed nothing stayed on live: the live
+    search function is unchanged, the test copy is gone, no profile or
+    customer kept a made-up name.
+- Full "npm run verify" was NOT run (as instructed).
+
+============================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+============================================================
+1. Admin -> Products -> three dots at the top -> Stock sheet. The list
+   loads; the numbers should look like Inventory's. Tap Print or Download
+   PDF and open the PDF: product names, stock numbers and the empty
+   COUNTED boxes. No SKU and no prices. Try Category and Brand too.
+2. Turn on "Also list items with 0 in stock": the item count grows, and
+   the new rows show "0" in the PDF.
+3. After running migration-096 (section 2): New order -> search "Oni"
+   finds the customer, "Ani" does not.
