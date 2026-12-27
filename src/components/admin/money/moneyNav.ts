@@ -13,6 +13,7 @@ export type MoneyView =
   | 'account'
   | 'entry'
   | 'expenses'
+  | 'upload-expenses'
   | 'categories'
   | 'people'
   | 'opening'
@@ -21,7 +22,7 @@ export type MoneyView =
   | 'stock-count'
   | 'lock';
 
-const VIEWS: readonly MoneyView[] = ['home', 'add', 'accounts', 'account', 'entry', 'expenses', 'categories', 'people', 'opening', 'count', 'writeoffs', 'stock-count', 'lock'];
+const VIEWS: readonly MoneyView[] = ['home', 'add', 'accounts', 'account', 'entry', 'expenses', 'upload-expenses', 'categories', 'people', 'opening', 'count', 'writeoffs', 'stock-count', 'lock'];
 
 export function useMoneyNav() {
   const [searchParams] = useSearchParams();

@@ -97,6 +97,7 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
         lockedMonths: new Set(status.lockedMonths),
         billNos: new Set(status.billNos),
         accounts,
+        advanceDays: status.advanceDays,
       })
     );
   }, [readRows, startDate, status, accounts]);
@@ -231,7 +232,7 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
             already include them). From {dayText(startDate)} on, each expense comes out of its Cash / bKash account.
           </p>
           <label className="adm-btn kb-file">
-            {reading ? 'Reading…' : fileName ? 'Pick another file' : 'Pick the Expense Report'}
+            {reading ? 'Reading…' : 'Choose PDF or Excel file'}
             <input type="file" accept=".xlsx,.pdf,application/pdf" hidden onChange={(e) => void pick(e.target.files?.[0] ?? null)} data-testid="kb-expenses-file" />
           </label>
         </>
@@ -390,7 +391,8 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
                     <b className="kb-exp__amount">{r.amount === null ? '—' : moneyText(r.amount)}</b>
                   </span>
                   <span className="kb-row__sub">
-                    {r.date ? dayText(r.date) : r.dateText || 'No date'} · {r.mode || 'No payment mode'} · Bill {r.billNo || '—'}
+                    {r.date ? dayText(r.date) : r.dateText || 'No date'}
+                    {r.ahead && r.status === 'new' && <span className="kb-ahead" data-testid="kb-dated-ahead"> dated ahead</span>} · {r.mode || 'No payment mode'} · Bill {r.billNo || '—'}
                   </span>
                   {r.note && <span className="kb-note">{r.note}</span>}
                 </span>

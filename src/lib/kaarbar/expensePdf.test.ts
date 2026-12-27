@@ -59,14 +59,20 @@ describe('PDF rows through the existing preview', () => {
   const rows = readExpensePdf(asPdfText(expenseReportPieces())).rows.map((r) => ({ ...r, mode: 'Cash' }));
   const ctx = { startDate: '2026-11-13', today: '2026-12-27', lockedMonths: new Set<string>(), billNos: new Set<string>(), accounts: [CASH] };
 
-  it('dated up to today are new expenses; the two 1 January rows stay out as "date is in the future" (Part A stopped)', () => {
+  it('before migration-094: the two 1 January rows stay out as "Needs the latest database update.", the rest are new', () => {
     const preview = classifyExpenses(rows, ctx);
     expect(preview.filter((r) => r.status === 'new')).toHaveLength(9);
     expect(preview.filter((r) => r.status === 'bad').map((r) => [r.billNo, r.reason])).toEqual([
-      ['112', 'date is in the future'],
-      ['111', 'date is in the future'],
+      ['112', 'Needs the latest database update.'],
+      ['111', 'Needs the latest database update.'],
     ]);
     expect(preview.every((r) => r.account?.id === 'cash-1')).toBe(true);
+  });
+
+  it('Fix 154: with migration-094 the two 1 January rows are new expenses, dated ahead', () => {
+    const preview = classifyExpenses(rows, { ...ctx, advanceDays: 60 });
+    expect(preview.filter((r) => r.status === 'new')).toHaveLength(11);
+    expect(preview.filter((r) => r.ahead).map((r) => r.billNo)).toEqual(['112', '111']);
   });
 
   it('a bill already on the site shows "already on the site"', () => {

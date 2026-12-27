@@ -6,6 +6,9 @@ import { fetchAccounts, fetchCategories, fetchMovements, saveCategory } from '..
 import { categoryShares, dayText, monthRange, monthText, moneyText } from '../../../lib/money/format';
 import type { MoneyAccount, MoneyCategory, MoneyMovement } from '../../../lib/money/types';
 import { AdminPageHeader, EmptyState, ListGroup, ListRow, SkeletonRows } from '../ui/AdminUi';
+import { AdminIcon } from '../ui/AdminIcon';
+import { canOpenSection } from '../../../lib/adminNav';
+import { expenseMonths, isAhead } from '../../../lib/money/advance';
 import type { MoneyOpen } from './moneyNav';
 import { useAuth } from '../../../contexts/AuthContext';
 import { fetchOwnerUseEntries, type OwnerUseEntry } from '../../../lib/ownerUse';
@@ -14,11 +17,6 @@ import { fetchOwnerUseEntries, type OwnerUseEntry } from '../../../lib/ownerUse'
  *  cost; no account, no money moved). */
 const OWNER_USE = '__owner_use';
 const OWNER_USE_NAME = 'Owner use (products)';
-
-function lastMonths(today: string, count: number): string[] {
-  const [y, m] = today.slice(0, 7).split('-').map(Number);
-  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
-}
 
 /**
  * Batch 41 Part 2.2: expenses for a month, by category: the total at the
@@ -32,8 +30,10 @@ export function ExpensesView({ onBack, onOpen }: { onBack: () => void; onOpen: M
   const [rows, setRows] = useState<LoadState<MoneyMovement[]> | null>(null);
   const [categories, setCategories] = useState<MoneyCategory[]>([]);
   const [accounts, setAccounts] = useState<MoneyAccount[]>([]);
-  const { can } = useAuth();
+  const { can, isAdmin } = useAuth();
   const canOwnerUse = can('owner_use');
+  // Fix 154: the same check that opens Import from Kaarbar (Super Admin).
+  const canUpload = canOpenSection('kaarbar', { isAdmin, can });
   const [ownerUse, setOwnerUse] = useState<OwnerUseEntry[]>([]);
 
   useEffect(() => {
@@ -85,11 +85,23 @@ export function ExpensesView({ onBack, onOpen }: { onBack: () => void; onOpen: M
   return (
     <section className="inv money" aria-label="Expenses">
       <AdminPageHeader title="Expenses" onBack={onBack} menu={[{ label: 'Add an expense', onSelect: () => onOpen('add', 'expense') }]} />
+      <div className="money-exp-actions">
+        <button type="button" className="adm-btn money-exp-actions__main" onClick={() => onOpen('add', 'expense')} data-testid="money-exp-add">
+          <AdminIcon name="plus" className="adm-icon--sm" />
+          Add expense
+        </button>
+        {canUpload && (
+          <button type="button" className="adm-btn adm-btn--ghost" onClick={() => onOpen('upload-expenses')} data-testid="money-exp-upload">
+            <AdminIcon name="upload" className="adm-icon--sm" />
+            Upload PDF
+          </button>
+        )}
+      </div>
       <div className="inv-fields">
         <label className="form-field">
           <span className="form-label">Month</span>
           <select className="form-input" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
-            {lastMonths(today, 24).map((m) => (
+            {expenseMonths(today, 24).map((m) => (
               <option key={m} value={m}>
                 {monthText(m)}
               </option>
@@ -166,7 +178,8 @@ export function ExpensesView({ onBack, onOpen }: { onBack: () => void; onOpen: M
                       {r.bill_path && <span className="inv-badge inv-badge--grey">Bill</span>}
                     </span>
                     <span className="inv-lot__sub">
-                      {dayText(r.entry_date)} · {accName(r.account_id)}
+                      {dayText(r.entry_date)}
+                      {isAhead(r.entry_date, today) && <span className="money-ahead"> dated ahead</span>} · {accName(r.account_id)}
                       {r.note ? ` · ${r.note}` : ''}
                     </span>
                   </span>

@@ -1,6 +1,7 @@
 import type { SheetCell } from '../inventory/opening';
 import type { MoneyAccount, Party } from '../money/types';
 import { bdPhoneKey } from '../phone';
+import { ADVANCE_DAYS, addDays, NEEDS_DB_UPDATE } from '../money/advance';
 
 /**
  * Batch 49: reading Kaarbar's "All Party Report" and "Expense Report"
@@ -399,6 +400,8 @@ export interface ExpenseContext {
   lockedMonths: ReadonlySet<string>;
   billNos: ReadonlySet<string>;
   accounts: readonly MoneyAccount[];
+  /** Fix 154: days ahead an expense may be dated (60); 0 (or absent) before migration-094. */
+  advanceDays?: number;
 }
 
 export interface ExpensePreviewRow extends ExpenseRow {
@@ -407,6 +410,8 @@ export interface ExpensePreviewRow extends ExpenseRow {
   account: MoneyAccount | null;
   /** Before the start date: history only, no account balance changes. */
   history: boolean;
+  /** Fix 154: dated after today (an expense paid in advance). */
+  ahead: boolean;
 }
 
 export function classifyExpenses(rows: readonly ExpenseRow[], ctx: ExpenseContext): ExpensePreviewRow[] {
@@ -415,18 +420,23 @@ export function classifyExpenses(rows: readonly ExpenseRow[], ctx: ExpenseContex
   return rows.map((r) => {
     const account = matchAccount(r.mode, ctx.accounts);
     const history = r.date !== null && r.date < ctx.startDate;
-    const out = (status: ExpenseStatus, reason: string): ExpensePreviewRow => ({ ...r, status, reason, account, history });
+    const ahead = r.date !== null && r.date > ctx.today;
+    const out = (status: ExpenseStatus, reason: string): ExpensePreviewRow => ({ ...r, status, reason, account, history, ahead });
+    const advanceDays = ctx.advanceDays ?? 0;
     if (r.billNo === '') return out('bad', 'no Bill No');
     if ((billCount.get(r.billNo) ?? 0) > 1) return out('bad', 'Bill No is twice in the file');
     if (r.date === null) return out('bad', `date not readable${r.dateText ? ` ("${r.dateText}")` : ''}`);
-    if (r.date > ctx.today) return out('bad', 'date is in the future');
+    // Fix 154: an expense may be dated up to 60 days ahead (paid in advance).
+    if (ahead && r.date > addDays(ctx.today, ADVANCE_DAYS)) return out('bad', 'date is too far ahead');
     if (r.amount === null || r.amount <= 0) return out('bad', 'no amount above 0');
     if (r.type.trim().toLowerCase() !== 'expense') return out('notExpense', `Type is "${r.type || 'empty'}"`);
     if (ctx.billNos.has(r.billNo)) return out('already', 'already on the site');
     if (ctx.lockedMonths.has(r.date.slice(0, 7))) return out('locked', 'month is locked');
     if (!account) return out('noAccount', `no money account for "${r.mode || 'empty'}"`);
     if (r.category === '') return out('bad', 'no category');
+    if (ahead && isProfitShare(r.category)) return out('bad', 'date is in the future');
     if (isProfitShare(r.category)) return out('profitShare', 'profit share');
+    if (ahead && advanceDays <= 0) return out('bad', NEEDS_DB_UPDATE);
     return out('new', history ? 'history (before the start date)' : 'new');
   });
 }

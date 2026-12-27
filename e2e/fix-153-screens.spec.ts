@@ -103,8 +103,9 @@ for (const theme of ['light', 'dark'] as const) {
   test(`Expenses card reads the Kaarbar PDF: Paid from, categories matched, already on the site, future dates kept out (390px, ${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
     await answerKaarbar(page);
-    await open(page, '/admin?tab=kaarbar', theme);
-    await expect(page.locator('.adm-page-header__title')).toHaveText('Import from Kaarbar', { timeout: 30_000 });
+    // Fix 154: the card is on Money → Expenses → Upload PDF now.
+    await open(page, '/admin?tab=money&m=upload-expenses', theme);
+    await expect(page.locator('.adm-page-header__title')).toHaveText('Upload expenses', { timeout: 30_000 });
     const card = page.getByTestId('kb-expenses');
     await expect(card).toContainText('Excel (.xlsx) or PDF');
 
@@ -121,11 +122,12 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('kb-paid-from').locator('option')).toHaveText(['Cash', 'bKash']);
 
     // 11 rows: 8 new, 1 already on the site (Bill 110), the two 1 January rows
-    // stay out (expenses can't be dated ahead yet: Fix 153 Part A was stopped).
+    // stay out: this status has no advance_days, as before migration-094 (Fix
+    // 154 imports them once it is run; e2e/fix-154-screens.spec.ts).
     await expect(page.getByTestId('kb-count-new')).toContainText('8');
     await expect(page.getByTestId('kb-count-already')).toContainText('1');
     await expect(page.getByTestId('kb-count-bad')).toContainText('2');
-    await expect(page.locator('[data-testid="kb-expense-row"][data-status="bad"]').first()).toContainText('date is in the future');
+    await expect(page.locator('[data-testid="kb-expense-row"][data-status="bad"]').first()).toContainText('Needs the latest database update');
     // "Salaries Expense" → the site's "Salaries": no new category.
     await expect(page.getByTestId('kb-categories')).toContainText('Salaries');
     await expect(page.getByTestId('kb-categories')).not.toContainText('Salaries Expense');
@@ -145,8 +147,8 @@ for (const theme of ['light', 'dark'] as const) {
 test('Expenses card: a PDF whose rows do not add up is refused and nothing is shown to import (390px, light)', async ({ page }) => {
   test.setTimeout(120_000);
   await answerKaarbar(page);
-  await open(page, '/admin?tab=kaarbar', 'light');
-  await expect(page.locator('.adm-page-header__title')).toHaveText('Import from Kaarbar', { timeout: 30_000 });
+  await open(page, '/admin?tab=money&m=upload-expenses', 'light');
+  await expect(page.locator('.adm-page-header__title')).toHaveText('Upload expenses', { timeout: 30_000 });
   await page.getByTestId('kb-expenses-file').setInputFiles({
     name: 'expense.pdf',
     mimeType: 'application/pdf',

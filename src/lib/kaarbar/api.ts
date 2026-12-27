@@ -40,6 +40,8 @@ export interface KaarbarStatus {
   billNos: string[];
   lastCustomers: LastImport | null;
   lastExpenses: LastImport | null;
+  /** Fix 154: days ahead an expense may be dated; 0 before migration-094. */
+  advanceDays: number;
 }
 
 function lastImport(raw: unknown): LastImport | null {
@@ -58,6 +60,7 @@ export function fetchKaarbarStatus(): Promise<Answer<KaarbarStatus>> {
       billNos: ((r.bill_nos ?? []) as unknown[]).map(String),
       lastCustomers: lastImport(r.last_customers),
       lastExpenses: lastImport(r.last_expenses),
+      advanceDays: Number(r.advance_days ?? 0),
     };
   });
 }

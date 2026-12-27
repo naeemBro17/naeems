@@ -155,6 +155,14 @@ async function openScreen(page: Page): Promise<void> {
   await expect(page.locator('.adm-page-header__title')).toHaveText('Import from Kaarbar', { timeout: 30_000 });
 }
 
+// Fix 154: the Expenses card moved to Money → Expenses → Upload PDF.
+async function openExpenseScreen(page: Page): Promise<void> {
+  await page.setViewportSize({ width: WIDTH, height: 780 });
+  await useSessionInPage(page, admin);
+  await page.goto('/admin?tab=money&m=upload-expenses');
+  await expect(page.locator('.adm-page-header__title')).toHaveText('Upload expenses', { timeout: 30_000 });
+}
+
 async function noSidewaysScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'no sideways scroll at phone width').toBeLessThanOrEqual(0);
@@ -246,7 +254,7 @@ test('Expenses at 360 px: counts, accounts going down, totals, PROFIT SHARE choi
   test.setTimeout(120_000);
   const captured: Captured = { customers: null, expenses: null };
   await answerKaarbar(page, captured);
-  await openScreen(page);
+  await openExpenseScreen(page);
   await page.getByTestId('kb-expenses-file').setInputFiles({ name: 'Expense Report.xlsx', mimeType: XLSX, buffer: await expenseFile() });
   const preview = page.getByTestId('kb-expenses-preview');
   await expect(preview).toBeVisible({ timeout: 15_000 });

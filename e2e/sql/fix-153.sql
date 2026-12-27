@@ -8,9 +8,11 @@
 -- order is made, money_position() is not called.
 --
 -- Checks:
---   A. Part A was stopped (reports/fix-153.txt): every kind of money entry,
---      expenses included, still refuses a future date, and the Kaarbar
---      expense import still refuses a future row.
+--   A. Part A was stopped (reports/fix-153.txt): every kind of money entry
+--      still refuses a future date, and the Kaarbar import still refuses a
+--      future profit share. (Fix 154 lets expenses only be dated up to 60
+--      days ahead; e2e/fix-154.spec.ts tests those, so they are left out
+--      here and this test passes before and after migration-094.)
 --   B. lot_pdf_aliases: staff write, read and update (one row per supplier
 --      and invoice line); anonymous visitors and customers can't read or
 --      write it.
@@ -49,7 +51,7 @@ BEGIN
   SELECT id INTO v_cash FROM money_accounts WHERE kind = 'cash' AND NOT archived ORDER BY sort_order LIMIT 1;
 
   -- A. Future dates are still refused for every kind of entry.
-  FOREACH v_type IN ARRAY ARRAY['expense', 'transfer', 'investor_in', 'investor_profit_share', 'investor_capital_back',
+  FOREACH v_type IN ARRAY ARRAY['transfer', 'investor_in', 'investor_profit_share', 'investor_capital_back',
                                 'owner_withdrawal', 'owner_money_in', 'non_business_in', 'non_business_out',
                                 'supplier_payment', 'adjustment'] LOOP
     v_err := NULL;
@@ -64,12 +66,12 @@ BEGIN
   v_err := NULL;
   BEGIN
     PERFORM kaarbar_import_expenses(jsonb_build_array(jsonb_build_object(
-      'bill_no', 'e2e-f153-1', 'date', v_ahead, 'kind', 'expense', 'category', 'Materials',
+      'bill_no', 'e2e-f153-1', 'date', v_ahead, 'kind', 'owner_withdrawal', 'category', NULL,
       'account_id', v_cash, 'party_id', NULL, 'amount', 100, 'note', 'e2e fix-153')));
   EXCEPTION WHEN OTHERS THEN
     v_err := SQLERRM;
   END;
-  PERFORM pg_temp.ck('A Kaarbar import: a future expense row is refused (nothing imported)',
+  PERFORM pg_temp.ck('A Kaarbar import: a future withdrawal row is refused (nothing imported)',
     v_err LIKE '%future date%' AND NOT EXISTS (SELECT 1 FROM money_movements WHERE kaarbar_bill_no = 'e2e-f153-1'),
     COALESCE(v_err, 'accepted'));
 
