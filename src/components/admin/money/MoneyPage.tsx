@@ -244,6 +244,7 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
                 <Line label="Old sales changed later, parcels with no order (outside profit)" value={pos.outside} sign="=" />
                 {(pos.previous_corrections ?? 0) !== 0 && <Line label="Previous balances corrected later" value={pos.previous_corrections ?? 0} sign="=" />}
                 <Line label="Paisa rounding" value={paisaRounding(pos)} sign="=" />
+                {(pos.paid_in_advance ?? 0) > 0 && <Line label="Paid in advance" value={pos.paid_in_advance ?? 0} sign="−" testId="money-check-advance" />}
                 <Line label="Should be" value={pos.expected ?? 0} sign="=" strong />
               </div>
             )}

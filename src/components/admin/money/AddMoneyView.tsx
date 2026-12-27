@@ -3,6 +3,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useToast } from '../../../hooks/useToast';
 import { dhakaToday } from '../../../lib/inventory/api';
 import { orderDateProblem, orderDateText } from '../../../lib/ownerUse';
+import { advanceSaveError, expenseDateProblem, isAhead, latestExpenseDate } from '../../../lib/money/advance';
 import { addEntry, fetchAccounts, fetchCategories, fetchParties, fetchSuppliers, saveParty } from '../../../lib/money/api';
 import { IMAGE_ACCEPT } from '../../../lib/imageResize';
 import { uploadBillPhoto } from '../../../lib/money/bills';
@@ -115,9 +116,15 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
   const isInvestor = kind === 'investor_in' || kind === 'investor_profit_share' || kind === 'investor_capital_back';
   const direction = kindIsIn(kind);
 
+  // Fix 154: only an expense may be dated ahead; another kind goes back to today.
+  const changeKind = (next: EntryKind) => {
+    setKind(next);
+    if (next !== 'expense' && isAhead(date, today)) setDate(today);
+  };
+
   const pickGroup = (g: KindGroup) => {
     setGroup(g);
-    setKind(g.choices[0].kind);
+    changeKind(g.choices[0].kind);
     setError(null);
   };
 
@@ -143,7 +150,7 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
       setError('Type an amount above 0.');
       return;
     }
-    const dateProblem = orderDateProblem(date, today);
+    const dateProblem = kind === 'expense' ? expenseDateProblem(date, today) : orderDateProblem(date, today);
     if (dateProblem) {
       setError(dateProblem);
       return;
@@ -194,7 +201,7 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
     });
     setIsSaving(false);
     if (!answer.ok) {
-      setError(answer.error ?? 'Could not save.');
+      setError(advanceSaveError(answer.error ?? 'Could not save.', date, today));
       return;
     }
     remember(LAST_ACCOUNT, accountId);
@@ -255,7 +262,7 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
                 type="button"
                 className={`adm-chip${c.kind === kind ? ' adm-chip--on' : ''}`}
                 aria-pressed={c.kind === kind}
-                onClick={() => setKind(c.kind)}
+                onClick={() => changeKind(c.kind)}
               >
                 {c.label}
               </button>
@@ -269,12 +276,22 @@ export function AddMoneyView({ onBack, startKind }: { onBack?: () => void; start
             className="form-input"
             type="date"
             value={date}
-            max={today}
+            max={kind === 'expense' ? latestExpenseDate(today) : today}
             onChange={(e) => setDate(e.target.value)}
             aria-label="Date"
             data-testid="money-date"
           />
-          {date !== today && date !== '' && (
+          {kind === 'expense' && (
+            <span className="inv-muted" data-testid="money-date-ahead-hint">
+              You can date an expense up to 60 days ahead.
+            </span>
+          )}
+          {isAhead(date, today) && (
+            <span className="inv-muted" data-testid="money-date-ahead">
+              Paid in advance: the money leaves the account now and counts in profit on {orderDateText(date)}.
+            </span>
+          )}
+          {date < today && date !== '' && (
             <span className="inv-muted" data-testid="money-date-earlier">
               Saved on {orderDateText(date)}, in that day&apos;s and month&apos;s books.
             </span>

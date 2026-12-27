@@ -15,6 +15,7 @@ import {
 } from '../../../lib/money/api';
 import { dayText, moneyText, parseAmount, signedMoney, typeLabel } from '../../../lib/money/format';
 import type { MoneyAccount, MoneyCategory, MoneyMovement, Party, SupplierRef } from '../../../lib/money/types';
+import { advanceSaveError, expenseDateProblem, isAhead, latestExpenseDate } from '../../../lib/money/advance';
 import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
 import { CarefulActionsCard, ConfirmSheet } from '../OrderActionCards';
 
@@ -96,6 +97,12 @@ export function EntryView({ entryId, onBack }: { entryId: string; onBack: () => 
       setError('Type an amount above 0.');
       return;
     }
+    // Fix 154: an expense may be dated up to 60 days ahead (the database checks every other kind).
+    const dateProblem = row.type === 'expense' ? expenseDateProblem(date, dhakaToday()) : null;
+    if (dateProblem) {
+      setError(dateProblem);
+      return;
+    }
     const [payeeKind, payeeId] = payee.split(':');
     setSaving(true);
     const answer = await updateEntry(row.id, {
@@ -110,7 +117,7 @@ export function EntryView({ entryId, onBack }: { entryId: string; onBack: () => 
     });
     setSaving(false);
     if (!answer.ok) {
-      setError(answer.error ?? 'Could not save.');
+      setError(advanceSaveError(answer.error ?? 'Could not save.', date, dhakaToday()));
       return;
     }
     showToast('Saved — the change is in the Activity Log');
@@ -177,7 +184,10 @@ export function EntryView({ entryId, onBack }: { entryId: string; onBack: () => 
         )}
         <div className="inv-line">
           <span>Date</span>
-          <span>{dayText(row.entry_date)}</span>
+          <span>
+            {dayText(row.entry_date)}
+            {isAhead(row.entry_date, dhakaToday()) && <span className="inv-muted"> · dated ahead</span>}
+          </span>
         </div>
         {row.category_id && (
           <div className="inv-line">
@@ -289,7 +299,15 @@ export function EntryView({ entryId, onBack }: { entryId: string; onBack: () => 
           <div className="inv-fields">
             <label className="form-field">
               <span className="form-label">Date</span>
-              <input className="form-input" type="date" value={date} max={dhakaToday()} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+              <input
+                className="form-input"
+                type="date"
+                value={date}
+                max={row.type === 'expense' ? latestExpenseDate(dhakaToday()) : dhakaToday()}
+                onChange={(e) => setDate(e.target.value)}
+                aria-label="Date"
+              />
+              {row.type === 'expense' && <span className="inv-muted">You can date an expense up to 60 days ahead.</span>}
             </label>
             <label className="form-field">
               <span className="form-label">Note</span>

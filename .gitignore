@@ -26,3 +26,8 @@ tamanna-statement.pdf
 batch-*.md
 *.xlsx
 batch-44.patch
+
+# Fix 153: real Kaarbar expense PDFs and supplier invoices (hold a phone number) - never commit
+/expense_*.pdf
+/Nayeem_*.pdf
+/Nayeem *.pdf

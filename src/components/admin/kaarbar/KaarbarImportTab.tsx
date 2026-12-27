@@ -5,7 +5,6 @@ import { confirmPassword } from '../../../lib/reports/api';
 import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
 import { ConfirmSheet } from '../OrderActionCards';
 import { KaarbarCustomersCard } from './KaarbarCustomersCard';
-import { KaarbarExpensesCard } from './KaarbarExpensesCard';
 import { KaarbarProductsCard } from './KaarbarProductsCard';
 import { KaarbarSalesCard } from './KaarbarSalesCard';
 import { fetchOldSalesStatus, type OldSalesStatus } from '../../../lib/kaarbar/oldSalesApi';
@@ -14,7 +13,7 @@ import '../../../styles/kaarbar.css';
 
 /**
  * Batch 49: Admin → Import from Kaarbar. Two cards — Customers and
- * Expenses. Batch 50 adds Step 1 · Old products and Step 2 · Old sales. Each reads a Kaarbar Excel report here in the browser, shows
+ * Expenses (Fix 154 moved Expenses to Money → Expenses → Upload PDF). Batch 50 adds Step 1 · Old products and Step 2 · Old sales. Each reads a Kaarbar Excel report here in the browser, shows
  * what will happen to every row, and saves nothing until the Super Admin
  * confirms with the password. Undo is under Careful actions.
  */
@@ -51,7 +50,7 @@ export function KaarbarImportTab() {
 
   return (
     <section className="inv kb" aria-label="Import from Kaarbar">
-      <AdminPageHeader title="Import from Kaarbar" subtitle="Customers, expenses and old sales from your Kaarbar reports" />
+      <AdminPageHeader title="Import from Kaarbar" subtitle="Customers and old sales from your Kaarbar reports" />
       <p className="inv-muted">
         Pick a report you exported from Kaarbar (Excel, or PDF for the party statements). The file is read on this phone and is never uploaded. Nothing is saved until you
         press Import and type your password. No message is sent to anyone.
@@ -70,7 +69,6 @@ export function KaarbarImportTab() {
       ) : (
         <>
           <KaarbarCustomersCard status={status} onChanged={load} />
-          <KaarbarExpensesCard status={status} onChanged={load} />
           {oldError ? (
             <div className="kb-notice" role="alert" data-testid="kb-old-needs-update">
               <b>{oldError.needsUpdate ? 'Old products and old sales need the Batch 50 database update (migration-051).' : oldError.text}</b>

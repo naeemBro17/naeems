@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useToast } from '../../../hooks/useToast';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useProducts } from '../../../contexts/ProductContext';
@@ -17,6 +17,10 @@ import {
   unitName,
 } from '../../../lib/inventory/api';
 import { buildLotTemplate, parseLotSheet, readLotFile, type LotImportProblem } from '../../../lib/inventory/lotExcel';
+import { fetchAliases, saveAliases } from '../../../lib/inventory/lotPdf/aliases';
+import { readInvoice, type Invoice } from '../../../lib/inventory/lotPdf/invoice';
+import { aliasKey, supplierKey, type RememberedMatch } from '../../../lib/inventory/lotPdf/matching';
+import { readPdfText } from '../../../lib/kaarbar/statementPdf';
 import { saveBlob } from '../../../lib/inventory/xlsx';
 import { fetchLotPayments, saveLotPayments } from '../../../lib/money/api';
 import { moneyText, parseAmount } from '../../../lib/money/format';
@@ -37,6 +41,7 @@ import {
 import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
 import { AdminIcon, type AdminUiIconName } from '../ui/AdminIcon';
 import { COUNTRIES, OTHER_COUNTRY, matchCountry } from './countries';
+import { LotPdfMatchSheet, type LineChoice } from './LotPdfMatchSheet';
 import { LotReceipts } from './LotReceipts';
 import { RenameSupplierDialog } from './RenameSupplierDialog';
 import { lotTotalText } from '../../../lib/inventory/unitText';
@@ -224,6 +229,14 @@ export function LotForm({
   const [isResultsOpen, setIsResultsOpen] = useState(false);
   const [importProblems, setImportProblems] = useState<LotImportProblem[]>([]);
   const [isImporting, setIsImporting] = useState(false);
+  // Fix 153: a supplier's invoice PDF (read here, never uploaded).
+  const [pdfInvoice, setPdfInvoice] = useState<Invoice | null>(null);
+  const [pdfRemembered, setPdfRemembered] = useState<Map<string, RememberedMatch>>(new Map());
+  const [pdfAliasesMissing, setPdfAliasesMissing] = useState(false);
+  const [isPdfOpen, setIsPdfOpen] = useState(false);
+  const [isReadingPdf, setIsReadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [pdfNote, setPdfNote] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const payAccounts = usePayAccounts();
@@ -238,6 +251,7 @@ export function LotForm({
   const [payLoaded, setPayLoaded] = useState('[]');
   const loaded = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pdfRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   // Fix 102: the card just added flashes once (1.6 s), then the class goes.
   const [flashKey, setFlashKey] = useState<string | null>(null);
@@ -388,11 +402,12 @@ export function LotForm({
     return map;
   }, [lotsList, lotId]);
 
-  const results = useMemo(() => {
-    // Batch 70: word by word, any order (lib/smartSearch.ts).
-    if (!units || query.trim() === '') return [];
-    return smartSearch(units, query, (u) => `${unitName(u)} ${u.sku}`).slice(0, 20);
-  }, [query, units]);
+  /** Batch 70: word by word, any order (lib/smartSearch.ts). */
+  const searchUnits = useCallback(
+    (q: string): StockUnit[] => (!units || q.trim() === '' ? [] : smartSearch(units, q, (u) => `${unitName(u)} ${u.sku}`).slice(0, 20)),
+    [units]
+  );
+  const results = useMemo(() => searchUnits(query), [query, searchUnits]);
 
   const effectiveRate = currency === 'BDT' ? '1' : rate;
   const preview = useMemo(
@@ -499,6 +514,69 @@ export function LotForm({
     }
     setIsImporting(false);
     if (fileRef.current) fileRef.current.value = '';
+  };
+
+  /** Fix 153: read the invoice, then "Match the products" (nothing changes
+   *  in the form until its Add button). */
+  const handlePdf = async (file: File | undefined) => {
+    if (pdfRef.current) pdfRef.current.value = '';
+    if (!file || !units) return;
+    setIsReadingPdf(true);
+    setPdfError(null);
+    try {
+      const pieces = await readPdfText(file).catch(() => null);
+      if (!pieces) {
+        setPdfError('This is not a PDF that can be opened. Nothing was added.');
+        return;
+      }
+      const answer = readInvoice(pieces, dhakaToday());
+      if (!answer.invoice) {
+        setPdfError(answer.error);
+        return;
+      }
+      const remembered = await fetchAliases(supplierKey(answer.invoice.supplierName));
+      setPdfRemembered(remembered.kind === 'ready' ? remembered.map : new Map());
+      setPdfAliasesMissing(remembered.kind === 'missing');
+      setPdfInvoice(answer.invoice);
+      setIsPdfOpen(true);
+    } finally {
+      setIsReadingPdf(false);
+    }
+  };
+
+  const addFromPdf = (choices: LineChoice[]) => {
+    const inv = pdfInvoice;
+    if (!inv) return;
+    const squash = (name: string) => name.replace(/\s+/g, '').toLowerCase();
+    const known = supplierChoices.find((c) => squash(c.name) === squash(inv.supplierName));
+    const supplierName = known ? known.name : inv.supplierName;
+    setSupplier(supplierName);
+    setIsSupplierTyping(false);
+    const bd = matchCountry(inv.supplierCountry);
+    setCountry(bd ? bd.name : inv.supplierCountry);
+    setIsOtherCountry(!bd);
+    setCurrency(inv.currency);
+    setRate('1');
+    setIsRateOpen(false);
+    if (inv.date) setLotDate(inv.date);
+    const line = `Invoice ${inv.invoiceNo} (${supplierName})`;
+    setNotes((old) => (old.includes(line) ? old : old.trim() === '' ? line : `${old.trimEnd()}\n${line}`));
+    setIsNotesOpen(true);
+    setPdfNote(inv.discountPercent > 0 || inv.shipping > 0 ? 'This invoice has a discount or shipping charge. Add it by hand under Other costs.' : null);
+
+    const matched = choices.filter((c): c is { line: LineChoice['line']; unit: StockUnit } => c.unit !== null);
+    const drafts = matched.map((c) => draftFromUnit(c.unit, String(c.line.qty), String(c.line.unitPrice), ''));
+    setItems((list) => [...list, ...drafts]);
+    if (drafts.length > 0) flash(drafts[drafts.length - 1].key);
+    setImportProblems(choices.flatMap((c, i) => (c.unit ? [] : [{ row: i + 1, name: c.line.name, reason: 'Not matched' }])));
+    setIsPdfOpen(false);
+    showToast(
+      `${drafts.length} product${drafts.length === 1 ? '' : 's'} added from the invoice${drafts.length < choices.length ? `, ${choices.length - drafts.length} not matched` : ''}. Nothing is saved until Save lot.`
+    );
+    void saveAliases(
+      supplierKey(inv.supplierName),
+      matched.map((c) => ({ alias_key: aliasKey(c.line.name), product_id: c.unit.product_id, variant_id: c.unit.variant_id }))
+    );
   };
 
   const landedPaisa = preview && preview.ok ? Number(preview.buyTotalPaisa + preview.allocatedOtherPaisa) : null;
@@ -1017,6 +1095,15 @@ export function LotForm({
                 <button type="button" className="f95-link f95-link--mut" onClick={() => void handleTemplate()} data-testid="inv-template">
                   template
                 </button>
+                {!lotId && !isOpening && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <input ref={pdfRef} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => void handlePdf(e.target.files?.[0])} data-testid="inv-pdf-input" />
+                    <button type="button" className="f95-link" onClick={() => pdfRef.current?.click()} disabled={isReadingPdf || !units} data-testid="inv-pdf">
+                      {isReadingPdf ? 'Reading…' : 'Import from PDF'}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             <p className="f102-pmeta">
@@ -1236,6 +1323,16 @@ export function LotForm({
               <span className="f95-muted">Products total</span>
               <b data-testid="f95-products-total">{productsPaisa !== null ? moneyText(productsPaisa / 100) : '—'}</b>
             </div>
+            {pdfError && (
+              <p className="f95-error" role="alert" data-testid="inv-pdf-error">
+                {pdfError}
+              </p>
+            )}
+            {pdfNote && (
+              <p className="lpm-note" data-testid="inv-pdf-note">
+                {pdfNote}
+              </p>
+            )}
             {importProblems.length > 0 && (
               <div className="inv-issues inv-issues--bad f95-issues" data-testid="inv-import-problems" role="alert">
                 <p>
@@ -1473,6 +1570,19 @@ export function LotForm({
             setLotsList((list) => list.map((l) => (l.supplier_id === currentSupplier.id ? { ...l, supplier: newName } : l)));
             showToast(`Renamed to ${newName} (${lots} lot${lots === 1 ? '' : 's'})`);
           }}
+        />
+      )}
+
+      {pdfInvoice && units && (
+        <LotPdfMatchSheet
+          isOpen={isPdfOpen}
+          lines={pdfInvoice.lines}
+          units={units}
+          remembered={pdfRemembered}
+          rememberNote={pdfAliasesMissing ? 'Your matches can’t be remembered for next time yet: needs the latest database update.' : null}
+          search={searchUnits}
+          onCancel={() => setIsPdfOpen(false)}
+          onAdd={addFromPdf}
         />
       )}
     </section>

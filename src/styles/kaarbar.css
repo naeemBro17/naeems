@@ -700,3 +700,9 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Fix 154: a row dated after today (an expense paid in advance). */
+.kb-ahead {
+  color: var(--adm-muted);
+  font-size: var(--adm-fs-small);
+}

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../../../hooks/useToast';
 import { importExpenses, readKaarbarFile, undoExpenses, type KaarbarStatus, type KeptExpense } from '../../../lib/kaarbar/api';
+import { readExpensePdf, siteCategoryName } from '../../../lib/kaarbar/expensePdf';
+import { readPdfText } from '../../../lib/kaarbar/statementPdf';
 import {
   accountDecreases,
   categoryKey,
@@ -33,6 +35,11 @@ const STATUSES: { id: ExpenseStatus; label: string }[] = [
 
 const PAGE = 50;
 
+/** Fix 153: a Kaarbar PDF (rather than the Excel Expense Report). */
+function isPdf(file: File): boolean {
+  return file.type === 'application/pdf' || /.pdf$/i.test(file.name);
+}
+
 function sum(rows: readonly { amount: number | null }[]): number {
   return rows.reduce((s, r) => s + (r.amount ?? 0), 0);
 }
@@ -46,6 +53,9 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
   const [fileError, setFileError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [expenses, setExpenses] = useState<ExpenseRow[] | null>(null);
+  // Fix 153: the PDF has no payment mode: every row is paid from this account.
+  const [fromPdf, setFromPdf] = useState<{ total: number; count: number } | null>(null);
+  const [paidFrom, setPaidFrom] = useState('');
   const [who, setWho] = useState<Map<string, string>>(new Map());
   const [filter, setFilter] = useState<'all' | ExpenseStatus>('all');
   const [shown, setShown] = useState(PAGE);
@@ -63,19 +73,34 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
     void loadMoney();
   }, []);
 
+  const payAccounts = useMemo(() => accounts.filter((a) => !a.archived && a.kind !== 'steadfast'), [accounts]);
+  useEffect(() => {
+    if (paidFrom === '' && payAccounts.length > 0) setPaidFrom((payAccounts.find((a) => a.kind === 'cash') ?? payAccounts[0]).id);
+  }, [payAccounts, paidFrom]);
+  const paidFromName = payAccounts.find((a) => a.id === paidFrom)?.name ?? '';
+
+  // A PDF row: the "Paid from" account as its payment mode, and its Name
+  // ("Salaries Expense") as the site's category ("Salaries") when there is one.
+  const readRows: ExpenseRow[] | null = useMemo(() => {
+    if (!expenses || !fromPdf) return expenses;
+    const names = categories.map((c) => c.name);
+    return expenses.map((r) => ({ ...r, mode: paidFromName, category: siteCategoryName(r.category, names) }));
+  }, [expenses, fromPdf, categories, paidFromName]);
+
   const startDate = status.startDate;
   const rows: ExpensePreviewRow[] | null = useMemo(() => {
-    if (!expenses || !startDate) return null;
+    if (!readRows || !startDate) return null;
     return newestFirst(
-      classifyExpenses(expenses, {
+      classifyExpenses(readRows, {
         startDate,
         today: status.today,
         lockedMonths: new Set(status.lockedMonths),
         billNos: new Set(status.billNos),
         accounts,
+        advanceDays: status.advanceDays,
       })
     );
-  }, [expenses, startDate, status, accounts]);
+  }, [readRows, startDate, status, accounts]);
 
   // Who each PROFIT SHARE row was paid to: a guess from the note, else
   // the only investor, else "leave out" until it is picked.
@@ -93,10 +118,28 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
     setFileName(file.name);
     setFileError(null);
     setExpenses(null);
+    setFromPdf(null);
     setKept(null);
     setWho(new Map());
     setReading(true);
     try {
+      if (isPdf(file)) {
+        const pieces = await readPdfText(file).catch(() => null);
+        if (!pieces) {
+          setFileError('This is not a PDF that can be opened. Download the Expense report from Kaarbar again.');
+          return;
+        }
+        const read = readExpensePdf(pieces);
+        if (read.error || read.reportTotal === null || read.reportCount === null) {
+          setFileError(read.error ?? 'The PDF could not be read completely. Nothing was imported.');
+          return;
+        }
+        setFilter('all');
+        setShown(PAGE);
+        setFromPdf({ total: read.reportTotal, count: read.reportCount });
+        setExpenses(read.rows);
+        return;
+      }
       const sheets = await readKaarbarFile(file);
       let found: ExpenseRow[] | null = null;
       let firstError: string | null = null;
@@ -176,7 +219,7 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
   return (
     <section className="adm-ocard kb-card" aria-label="Expenses" data-testid="kb-expenses">
       <h2 className="kb-card__title">Expenses</h2>
-      <p className="inv-muted">From Kaarbar: Reports → Expense Report (all dates up to today) → Excel. Old sales and payments are not imported.</p>
+      <p className="inv-muted">Export the Expense report from Kaarbar as Excel (.xlsx) or PDF (Reports → Expense Report, all dates up to today). Old sales and payments are not imported.</p>
       {!startDate ? (
         <p className="kb-notice" data-testid="kb-expenses-no-start">
           Confirm your opening balances first (Money → Opening balances). The import needs that start date to know which expenses already
@@ -189,8 +232,8 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
             already include them). From {dayText(startDate)} on, each expense comes out of its Cash / bKash account.
           </p>
           <label className="adm-btn kb-file">
-            {reading ? 'Reading…' : fileName ? 'Pick another file' : 'Pick the Expense Report'}
-            <input type="file" accept=".xlsx" hidden onChange={(e) => void pick(e.target.files?.[0] ?? null)} data-testid="kb-expenses-file" />
+            {reading ? 'Reading…' : 'Choose PDF or Excel file'}
+            <input type="file" accept=".xlsx,.pdf,application/pdf" hidden onChange={(e) => void pick(e.target.files?.[0] ?? null)} data-testid="kb-expenses-file" />
           </label>
         </>
       )}
@@ -203,6 +246,24 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
 
       {rows && startDate && (
         <div className="inv-stack" data-testid="kb-expenses-preview">
+          {fromPdf && (
+            <>
+              <p className="inv-muted" data-testid="kb-pdf-read">
+                All {fromPdf.count} expenses of the report read ({moneyText(fromPdf.total)}, the same as the report&apos;s total).
+              </p>
+              <label className="form-field">
+                <span className="form-label">Paid from</span>
+                <select className="form-input" value={paidFrom} onChange={(e) => setPaidFrom(e.target.value)} data-testid="kb-paid-from">
+                  {payAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="inv-muted">The PDF does not say how each expense was paid: every row is taken from this account.</span>
+              </label>
+            </>
+          )}
           <ul className="kb-counts" aria-label="What will happen">
             {STATUSES.map((s) => {
               const list = byStatus.get(s.id) ?? [];
@@ -330,7 +391,8 @@ export function KaarbarExpensesCard({ status, onChanged }: { status: KaarbarStat
                     <b className="kb-exp__amount">{r.amount === null ? '—' : moneyText(r.amount)}</b>
                   </span>
                   <span className="kb-row__sub">
-                    {r.date ? dayText(r.date) : r.dateText || 'No date'} · {r.mode || 'No payment mode'} · Bill {r.billNo || '—'}
+                    {r.date ? dayText(r.date) : r.dateText || 'No date'}
+                    {r.ahead && r.status === 'new' && <span className="kb-ahead" data-testid="kb-dated-ahead"> dated ahead</span>} · {r.mode || 'No payment mode'} · Bill {r.billNo || '—'}
                   </span>
                   {r.note && <span className="kb-note">{r.note}</span>}
                 </span>

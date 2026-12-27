@@ -227,6 +227,8 @@ export interface MoneyPosition {
   expected: number | null;
   /** Fix 99: paisa rounding inside "expected" (sub-paisa cost crumbs; absent before migration-089, read it with paisaRounding). */
   rounding?: number;
+  /** Fix 154: expenses dated after today (money already out, profit on their date); inside "expected". Absent before migration-094. */
+  paid_in_advance?: number;
   difference: number | null;
   balanced: boolean | null;
   first_wrong: string | null;

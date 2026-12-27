@@ -1,0 +1,300 @@
+FIX 153 - KAARBAR EXPENSE PDF + SUPPLIER INVOICE PDF + FUTURE-DATED EXPENSES
+Version 1.153.0 - branch fix/fix-153-pdf-imports - 27 Dec 2026
+
+Short version: Parts B and C are done and tested. Part A (expenses dated
+ahead) is STOPPED, exactly as the prompt said to do if the Money Balance
+check would move. It would. Details in section 3.
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+PART A - Expenses dated up to 60 days ahead: NOT DONE (stopped on purpose).
+I read every place that compares a money entry's date with today. The
+Money "Balance check" compares two things: what is in your accounts (this
+counts EVERY entry, whatever its date) and what your profit says should be
+there (this counts entries only up to TODAY). An expense dated next week
+would take the cash out of the account at once, but profit would not count
+it until next week, so the Balance check would be wrong by that amount for
+up to 60 days. I proved it with a test transaction that was undone right
+away (nothing was saved): a Tk 1,000 expense dated 10 days ahead lowered the
+accounts from Tk 159,396.75 to Tk 158,396.75, while the expenses counted in
+profit stayed Tk 11,816. So I changed no Money logic and the "Add expense"
+screen is unchanged. Future dates are still refused everywhere, as before.
+I added a line to CLAUDE.md saying so, instead of the line the prompt
+suggested (that line would have been untrue).
+
+PART B - Kaarbar Expense report as a PDF: DONE.
+Admin -> Import from Kaarbar -> Expenses now accepts the Kaarbar Expense
+report as Excel (.xlsx) or PDF. The PDF is read on your phone (never
+uploaded) and turned into the same rows the Excel file gives, then goes
+through exactly the same preview, password step and import as Excel.
+- It reads the date, the bill number (112 from "Expense #112", stored the
+  same way the Excel import stores it, so rows you already imported from
+  Excel show "Already imported"), the name (a name wrapped onto 2 or 3 lines
+  is joined back together) and the amount.
+- Safety check: the rows must add up to the report's "Total Amount" and
+  their number must equal "Total Transactions". If not, NOTHING is shown
+  for import and you see: "The PDF could not be read completely: found 10
+  expenses, the report says 11. Nothing was imported."
+- A report that is not "Type: Expense" is refused with a plain message.
+- "Paid from": the PDF does not say Cash or bKash, so a PDF shows one
+  dropdown "Paid from" (default Cash). Every PDF row is taken from that
+  account. Excel is unchanged.
+- Categories: Kaarbar's PDF adds the word "Expense" to every name
+  ("Salaries Expense"). The import first looks for a site category with the
+  full name, then without the word "Expense" ("Salaries"). All 5 names in
+  your sample match your existing site categories, so no new categories.
+- Profit share: a name "Profit Share" (with or without "Expense") counts as
+  profit share and uses the card's existing "who was it paid to" choice.
+- Your sample (11 rows, Tk 22,560): today (27 Dec) 9 rows are new and the two
+  01 Jan 2027 rows show "date is in the future" (because Part A was
+  stopped). Import the 9 now; download the report again in January and pick
+  it again: the 9 show "Already imported" and the 2 January rows are new.
+
+PART C - Supplier invoice PDF in New lot: DONE.
+Inventory -> New lot has a new link "Import from PDF" next to "Import from
+Excel - template" (only on a new, normal lot). It reads the invoice on your
+phone (never uploaded; the PDF reader downloads only when you tap this
+link, so customers never download it).
+- First invoice layout known: "YesStyle Bangladesh Quotation Invoice". The
+  list of layouts is built so more sellers can be added one by one. An
+  unknown layout says "This invoice layout is not known yet. Ask your
+  developer to add it." and changes nothing.
+- Safety checks (any failure = nothing added, the reason is shown): each
+  line's qty x unit price = its total; all totals, minus the discount, plus
+  shipping = Grand Total; quantities are whole numbers above 0; the date is
+  not in the future.
+- "Match the products" sheet: one card per invoice line with the invoice
+  text, "1 x Tk 900", up to 5 suggested shop products (best first), a
+  "Search all products" box and "Skip this line". NOTHING is picked for
+  you; you tap one product per line. The picked one gets a check mark and a
+  dark fill (not colour alone). The button "Add N products to the lot" is
+  dark, not orange (the form's orange is still Save lot). Cancel, tapping
+  outside or Back close it and change nothing.
+- After "Add": supplier = your existing supplier with the same name (case
+  and spaces ignored) or "YesStyle Bangladesh" as a new name; country
+  Bangladesh; currency BDT, rate 1; lot date = invoice date; notes =
+  "Invoice quo-467-261221 (YesStyle Bangladesh)". Lines you did not match
+  are listed in the "rows not added" box as "Not matched". Payment stays
+  "Pay later", expiry stays empty. If the invoice has a discount or
+  shipping, a note says "Add it by hand under Other costs." Nothing is saved
+  until you tap Save lot, as with Excel.
+- Matching: words compared without case or punctuation, "87ml" read as "87
+  ml", rare words (brand names) count more than common ones (cream, serum),
+  a one-letter typo is allowed in long words. The SAME SIZE is a strong
+  plus and a DIFFERENT size pushes a product far down (the 236 ml CeraVe
+  can never rank above the 87 ml one).
+- Remembering: when you tap Add, your matches are saved per supplier (new
+  table lot_pdf_aliases). Next time the same line from the same supplier
+  starts already picked, with a small grey "Remembered" label. Before the
+  SQL below is run, the import still works; the sheet just says your
+  matches can't be remembered yet ("needs the latest database update").
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+File: supabase/migration-093-fix153-imports.sql (undo:
+supabase/migration-093-fix153-imports-undo.sql). Only the "remember my
+matches" table. No Money change (Part A stopped). Safe to run twice.
+
+---------------------------------------------------------------- copy from here
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.lot_pdf_aliases (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  supplier_key text NOT NULL CHECK (supplier_key <> ''),
+  alias_key    text NOT NULL CHECK (alias_key <> ''),
+  product_id   uuid NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
+  variant_id   uuid REFERENCES public.product_variants(id) ON DELETE CASCADE,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  created_by   uuid DEFAULT auth.uid(),
+  CONSTRAINT lot_pdf_aliases_key UNIQUE (supplier_key, alias_key)
+);
+
+ALTER TABLE public.lot_pdf_aliases ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS lot_pdf_aliases_read ON public.lot_pdf_aliases;
+DROP POLICY IF EXISTS lot_pdf_aliases_insert ON public.lot_pdf_aliases;
+DROP POLICY IF EXISTS lot_pdf_aliases_update ON public.lot_pdf_aliases;
+CREATE POLICY lot_pdf_aliases_read ON public.lot_pdf_aliases
+  FOR SELECT TO authenticated USING (staff_can('view_profit_costs'));
+CREATE POLICY lot_pdf_aliases_insert ON public.lot_pdf_aliases
+  FOR INSERT TO authenticated WITH CHECK (staff_can('view_profit_costs'));
+CREATE POLICY lot_pdf_aliases_update ON public.lot_pdf_aliases
+  FOR UPDATE TO authenticated USING (staff_can('view_profit_costs')) WITH CHECK (staff_can('view_profit_costs'));
+
+REVOKE ALL ON public.lot_pdf_aliases FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.lot_pdf_aliases TO authenticated;
+GRANT ALL ON public.lot_pdf_aliases TO service_role;
+
+COMMIT;
+
+SELECT to_regclass('public.lot_pdf_aliases') AS table_created;
+---------------------------------------------------------------- copy to here
+
+After running, the last line should show: lot_pdf_aliases.
+
+======================================================================
+3. WHAT I COULD NOT FINISH, AND WHY
+======================================================================
+
+Part A (expenses dated up to 60 days ahead) - stopped, as instructed.
+Where and why, exactly:
+- money_position() (latest: migration-089-fix99-paisa-rounding.sql) builds
+  the Balance check from money_account_balances(), which sums EVERY row of
+  money_ledger with no date limit, and compares it with
+  money_profit_parts_cash(v_start, v_today).
+- money_profit_parts_cash (latest: migration-069-batch73.sql, line ~501)
+  counts expenses only "WHERE entry_date BETWEEN p_from AND p_to", and
+  money_position passes p_to = today.
+- So a future expense lowers the accounts now but profit only on its date:
+  the Balance check difference moves by the amount (proved above in a
+  rolled-back transaction; nothing stayed in the database - checked after).
+- Not affected (I checked): the month lock (a trigger on money_movements,
+  works for any date), Reports "by month" (they use the month's own from/to
+  dates, so a 1 January expense would be January).
+Because of that, I also did NOT do: money_check_expense_date(), the new
+versions of money_add_entry / money_update_entry / kaarbar_import_expenses,
+the "You can date an expense up to 60 days ahead" hint, and "dated ahead"
+rows in the Kaarbar preview (the database would refuse them, and one
+refused row makes the whole import fail). No functions were replaced.
+To do Part A properly later, the Balance check needs to decide what a
+future expense is (for example "paid in advance" money that is still part
+of what you have until its date). That is a Money design decision, about
+a medium-size job, and should be its own task.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- How bill numbers are stored: plain digits, e.g. "100", "97" (read-only
+  look at the live database: 0 bill numbers with anything other than
+  digits; Batch 56 stored them the same way). The PDF reader stores "112"
+  from "Expense #112", so Excel and PDF imports recognise each other.
+- Places that treat a future date differently: money_position() vs.
+  money_profit_parts_cash (above). Investor profit-share sums in the
+  Investors view also stop at today (migration-060 ~line 942), which would
+  matter for future profit share too.
+- The prompt said the real expense PDF has "4 months of dates". It has 2
+  months (December 2026 and January 2027; the report covers 01 Dec 2026 to
+  31 Jan 2027). The local test checks 2.
+- The real invoice file on this computer is called "Nayeem 70-1.pdf" (with
+  a space, not an underscore). .gitignore now covers /expense_*.pdf,
+  /Nayeem_*.pdf and /Nayeem *.pdf. Neither PDF was committed.
+- readPdfText's own error message talks about "the party statement"; for
+  the expense card and the lot form I show a message that fits each place.
+- The Kaarbar preview labels a future-dated row under "Can't read", which
+  is a slightly odd name for "date is in the future" (old behaviour, left).
+- The live database has two similar categories in several pairs ("Salaries"
+  and "Salaries & bonus", "Bank Fees" and "Bank & mobile fees",
+  "Subscriptions" and "Subscriptions (Ai / Services)"). The PDF import
+  picks the exact name, so it always lands on the Kaarbar-named ones.
+- Browser tests run against the built site: after a style change, build
+  first (I lost one round to this).
+
+What I read first (section 2 of the prompt): KaarbarExpensesCard,
+KaarbarImportTab, kaarbar/parse.ts (readExpenses, classifyExpenses,
+isProfitShare, expenseImportRows, matchAccount), kaarbar/api.ts,
+kaarbar/statementPdf.ts (readPdfText, reused, no new PDF library),
+batch56.test.ts, migration-050 (kaarbar_import_expenses / kaarbar_status -
+never replaced later), money_check_entry_date and every function that calls it (in 043, 058,
+060, 092), money_add_entry (043) and money_update_entry (latest 058),
+money_position (latest 089), money_profit_parts_cash (069), the month lock
+(044), LotForm, lotExcel, inventory types.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- Category names: send the SITE's category name ("Salaries") to the
+  importer, so the existing category is used; a name with no match is sent
+  as written ("Rent Expense") and becomes a new category, as Excel does.
+- The PDF safety check needs both the report total and the count; if
+  either can't be read, nothing is imported.
+- Lot form: the form is only filled when you tap "Add N products", so
+  Cancel truly changes nothing. "Import from PDF" is shown only on a new,
+  normal lot (not when editing a lot, not on the opening stock), so it can
+  never overwrite an existing lot's supplier or date.
+- Suggestion chips are full-width rows (not small pills): product names
+  are long and must be readable at 390 px. The picked row: check mark plus
+  dark fill, so it is clear without colour.
+- Matches are remembered per supplier only for lines you picked, never for
+  a guess. The table has no delete right from the app (re-picking replaces
+  a match); the undo file removes the whole table if ever needed.
+- Discount or shipping on an invoice: not spread automatically (shown as a
+  note), as the prompt asked.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not done; highest impact first)
+======================================================================
+
+1. Paid-in-advance expenses (Part A, done properly). Weak now: you can't
+   record an expense paid early, so Money is behind until the date. Why it
+   matters: cash and the books disagree for days. Medium.
+2. An "Upcoming expenses" list. Once advance expenses exist, one list of
+   everything dated ahead (with the total) so nothing paid early is
+   forgotten or paid twice. Small, after #1.
+3. Learn more invoice layouts. Each new seller needs a developer today.
+   Adding your top 3-4 sellers' layouts would turn most lots into a
+   2-minute job. Small per seller.
+4. Cost price history per supplier. Today you can't see "what did I pay
+   YesStyle for CeraVe 87 ml last time vs. now". Showing last price per
+   supplier on the lot form (and a warning on a big jump) protects margin.
+   Medium.
+5. Keep the invoice with the lot. The PDF is read but not stored; saving
+   it as a lot receipt (lot receipts already exist) gives proof of cost for
+   later questions. Small.
+6. Category clean-up. Several near-duplicate expense categories (section
+   4) split your expense reports. Merging them makes the month view honest.
+   Small.
+
+======================================================================
+TESTS AND BUILD
+======================================================================
+
+Build: PASSED (npm run build, zero errors).
+Unit tests: 1344 of 1344 passed (this batch adds 23: 9 expense PDF, 12
+invoice + matching, 2 on your real PDFs - those 2 run only on this PC).
+Browser tests for this batch: 7 of 7 screen tests passed
+(e2e/fix-153-screens.spec.ts, frames in reports/fix-153-frames/).
+Database test: 1 of 1 passed (e2e/fix-153.spec.ts, 22 checks, rolled back).
+
+Full npm run verify, run once at the end (no full run earlier today):
+752 passed, 187 skipped, 11 FAILED. NONE of the 11 is in a file this batch
+touched, and none visits a screen this batch changed:
+  batch-29 (empty order note), batch-40 (every product photo), batch-45
+  (Lot page L-000), batch-53 (payout fee, database), batch-55-1 (pack-size
+  conversion, database), batch-63 (manual order product search), fix-150
+  (customer payment, database), batch-24 (Safety Lock), batch-27, batch-30
+  (checkout thanas), batch-35 (rider row).
+Each file was re-run 3 times on its own (CLAUDE.md rule):
+  batch-24 passed 3 of 3, batch-40 1 of 3, batch-27 1 of 3; the other 8
+  failed all 3 times.
+They are NOT caused by Fix 153:
+  - batch-45 and batch-63 were run against a clean copy of main (1.151.0,
+    without this batch) and fail there in exactly the same way. batch-45
+    looks for a "More actions" button the Lot page no longer has (the test
+    is older than the Lot page redesign).
+  - The database ones (batch-53, batch-55-1, fix-150) do not include this
+    batch's SQL at all; their messages show live numbers moving during the
+    run (fix-150: today's profit changed from 5,680 to 6,780 while the test
+    ran, i.e. a real order was delivered meanwhile; batch-55-1: a 1 paisa
+    difference; batch-53: the expected courier fee depends on recent
+    orders). They need their checks made independent of live activity.
+  This is worth its own small fix batch (old tests out of date with today's
+  screens and live data).
+
+======================================================================
+FOR NAEEM
+======================================================================
+
+1. Run the SQL in section 2 once in the Supabase SQL Editor, then merge the
+   branch fix/fix-153-pdf-imports.
+2. Try the expense PDF: Admin -> Import from Kaarbar -> Expenses -> "Pick
+   the Expense Report" -> choose the PDF from Kaarbar -> check "Paid from"
+   and the preview. Nothing is saved until you tap Import and type your
+   password.
+3. Try the invoice PDF: Inventory -> New lot -> "Import from PDF" -> pick
+   the supplier's invoice -> tap the right product on each line -> "Add N
+   products to the lot" -> check the form -> Save lot when happy.
