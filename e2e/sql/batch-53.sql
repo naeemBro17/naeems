@@ -102,6 +102,9 @@ BEGIN
     AND COALESCE(o.steadfast_cod_amount, 0) > 500
   ORDER BY o.created_at DESC LIMIT 1;
   DELETE FROM order_courier_costs WHERE order_id = v_order;
+  -- Fix 156: since Batch 73 a delivered order keeps its expected fee frozen
+  -- in order_courier_expected; drop it too so the live rule is what is tested.
+  DELETE FROM order_courier_expected WHERE order_id = v_order;
   SELECT round(avg(b)) INTO v_bill FROM (
     SELECT cc.delivery_charge + cc.bill_paid_separately AS b FROM order_courier_costs cc JOIN orders o ON o.id = cc.order_id
     WHERE o.status = 'delivered' AND o.delivery_zone = 'inside_dhaka' ORDER BY o.created_at DESC, o.order_number DESC LIMIT 10) h;
@@ -118,6 +121,7 @@ BEGIN
   WHERE o.status = 'delivered' AND o.delivery_zone = 'outside_dhaka' AND o.steadfast_consignment_id IS NOT NULL LIMIT 1;
   DELETE FROM order_courier_costs cc USING orders o WHERE o.id = cc.order_id AND o.delivery_zone = 'outside_dhaka';
   UPDATE orders SET steadfast_cod_amount = 0 WHERE id = v_order;
+  DELETE FROM order_courier_expected WHERE order_id = v_order;
   SELECT kind, amount, cod_fee INTO v_kind, v_amount, v_num FROM order_courier_costs_for(ARRAY[v_order]);
   PERFORM pg_temp.ck('Expected fee (fewer than 3 orders): the outside-Dhaka delivery fee in Settings; prepaid (COD ৳0): no COD fee',
     v_kind = 'expected' AND v_amount = courier_zone_fee('outside_dhaka') AND v_num = 0,

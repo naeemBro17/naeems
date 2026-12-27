@@ -93,25 +93,26 @@ function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbPr
     isDragging,
   } = useSortable({ id: image.id, disabled: count < 2 });
 
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [candidate, setCandidate] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const isPending = image.file !== null;
 
+  // Fix 156: a new photo shows its small preview once the queue has made it
+  // (until then, or if it cannot be made, the plain neutral block). The
+  // full-size file is never shown. A new picture to show starts clean.
   useEffect(() => {
-    if (!image.file) return;
-    const url = URL.createObjectURL(image.file);
-    setBlobUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [image.file, attempt]);
+    setFailed(false);
+    setCandidate(0);
+  }, [isPending, image.previewUrl]);
 
-  const candidates: string[] = image.file
-    ? blobUrl
-      ? [blobUrl]
+  const candidates: string[] = isPending
+    ? image.previewUrl
+      ? [image.previewUrl]
       : []
     : [image.thumbUrl, image.url].filter((u): u is string => Boolean(u));
   const current = candidates[candidate];
-  const src = current ? (image.file ? current : withRetry(current, attempt)) : null;
+  const src = current ? (isPending ? current : withRetry(current, attempt)) : null;
 
   const handleError = () => {
     if (candidate + 1 < candidates.length) setCandidate(candidate + 1);
@@ -184,7 +185,7 @@ function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbPr
     >
       {failed || !src ? (
         <div className="image-uploader__placeholder" data-testid="image-uploader-placeholder">
-          {failed ? (
+          {failed && !isPending ? (
             <button
               type="button"
               className="image-uploader__retry"

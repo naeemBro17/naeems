@@ -5,9 +5,9 @@
 -- always ends with ROLLBACK. Only made-up rows are added (products, lots,
 -- supplier and orders "E2E F99 …", made-up phone 0179999xxxx). Inventory
 -- mode is on only for this transaction (inventory.test_mode); the live
--- setting is never changed. The spec puts migration-089 in front of this
--- file (same transaction, without its BEGIN / COMMIT), so it works before
--- and after it has been run.
+-- setting is never changed. Since Fix 156 it tests the live functions
+-- (migration-089 and the later migration-094 are both live; replaying 089
+-- would put back an older money_position).
 --
 -- Two made-up lots whose unit cost has a sub-paisa part:
 --   A: 3 units, buying value ৳3,000, other costs ৳1,000 → ৳1,333.333333 a unit

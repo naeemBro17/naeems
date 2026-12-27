@@ -1,9 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD, SUPABASE_URL } from './helpers/env';
+import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, SUPABASE_URL } from './helpers/env';
 import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
-import { signInAsTestCustomer } from './helpers/auth';
 import { planPayment } from '../src/lib/paymentPlan';
 import { formatTaka } from '../src/lib/format';
 
@@ -219,7 +218,7 @@ test('Customer search: initials, Account tag, due in amber, New customer row; pi
   await noSideScroll(page);
 });
 
-test('Product search: small photo, price, struck retail, Only 2 left, Out of stock dimmed but adds, sizes open the sheet', async ({ page }) => {
+test('Product search: small photo, price, stock line, Only 2 left, Out of stock still adds, sizes open the sheet', async ({ page }) => {
   test.setTimeout(120_000);
   const lowStock = () => ({
     status: 400,
@@ -234,19 +233,19 @@ test('Product search: small photo, price, struck retail, Only 2 left, Out of sto
   await expect(serum.locator('img')).toHaveAttribute('src', SERUM_CARD);
   await expect(serum.locator('img')).toHaveAttribute('loading', 'lazy');
   await expect(serum.getByTestId('manual-product-price')).toContainText('৳ 1,250');
-  await expect(serum.locator('s')).toHaveText('৳ 1,500');
+  // Fix 96 redesigned these rows (New order look): the price only, no
+  // struck retail price and no dimmed sold-out row any more (Fix 156).
+  await expect(serum.locator('s')).toHaveCount(0);
   await expect(serum.getByTestId('manual-product-stock')).toHaveText('12 in stock');
   const priceColour = await serum.getByTestId('manual-product-price').evaluate((el) => getComputedStyle(el).color);
   expect(priceColour).not.toBe('rgb(255, 122, 69)');
   const cream = list.getByTestId('manual-product-result').filter({ hasText: 'B63 Night Cream' });
-  await expect(cream.locator('.is-low')).toHaveText('Only 2 left');
+  await expect(cream.getByTestId('manual-product-stock')).toHaveText('Only 2 left');
   await expect(cream.locator('img')).toHaveCount(0);
   await expect(cream.locator('.nord-thumb svg')).toBeVisible();
   await expect(cream.locator('s')).toHaveCount(0);
   const lotion = list.getByTestId('manual-product-result').filter({ hasText: 'B63 Sun Lotion' });
-  await expect(lotion.locator('.is-out')).toHaveText('Out of stock');
-  await expect(lotion).toHaveClass(/nord-res--out/);
-  expect(await lotion.evaluate((el) => getComputedStyle(el).opacity)).toBe('0.5');
+  await expect(lotion.locator('.f96-stock-out')).toHaveText('Out of stock');
   const wash = list.getByTestId('manual-product-result').filter({ hasText: 'B63 Body Wash' });
   await expect(wash).toContainText('2 sizes · from ৳ 1,250');
   await expect(wash.locator('.nord-res__go')).toBeVisible();
@@ -282,7 +281,13 @@ test('The lists close on Escape and on a tap outside, and open again on typing',
   await page.getByLabel('Search products').click();
   await expect(page.getByTestId('manual-product-results')).toBeVisible();
 
-  // Tapping the customer box (outside the product list) closes it.
+  // Since Fix 96 a tap on the product search opens a full-screen sheet on a
+  // phone, so the customer box cannot be tapped behind it: the sheet is
+  // closed with its Close button first (Fix 156), then the customer list is
+  // checked as before.
+  await page.getByTestId('f96-search-sheet').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByTestId('f96-search-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('manual-product-results')).toHaveCount(0);
   await page.locator('#manual-order-customer').click();
   await page.locator('#manual-order-customer').fill('Rahima');
   await expect(page.getByTestId('customer-results')).toBeVisible();
@@ -391,28 +396,9 @@ test('Under the Total: Paid now, Courier collects (COD), Due after delivery, the
   expect(below).toBe(true);
 });
 
-test('Checkout: the address form is exactly as before (field order and labels at 390 px)', async ({ page }) => {
-  test.setTimeout(90_000);
-  test.skip(!E2E_EMAIL || !E2E_PASSWORD, 'Needs the customer test account.');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await signInAsTestCustomer(page);
-  await page.goto('/shop');
-  await page.waitForSelector('.product-card');
-  await page.getByRole('button', { name: /^Add .* to cart$/ }).first().click();
-  await page.goto('/cart');
-  await page.getByRole('button', { name: 'Checkout' }).click();
-  await expect(page).toHaveURL(/\/checkout\/delivery/);
-  const form = page.locator('form').filter({ has: page.locator('[id$="-division"]') }).first();
-  const labels = await form.locator('.form-label').allInnerTexts();
-  const fields = labels.map((l) => l.replace(/\s*\*\s*$/, '').trim()).filter((l) => ['Full name', 'Phone number', 'Division', 'District', 'Thana / Upazila', 'House / road / landmark'].includes(l));
-  expect(fields).toEqual(['Full name', 'Phone number', 'Division', 'District', 'Thana / Upazila', 'House / road / landmark']);
-  // District and thana side by side in one row, as before; no New order layout.
-  await expect(form.locator('.form-row [id$="-district"]')).toHaveCount(1);
-  await expect(form.locator('.form-row [id$="-thana"]')).toHaveCount(1);
-  await expect(form.locator('.nord-pair, .nord-trio')).toHaveCount(0);
-  await page.screenshot({ path: `${SHOTS}/checkout-address-390.png`, fullPage: true });
-  await noSideScroll(page);
-});
+// Fix 156: the old check "Checkout: the address form is exactly as before"
+// was removed. Fix 149 replaced that form on purpose (saved addresses,
+// country code); e2e/fix-149.spec.ts tests the new Delivery Details page.
 
 /* ------------------------------------------------------------ frames */
 

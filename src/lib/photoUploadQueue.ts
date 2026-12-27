@@ -12,17 +12,31 @@ import { PhotoStepError } from './imageResize';
  * or open that fails is tried once more after a short pause. A photo
  * removed while it uploads never comes back: its files are handed to
  * `discard` to be deleted.
+ *
+ * Fix 156: after a photo is in memory its tile gets a small preview
+ * (`preview`, 240 px), never the full-size picture. Previews and the
+ * upload's "open the photo and make it smaller" step take turns through one
+ * lock (`heavy`), in the order picked: two heavy image steps never run at
+ * the same time. Each preview URL is revoked when its photo is removed,
+ * when the form closes, and when its upload is done (the uploaded small
+ * copy takes over).
  */
 
 export type PhotoChange<R> =
   | { state: 'read'; file: File }
+  /** The tile's small preview, or null when it could not be made. */
+  | { state: 'preview'; url: string | null }
   | { state: 'uploading' }
   | { state: 'done'; value: R }
   | { state: 'failed'; error: unknown };
 
+/** Runs one heavy image step at a time (they wait their turn in order). */
+export type HeavyStep = <T>(work: () => Promise<T>) => Promise<T>;
+
 export interface PhotoQueueHooks<R> {
-  /** Makes the photo smaller and stores it (uploadProductPhoto). */
-  upload: (file: File) => Promise<R>;
+  /** Makes the photo smaller and stores it (uploadProductPhoto). Its
+   *  opening / resizing step goes through `heavy`. */
+  upload: (file: File, heavy: HeavyStep) => Promise<R>;
   /** Deletes what an upload stored when nobody wants it any more. */
   discard: (value: R) => void;
   onChange: (id: string, change: PhotoChange<R>) => void;
@@ -31,6 +45,10 @@ export interface PhotoQueueHooks<R> {
   /** Reads a picked file into memory (default: its bytes in a new File). */
   read?: (file: File) => Promise<File>;
   wait?: (ms: number) => Promise<void>;
+  /** Makes a photo's small tile preview, as an object URL (makeSmallPreview). */
+  preview?: (file: File) => Promise<string>;
+  /** Frees a preview URL (default URL.revokeObjectURL). */
+  revoke?: (url: string) => void;
 }
 
 /** The pause before a second try at reading or opening a photo. */
@@ -61,6 +79,8 @@ export class PhotoUploadQueue<R> {
   private order: string[] = [];
   private readonly removed = new Set<string>();
   private readChain: Promise<unknown> = Promise.resolve();
+  private heavyChain: Promise<unknown> = Promise.resolve();
+  private readonly previews = new Map<string, string>();
   private running = false;
   private stopped = false;
   private total = 0;
@@ -70,6 +90,14 @@ export class PhotoUploadQueue<R> {
   constructor(hooks: PhotoQueueHooks<R>) {
     this.hooks = hooks;
   }
+
+  /** One heavy image step at a time, in the order asked (previews and the
+   *  upload's resizing share it). A failed step never blocks the next. */
+  readonly heavy: HeavyStep = <T,>(work: () => Promise<T>): Promise<T> => {
+    const run = this.heavyChain.then(() => work());
+    this.heavyChain = run.catch(() => undefined);
+    return run;
+  };
 
   /** Photos still waiting or uploading. */
   get busy(): boolean {
@@ -103,6 +131,7 @@ export class PhotoUploadQueue<R> {
     this.removed.add(id);
     this.order = this.order.filter((x) => x !== id);
     this.jobs.delete(id);
+    this.dropPreview(id);
   }
 
   /** The form was closed: nothing more is uploaded; what is still running is deleted when it ends. */
@@ -111,6 +140,7 @@ export class PhotoUploadQueue<R> {
     for (const id of this.jobs.keys()) this.removed.add(id);
     this.order = [];
     this.jobs.clear();
+    for (const id of [...this.previews.keys()]) this.dropPreview(id);
   }
 
   /** The form opened again (React may mount a form twice in development). */
@@ -146,6 +176,7 @@ export class PhotoUploadQueue<R> {
         // The original file is let go; the copy in memory is used from now on.
         job.file = answer.file;
         this.hooks.onChange(id, { state: 'read', file: answer.file });
+        this.previewSoon(id, answer.file);
       }
       return answer;
     });
@@ -155,12 +186,49 @@ export class PhotoUploadQueue<R> {
 
   private async uploadOnce(file: File): Promise<R> {
     try {
-      return await this.hooks.upload(file);
+      return await this.hooks.upload(file, this.heavy);
     } catch (error: unknown) {
       if (!isWorthAnotherTry(error)) throw error;
       await (this.hooks.wait ?? sleep)(PHOTO_RETRY_PAUSE_MS);
-      return this.hooks.upload(file);
+      return this.hooks.upload(file, this.heavy);
     }
+  }
+
+  /** The small tile preview, made in its turn (after the photos before it). */
+  private previewSoon(id: string, file: File): void {
+    const make = this.hooks.preview;
+    if (!make) return;
+    const wanted = () => !this.gone(id) && this.jobs.has(id);
+    void this.heavy(async () => {
+      if (!wanted()) return;
+      let url: string | null = null;
+      try {
+        url = await make(file);
+      } catch {
+        url = null;
+      }
+      if (url !== null && !wanted()) {
+        this.freeUrl(url);
+        return;
+      }
+      if (!wanted()) return;
+      if (url !== null) {
+        this.dropPreview(id);
+        this.previews.set(id, url);
+      }
+      this.hooks.onChange(id, { state: 'preview', url });
+    });
+  }
+
+  private freeUrl(url: string): void {
+    (this.hooks.revoke ?? ((u: string) => URL.revokeObjectURL(u)))(url);
+  }
+
+  private dropPreview(id: string): void {
+    const url = this.previews.get(id);
+    if (url === undefined) return;
+    this.previews.delete(id);
+    this.freeUrl(url);
   }
 
   private gone(id: string): boolean {
@@ -191,6 +259,8 @@ export class PhotoUploadQueue<R> {
         }
         this.jobs.delete(id);
         this.hooks.onChange(id, { state: 'done', value });
+        // The uploaded small copy takes over the tile.
+        this.dropPreview(id);
       } catch (error: unknown) {
         if (!this.gone(id)) this.hooks.onChange(id, { state: 'failed', error });
       }

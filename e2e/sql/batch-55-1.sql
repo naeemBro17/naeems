@@ -8,6 +8,26 @@
 -- The real products are never touched.
 --
 -- Result: the rows (name, ok, detail) of the SELECT before the ROLLBACK.
+-- Fix 156: totals before and after the conversion may differ by at most
+-- 1 paisa. A cost per pack becomes a cost per ml kept to 6 decimals, so a
+-- shop-wide sum can round to the other side of a paisa depending on the
+-- live shop's other numbers. Numbers inside the JSON (also nested) are
+-- compared within 0.01; anything else must be exactly equal.
+CREATE OR REPLACE FUNCTION pg_temp.b551_same_totals(a jsonb, b jsonb) RETURNS boolean
+LANGUAGE sql AS $f$
+  SELECT (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(a) k) IS NOT DISTINCT FROM
+         (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(b) k)
+     AND NOT EXISTS (
+       SELECT 1 FROM jsonb_each(a) x JOIN jsonb_each(b) y ON y.key = x.key
+       WHERE CASE
+         WHEN jsonb_typeof(x.value) = 'number' AND jsonb_typeof(y.value) = 'number'
+           THEN abs(x.value::text::numeric - y.value::text::numeric) > 0.01
+         WHEN jsonb_typeof(x.value) = 'object' AND jsonb_typeof(y.value) = 'object'
+           THEN NOT pg_temp.b551_same_totals(x.value, y.value)
+         ELSE x.value IS DISTINCT FROM y.value
+       END)
+$f$;
+
 DO $test$
 DECLARE
   v_admin  uuid;
@@ -149,7 +169,7 @@ BEGIN
   PERFORM pg_temp.ck('Convert: the capsules are converted', v_txt = 'Converted', v_txt);
   v_t1 := pg_temp.b551_totals();
   PERFORM pg_temp.ck('Convert: net worth, stock value, sales profit (Reports and Money), customer totals all identical',
-    v_t1 = v_t0, format('%s | %s', v_t0, v_t1));
+    pg_temp.b551_same_totals(v_t1, v_t0), format('%s | %s', v_t0, v_t1));
   v_u1 := pg_temp.b551_unit(v_pp);
   PERFORM pg_temp.ck('Convert: refill shop stock 1 pack, 473 ml left, stock value and cost of sales identical',
     (v_u1 ->> 'shop_packs')::int = 1 AND (v_u1 ->> 'units_left')::int = 473 AND (v_u1 - 'units_left') = (v_u0 - 'units_left'),
@@ -192,7 +212,7 @@ BEGIN
     (SELECT string_agg(action || ': ' || summary, '; ') FROM activity_log WHERE entity_id = v_pp::text));
   PERFORM pg_temp.ck('Convert: a second run says "Already done" and changes nothing',
     pg_temp.b551_convert(v_pp, 'ml', 473, 'E2E B551 Refill 473ml') = 'Already done'
-    AND pg_temp.b551_unit(v_pp) = v_u1 AND pg_temp.b551_totals() = v_t0);
+    AND pg_temp.b551_unit(v_pp) = v_u1 AND pg_temp.b551_same_totals(pg_temp.b551_totals(), v_t0));
   PERFORM pg_temp.ck('Convert: a renamed or unknown product is left out',
     pg_temp.b551_convert(v_pn, 'ml', 250, 'Something else') LIKE 'Left out%'
     AND pg_temp.b551_convert(gen_random_uuid(), 'ml', 473, 'x') = 'Left out: product not found');

@@ -19,7 +19,9 @@ test('database: pack-size guard, and the conversion keeps every stock and money 
   const helpers = fix.slice(fix.indexOf('-- ==== helpers start ===='), fix.indexOf('-- ==== helpers end ===='));
   expect(helpers, 'the fix file marks its helper functions').toContain('pg_temp.b551_convert');
   const tests = readFileSync('e2e/sql/batch-55-1.sql', 'utf8').replace(/\r\n/g, '\n').replaceAll('{{ADMIN_EMAIL}}', E2E_ADMIN_EMAIL);
-  const output = await runSql(`BEGIN;\n${helpers}\n${tests}\nROLLBACK;\n`);
+  // Fix 156: one snapshot for the whole run, so a real order that changes
+  // while this runs cannot move the shop totals the checks compare.
+  const output = await runSql(`BEGIN ISOLATION LEVEL REPEATABLE READ;\n${helpers}\n${tests}\nROLLBACK;\n`);
   const results = rowResult<{ name: string; ok: boolean; detail: string }[]>(output);
   expect(results, sqlError(output) ?? 'no result').not.toBeNull();
   const failed = (results ?? []).filter((r) => !r.ok).map((r) => `${r.name} → ${r.detail}`);

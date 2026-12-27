@@ -151,9 +151,15 @@ export async function makeSmallCopy(
  * one after the other (two full-size decodes at once ran phones out of
  * memory), and a dropped connection is tried again. A browser that cannot
  * make WebP gets JPEG files named .jpg (every path helper reads any name).
+ * Fix 156: `heavy` lets the photo queue run the open-and-resize step in
+ * turn with the tiles' small previews (never two at once); the upload
+ * itself runs outside it.
  */
-export async function uploadProductPhoto(file: Blob): Promise<{ url: string; cardUrl: string }> {
-  const { large, card } = await resizeProductPhotoPair(file);
+export async function uploadProductPhoto(
+  file: Blob,
+  heavy: <T>(work: () => Promise<T>) => Promise<T> = (work) => work()
+): Promise<{ url: string; cardUrl: string }> {
+  const { large, card } = await heavy(() => resizeProductPhotoPair(file));
   const isJpeg = large.type === 'image/jpeg';
   const contentType = isJpeg ? 'image/jpeg' : 'image/webp';
   const webpPath = newProductImagePath();

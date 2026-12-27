@@ -29,11 +29,13 @@ test.beforeAll(async () => {
 test('database: crumbs from sub-paisa unit costs go into "rounding", the difference stays ৳0.00 (one rolled-back transaction)', async () => {
   test.setTimeout(240_000);
   test.skip(supabaseCli() === null, 'The Supabase command line is not on this computer.');
-  const migration = readFileSync('supabase/migration-089-fix99-paisa-rounding.sql', 'utf8')
-    .replace(/^BEGIN;$/m, '')
-    .replace(/^COMMIT;$/m, '');
+  // Fix 156: migration-089 is live, and Fix 154 (migration-094) replaced
+  // money_position after it. Replaying 089 here put back the older
+  // money_position, which does not know expenses paid in advance, so the
+  // test saw a false difference (−৳7,000 on 28 Dec 2026). The live
+  // functions are tested as they are.
   const script = readFileSync('e2e/sql/fix-99.sql', 'utf8').replaceAll('{{ADMIN_EMAIL}}', E2E_ADMIN_EMAIL);
-  const output = await runSql(`BEGIN;\n${migration}\n${script}`);
+  const output = await runSql(`BEGIN;\n${script}`);
   const results = rowResult<{ name: string; ok: boolean; detail: string }[]>(output);
   expect(results, sqlError(output) ?? 'no result').not.toBeNull();
   const failed = (results ?? []).filter((r) => !r.ok).map((r) => `${r.name} → ${r.detail}`);

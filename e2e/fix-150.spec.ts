@@ -18,7 +18,9 @@ test('database: spread, choose, delete, wallet guard, Money check unchanged (one
     .replace(/^BEGIN;$/m, '')
     .replace(/^COMMIT;$/m, '');
   const script = readFileSync('e2e/sql/fix-150.sql', 'utf8').replaceAll('{{ADMIN_EMAIL}}', E2E_ADMIN_EMAIL);
-  const output = await runSql(`BEGIN;\n${migration}\n${script}`);
+  // Fix 156: one snapshot for the whole run, so a real order that changes
+  // while this runs cannot move the shop totals the checks compare.
+  const output = await runSql(`BEGIN ISOLATION LEVEL REPEATABLE READ;\n${migration}\n${script}`);
   const results = rowResult<{ name: string; ok: boolean; detail: string }[]>(output);
   expect(results, sqlError(output) ?? 'no result').not.toBeNull();
   for (const r of results ?? []) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : ` → ${r.detail}`}`);
