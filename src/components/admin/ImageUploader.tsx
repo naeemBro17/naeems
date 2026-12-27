@@ -226,6 +226,13 @@ function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbPr
           <span>{image.status === 'uploading' ? 'Adding…' : 'Waiting'}</span>
         </span>
       )}
+      {image.status === 'done' && (
+        <span className="image-uploader__done" data-testid="image-uploader-done" role="img" aria-label="Uploaded">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </span>
+      )}
       <button
         type="button"
         className="image-uploader__remove"

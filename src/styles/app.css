@@ -9868,6 +9868,22 @@ html.vt-fade::view-transition-new(root) {
   :root:not([data-theme='light']) .image-uploader__state { background: rgba(0, 0, 0, 0.55); }
 }
 :root[data-theme='dark'] .image-uploader__state { background: rgba(0, 0, 0, 0.55); }
+/* Fix 155: a photo uploaded this visit (saved with the product on Save). */
+.image-uploader__done {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-text-primary);
+  color: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+}
+.image-uploader__done svg { width: 13px; height: 13px; }
 
 .image-uploader__item--failed {
   display: flex;

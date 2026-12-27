@@ -63,11 +63,13 @@ function cut(text: string): string {
 const DECODE_LINE = 'This device could not open the photo.';
 const HEIC_LINE = 'This photo is in iPhone HEIC format. Open it and share it as JPG, then add it again.';
 const MEMORY_LINE = 'The phone ran out of memory while making the photo smaller. Close other apps and try again.';
+const READ_LINE = 'The phone would not let the site read this photo. Remove it and pick it again.';
 const NETWORK_LINE = 'The connection dropped while uploading. Check the internet and try again.';
 
 export function describeUploadError(error: unknown): string {
   if (error instanceof PhotoStepError) {
     if (error.kind === 'heic') return HEIC_LINE;
+    if (error.kind === 'read') return READ_LINE;
     return error.kind === 'decode' ? DECODE_LINE : MEMORY_LINE;
   }
   if (isNetworkFailure(error)) return NETWORK_LINE;

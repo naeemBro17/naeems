@@ -55,7 +55,7 @@ const PERIODS: readonly { id: HomePeriod; label: string }[] = [
 export function OwnerDashboard(props: Props) {
   const { today, period, offset, ranges, onPeriod, onOffset, money, moneyError, counts, due, shoppingCount, attention, onOpen } = props;
   const navigate = useNavigate();
-  const { session, isAdmin } = useAuth();
+  const { session, isAdmin, can } = useAuth();
   const userId = session?.user.id ?? null;
   const s = money?.summary;
   const p = s?.profit;
@@ -70,7 +70,7 @@ export function OwnerDashboard(props: Props) {
           <AdminUniversalSearch />
         </div>
         <div className="hd-actions__buttons">
-          <AddEntryMenu onOpen={onOpen} isAdmin={isAdmin} />
+          <AddEntryMenu onOpen={onOpen} isAdmin={isAdmin} canSeeExpenses={can('view_profit_costs')} />
           <ActionLink
             className="adm-btn adm-btn--primary hd-btn"
             to={adminPath.newOrder()}
@@ -142,7 +142,7 @@ export function OwnerDashboard(props: Props) {
           ))}
         </div>
       ) : (
-        <Kpis money={money} p={p} pos={pos} ranges={ranges} period={period} custom={custom} onOpen={onOpen} />
+        <Kpis money={money} p={p} pos={pos} ranges={ranges} period={period} custom={custom} today={today} onOpen={onOpen} />
       )}
 
       <TodaysWork counts={counts} due={due} shoppingCount={shoppingCount} suppliersOwed={pos ? pos.to_give_suppliers : null}
@@ -173,6 +173,7 @@ function Kpis({
   ranges,
   period,
   custom,
+  today,
   onOpen,
 }: {
   money: MoneyDashboard;
@@ -181,6 +182,7 @@ function Kpis({
   ranges: HomeRanges;
   period: HomePeriod;
   custom: Record<string, string>;
+  today: string;
   onOpen: OpenFn;
 }) {
   const change = money.previous ? changePercent(p.your_profit, money.previous.your_profit) : null;
@@ -191,7 +193,10 @@ function Kpis({
   const hundred = perHundred(p.expenses, sales.sales);
   const now = moneyNowRows(pos);
   const salesLink = { r: 'pnl', ...custom };
-  const expLink = { r: 'expenses', ...custom };
+  // Fix 155: the Expenses card opens Money → Expenses on the month of the
+  // period's last day (never later than this month).
+  const expMonth = ranges.current.to.slice(0, 7) < today.slice(0, 7) ? ranges.current.to.slice(0, 7) : today.slice(0, 7);
+  const expLink = { m: 'expenses', id: expMonth };
   const profitLink: Record<string, string> = period === 'month' ? { r: 'profit', pm: ranges.current.from.slice(0, 7) } : { r: 'pnl', ...custom };
 
   return (
@@ -206,7 +211,7 @@ function Kpis({
         </span>
       </ActionLink>
 
-      <ActionLink className="hd-kpi hd-kpi--exp" to={sectionPath('reports', expLink)} onOpen={() => onOpen('reports', expLink)} data-testid="dash-expenses">
+      <ActionLink className="hd-kpi hd-kpi--exp" to={sectionPath('money', expLink)} onOpen={() => onOpen('money', expLink)} data-testid="dash-expenses">
         <KpiHead label="Expenses" icon="receipt" />
         <span className="hd-kpi__value" data-testid="dash-expenses-value">
           {moneyText(p.expenses)}

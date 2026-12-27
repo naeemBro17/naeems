@@ -65,8 +65,9 @@ export function isHeicFile(file: Blob): boolean {
 /** Fix 68.1: which step of making a photo failed. "decode": the photo
  *  could not be opened; "memory": a canvas or its file could not be made
  *  (what a phone does when it runs out of memory). Fix 72.9: "heic": an
- *  iPhone HEIC photo this browser can't open. */
-export type PhotoStepKind = 'decode' | 'memory' | 'heic';
+ *  iPhone HEIC photo this browser can't open. Fix 155: "read": the phone
+ *  would not let the site read the picked file at all. */
+export type PhotoStepKind = 'decode' | 'memory' | 'heic' | 'read';
 
 export class PhotoStepError extends Error {
   kind: PhotoStepKind;

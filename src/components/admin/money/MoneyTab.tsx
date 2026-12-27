@@ -8,7 +8,8 @@ import { MoneyPage } from './MoneyPage';
 import { AddMoneyView } from './AddMoneyView';
 import { AccountLedgerView, AccountsView } from './AccountsView';
 import { EntryView } from './EntryView';
-import { CategoriesView, ExpensesView } from './ExpensesView';
+import { CategoriesView } from './ExpensesView';
+import { ExpensesView } from './ExpensesDashboard';
 import { UploadExpensesView } from './UploadExpensesView';
 import { PeopleView } from './PeopleView';
 import { OpeningView } from './OpeningView';
@@ -47,7 +48,7 @@ export function MoneyTab() {
     case 'entry':
       return id ? <EntryView key={id} entryId={id} onBack={back} /> : <MoneyPage onOpen={open} />;
     case 'expenses':
-      return <ExpensesView onBack={back} onOpen={open} />;
+      return <ExpensesView monthId={id} onBack={back} onOpen={open} />;
     case 'upload-expenses':
       return <UploadExpensesView onBack={back} />;
     case 'categories':

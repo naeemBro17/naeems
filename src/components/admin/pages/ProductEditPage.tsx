@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminFormPage } from '../AdminFormPage';
-import { LOADING_TEXT_LABEL, ProductEditorForm, type ProductFormState } from '../ProductEditorForm';
+import { FINISHING_PHOTOS_LABEL, LOADING_TEXT_LABEL, ProductEditorForm, type ProductFormState } from '../ProductEditorForm';
 import { useLeaveGuard } from '../LeaveGuard';
 import { productPath } from '../../../lib/slugify';
 import { fetchProductEditInfo, formatDhakaTime, type ProductEditInfo } from '../../../lib/staff';
@@ -34,7 +34,7 @@ export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPag
   const full = useFullProduct(productId);
   const product = full.product;
   const [editInfo, setEditInfo] = useState<ProductEditInfo | null>(null);
-  const [state, setState] = useState<ProductFormState>({ canSave: false, isSaving: false, loadingText: true });
+  const [state, setState] = useState<ProductFormState>({ canSave: false, isSaving: false, loadingText: true, finishingPhotos: false });
   const [tab, setTab] = useState<ProductTab>('details');
   const onState = useCallback((next: ProductFormState) => setState(next), []);
 
@@ -69,7 +69,7 @@ export function ProductEditPage({ productId, onBack, onCreated }: ProductEditPag
       secondary={product ? { label: 'View on site', href: productPath(product), testId: 'product-view-on-site' } : undefined}
       primary={
         ready && !onSales
-          ? { label: state.loadingText ? LOADING_TEXT_LABEL : isNew ? 'Add product' : 'Save changes', formId: FORM_ID, disabled: !state.canSave, busy: state.isSaving }
+          ? { label: state.loadingText ? LOADING_TEXT_LABEL : state.finishingPhotos ? FINISHING_PHOTOS_LABEL : isNew ? 'Add product' : 'Save changes', formId: FORM_ID, disabled: !state.canSave, busy: state.isSaving }
           : undefined
       }
     >
