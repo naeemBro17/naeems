@@ -87,7 +87,7 @@ const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Must match the .sheet-panel--closing animation duration in app.css. */
-const CLOSE_ANIMATION_MS = 220;
+const CLOSE_ANIMATION_MS = 280;
 
 /**
  * Sheet that slides up from the bottom edge over a dimmed backdrop. Traps

@@ -37,17 +37,17 @@ export function supportsViewTransitions(): boolean {
  * Runs `update` inside a native View Transition started right here, from the
  * tap's own click handler — so the browser captures its "before" picture
  * while the old page is still genuinely on screen, then calls `update`, then
- * captures "after" once `update`'s promise settles. `htmlClass` goes on
- * <html> for the duration (see the vt-* rules in app.css). Queued through
+ * captures "after" once `update`'s promise settles. `htmlClass` (one class,
+ * or several) goes on <html> for the duration (see the vt-* rules in app.css). Queued through
  * lib/heroTransition.ts's runExclusiveTransition so a second transition never
  * starts while one is still animating (that aborts the first). Without View
  * Transitions support, or with reduced motion, `update` just runs — an
  * instant change. `heroName`, for a product hero, also morphs the image's
  * rounded corners between the two ends (lib/heroCorners.ts).
  */
-function runWithViewTransition(
+export function runWithViewTransition(
   update: () => void | Promise<void>,
-  htmlClass: string,
+  htmlClass: string | readonly string[],
   onDone?: () => void,
   heroName?: string
 ): void {
@@ -55,8 +55,9 @@ function runWithViewTransition(
     void Promise.resolve(update()).finally(() => onDone?.());
     return;
   }
+  const classes = typeof htmlClass === 'string' ? [htmlClass] : htmlClass;
   void runExclusiveTransition(async () => {
-    document.documentElement.classList.add(htmlClass);
+    document.documentElement.classList.add(...classes);
     const morphCorners = heroName ? prepareHeroCornerMorph(heroName) : null;
     const transition = document.startViewTransition(update);
     morphCorners?.(transition);
@@ -69,7 +70,7 @@ function runWithViewTransition(
     } catch {
       // Skipped/aborted — the update still ran; only cleanup is left.
     } finally {
-      document.documentElement.classList.remove(htmlClass);
+      document.documentElement.classList.remove(...classes);
       onDone?.();
     }
   });
@@ -143,7 +144,9 @@ export function navigateBack(navigate: NavigateFunction): void {
   if (heroProductId) setHeroReverseTarget(heroProductId);
   runWithViewTransition(
     backAndWaitForRoute,
-    heroProductId ? 'vt-hero' : 'vt-fade',
+    // Fix 159: vt-back makes the page around the image the exact reverse of
+    // the forward open (app.css), the image morph itself is unchanged.
+    heroProductId ? ['vt-hero', 'vt-back'] : 'vt-fade',
     () => {
       if (!heroProductId) return;
       setHeroReverseTarget(null);
