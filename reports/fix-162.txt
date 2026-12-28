@@ -1,0 +1,342 @@
+FIX 162 - READ-ONLY: OLD SALES THAT NEVER TOOK STOCK FROM A LOT
+(CELIMAX, KOSE 60ML, OMI)
+Version 1.162.0 - branch investigate/fix-162-attach-old-sales (from main)
+29 Dec 2026
+
+FIRST CHECKS
+- Fix 161 is merged on main (e2e/fix-161.spec.ts is there).
+- The stash "fix-156 branch: ..." was not touched. The old pictures, PDFs
+  and sitemap.xml in git status are not mine and were not committed.
+- I read reports/fix-158.txt (F1), fix-159.txt (B1, B4) and fix-160.txt
+  first.
+- Nothing in the shop was changed. I only read the live database (read-only
+  queries) and the code of the live database functions. No test was run
+  against the database, not even a rolled-back one: plain arithmetic was
+  enough.
+
+
+======================================================================
+1. WHAT I DID (the answers, in plain words)
+======================================================================
+
+THE MOST IMPORTANT ANSWER FIRST
+The two old Celimax sales are NOT why the site is too high. NM-3320 was
+delivered on 31 Oct and NM-3325 on 6 Nov. Your opening count (L-000) was
+saved on 13 Nov at 06:01. Those two bottles had left a week before you
+counted. Your count of 2 therefore never included them. If we "attach"
+them to stock now, they would be taken away a second time.
+The same is true for EVERY old sale in the shop: all of them left the
+house on or before 12 Nov (see the Part D table in my chat answer). So an
+"attach old sale" button would be wrong almost every time. It would only
+be right for a parcel that was still in the house, and counted, at 06:01
+on 13 Nov and left later. I found no such sale for certain.
+
+--- PART A - Celimax ---
+
+A1. The facts
+- NM-3320: placed 28 Oct, sent to Steadfast the same night, delivered
+  31 Oct. Celimax x1 at ৳1,599.
+- NM-3325: placed 2 Nov, paid ৳3,100 by bKash, sent 4 Nov, delivered
+  6 Nov. Celimax x1 at ৳1,599.
+- Both: stored cost ৳1,100, taken from your buying price (no lot). No lot
+  link. Each is marked "1 unit sold before Inventory mode".
+- L-000 (opening count): 2 in, 0 left. Sold to NM-8482 and NM-10728.
+  ৳1,100 each.
+- L-003 (BKB, 14 Nov, no other costs): 2 in, 1 left. Sold 1 to NM-11534
+  (today's sale). ৳1,100 each.
+- L-030 (26 Dec, ৳200 travel shared over 4 rows): 1 in, 1 left, none
+  sold. ৳1,164.71 (৳1,100 + ৳64.71 share).
+- Check: 5 in, 3 sold, 2 left = site 2. Shelf 0. Two too many.
+- Most likely cause: L-003 is the same 2 bottles you already counted in
+  L-000. It was entered on 14 Nov at 16:10, the day after the count. It
+  has exactly the same number (2). It has no bill file and no payment. Of
+  all the lots entered on 14 Nov, only L-001 (NIVEA lip balm, also 2) and
+  L-003 are for products that were already in the count.
+
+A2. Is there a way in the app to make an old delivered sale take units
+from lots now? NO. I checked every way:
+- Yes, a delivered order can be edited (the pen on the order page works
+  for every status).
+- Edit order > remove the Celimax line and add it again: removing an old
+  line puts its unit back into L-000 (L-000 Celimax 2 -> 3, "Back from an
+  order sold before Inventory mode"). Adding it again then takes that
+  same unit from L-000 (the oldest lot comes first). The site stays at 2,
+  and L-000 is left saying you counted 3. Cost stays ৳1,100, profit does
+  not move. In one save the total stays the same. In two saves the order
+  is ৳1,599 short in between and shows "Still due". It adds lines to the
+  order history and the Activity Log. The customer sees nothing (their
+  page only shows tracking and payments). Steadfast and the payout are
+  not touched (the order is already delivered). Result: useless, and it
+  spoils L-000.
+- Edit order > quantity 1 -> 2, then 2 -> 1: the first step takes a unit
+  from L-003. The second gives that same unit back, because units taken
+  from a lot always go back first. Net nothing. In between the order
+  total is ৳1,599 higher and shows "Still due ৳1,599". If done in one save,
+  nothing happens at all.
+- Mark returned, then reopen: the same back-and-forth through L-000. It
+  touches every line of the order and its money (the sale drops out of
+  profit until it is reopened). Not safe.
+- Changing a price never moves stock.
+
+A3. Next safest way: edit the lots (books no loss)
+Second candidate, re-checked with today's numbers:
+- Step 1. Lower L-003 from 2 to 1. Allowed, because exactly 1 is sold
+  (NM-11534). L-003 has no other costs, so NM-11534 keeps its cost of
+  ৳1,100. Profit moves ৳0. In Money, "owed to BKB" goes down by ৳1,100
+  (L-003 has no payment recorded, so it counts as owed).
+- Step 2. Remove the Celimax row from L-030 (nothing was sold from it).
+  The ৳200 travel cost is then shared over the 3 other rows, which are
+  all sold:
+    NM-10173 (Anua):        ৳698.82 -> ৳717.39  profit -৳18.57
+    NM-10565 (CeraVe 87mL): ৳952.94 -> ৳978.26  profit -৳25.32
+    NM-10554 (Dr.Althea):   ৳783.53 -> ৳804.35  profit -৳20.82
+  Total -৳64.71. These are the same numbers as in Fix 159. Today's sale
+  came from L-003, which has no other costs, so nothing changed. In Money
+  > To give, "No supplier picked" goes down by ৳1,100.
+- Celimax becomes 0. NM-11534 keeps its link to L-003, so if it is ever
+  returned, its unit comes back as it should.
+- No month is locked, so both edits are allowed.
+
+WARNING - DO NOT DELETE LOT L-003 NOW. The Fix 159 advice is out of date,
+because NM-11534 took a unit from L-003 today. Deleting L-003 would:
+- keep NM-11534's cost (৳1,100) but cut its link to any lot. If
+  NM-11534 is later returned, cancelled or made smaller, its bottle would
+  NOT come back into stock (the site would silently be one too low).
+- take Celimax only from 2 to 1 (the L-030 bottle stays), so it would
+  still be wrong.
+- lower "owed to BKB" by ৳2,200.
+
+A4. Recommendation (moves the least money): Step 1 + Step 2 above.
+Profit moves ৳64.71 in total: NM-10173 -৳18.57, NM-10565 -৳25.32,
+NM-10554 -৳20.82. NM-11534, NM-3320, NM-3325 and every other order:
+৳0. Nothing smaller is possible: the only unsold Celimax are 1 in L-003
+(free to lower) and 1 in L-030 (it can only be removed, which re-shares
+the ৳64.71, or written off, which books a loss of ৳1,164.71).
+"Remove stock" for both would book a loss of ৳2,264.71 for bottles that
+most likely never existed. Do not use it here.
+Tap by tap:
+  1. Admin > Inventory > Lots > tap L-003 > Edit lot.
+  2. On the Celimax row change the quantity from 2 to 1 > Save lot.
+  3. Back to Lots > tap L-030 > Edit lot.
+  4. On the Celimax row tap the small x (Remove Celimax...) > Save lot.
+  5. Check: Celimax shows 0 in stock. Inventory > Compare stock shows no
+     difference for it.
+Do it only if the shelf really has 0 Celimax.
+
+--- PART B - Design of "Attach old sale to stock" (NOT built) ---
+Because of the finding above, I would NOT build this as a general button.
+It would make most products wrong. If you still want it for the rare
+parcel that was counted at 06:01 on 13 Nov and left later:
+- One new staff-only database function,
+  inventory_attach_old_sale(order_item_id, units, reason). No existing
+  function can be reused safely.
+- It refuses unless: Inventory mode is On; the user may "View profit &
+  costs"; the order is delivered (not cancelled or returned); the line
+  still has units "sold before Inventory mode" (pre_inventory_units > 0);
+  the order's month and every lot's month are not locked; there are
+  enough units left in lots (it never creates "sold without stock").
+- Steps: take the units with the same code a sale uses
+  (inventory_take_units: earliest expiry first, then oldest lot). That
+  writes the order_item_lots rows and a "sale" stock movement with the
+  order number and the reason. Lower pre_inventory_units by the same
+  number. This is essential: otherwise a later return would give the unit
+  back twice (once to the lot, once to L-000). Then re-store the line's
+  cost (inventory_refresh_item_cost) from the lot. The shop stock follows
+  by itself (whole packs in lots). One Activity Log line: "NM-3320:
+  Celimax x1 attached to stock from L-003 (sold before Inventory mode):
+  <reason>".
+- Profit: only that line's cost changes, from the buying price to the
+  lot's landed cost (for example ৳1,100 -> ৳1,164.71 if it takes from
+  L-030). No loss is booked. Payments, totals, the Steadfast payout and
+  the invoice do not change. Nothing is shown to the customer.
+- Screen: on the order page, on a line marked "sold before Inventory
+  mode", a small "Attach to stock" link (staff only). It opens a sheet:
+  "Take 1 Celimax from stock for NM-3320? Only do this if this bottle was
+  on the shelf when you counted the opening stock. It will come from
+  L-003. The order, its payments and the customer are not changed. Its
+  cost becomes ৳1,100." with a reason field and the buttons Cancel /
+  Attach.
+- Tests: rolled-back SQL tests (takes the right lot; refuses when mode is
+  Off, the month is locked, stock is short, or the line has no old units;
+  pre_inventory_units goes down; a later return gives back exactly once;
+  the order total and payments stay the same). One e2e test for the sheet
+  with everything mocked, no writes.
+- Size: small to medium.
+- Could the "sold without stock" filler do this instead (make a waiting
+  line for the old sale, then save a lot again)? No:
+  1. There is no screen to create a waiting line. It would need a direct
+     data change by hand.
+  2. The filler only takes from the lot being saved, not the earliest
+     one.
+  3. Saving a lot again re-shares its other costs, which can move the
+     profit of other orders.
+  4. When the waiting line is filled, a cost correction entry is booked
+     on the day of filling.
+  5. While it waits, the product shows a minus stock (Fix 160), and it
+     could take a unit before real customers who are waiting.
+  6. It does not lower pre_inventory_units, so a later return would give
+     the unit back twice.
+
+--- PART C - Kose 60ml and OMI (full stories in my chat answer) ---
+
+Correction first: you did NOT delete a lot today. At 16:52 on 28 Dec you
+edited L-028 and removed two rows from it: Kose x3 and CeraVe Hydrating
+Cleanser 87mL x1 (the rows that copied L-027). L-028 still exists, and
+its OMI row (3) is still in it.
+- No Kose unit had ever been sold from L-028. Both Kose sales after
+  8 Dec took from L-027, which was older. So removing the Kose row
+  touched no sale.
+- NM-10172's OMI took L-028 at 16:36, before the edit. That row was
+  kept, so NM-10172 keeps its link. But its cost went up (see below).
+- Side effect of that edit: L-028's ৳1,050 other costs are now shared over
+  fewer rows, so every unit sold from L-028 got a little dearer. Profit
+  of 10 past orders went down by about ৳178.24 in total. That is correct
+  if those rows really were a copy of L-027.
+- Also: NM-10554's CeraVe 87mL had been taken from the removed CeraVe
+  row, so that sale now has no lot. It keeps its cost of ৳980.02. If
+  NM-10554 is ever returned, that bottle will not come back into stock
+  by itself.
+
+Kose 60ml (site 3, shelf 2)
+- Bought: L-024 (BKB, 1 Dec) 2, L-027 (BKB, 8 Dec) 3. Sold with a lot:
+  NM-8483 and NM-10173 (both from L-024). Left: L-027 3 = site 3.
+- There was no Kose 60ml in your opening count. The only old sale
+  (NM-3316) was delivered on 29 Oct, so it plays no part.
+- Two things gave Kose back to L-027: NM-10175 (cancelled 14 Dec, order
+  since deleted) and NM-10244 (the Kose line was removed on 18 Dec,
+  3 days after it was entered as delivered). The customer of NM-10244
+  then paid ৳1,400 = OMI ৳650 + ILLIYOON ৳750, so they paid for no Kose.
+- Cause: not proven. The best fit is (d): the Kose of NM-10244 (or of
+  NM-10175) really left with the parcel, as a gift or by mistake, and the
+  edit put it back on paper only. The other fit is (c): the BKB bill of
+  8 Dec had 2 Kose, not 3. No bill file is attached to any of these lots.
+- Fix that moves the least money: Edit L-027, Kose 3 -> 2, Save lot. No
+  loss is booked. L-027's ৳260 other costs then fall more on its CeraVe
+  87mL row, so NM-8896's cost goes ৳938.40 -> ৳963.33 (profit -৳24.93).
+  "Owed to BKB" goes down by ৳550.
+  If the bottle really left as a gift, "Remove stock" (reason gift) is the
+  honest record. It books a loss of ৳607.20.
+  What to check first: ask the NM-10244 customer, or look at your packing
+  photo, whether a Kose went in. Also check the BKB bill of 8 Dec: 2 or 3
+  Kose?
+
+OMI Sun Bears 30g (site 1, shelf 0)
+- Bought: L-000 1, L-016 (BKB, 23 Nov) 6, L-028 (BKB, 15 Dec) 3 = 10.
+  Sold with a lot: 9 units (NM-5094 x2, NM-5299 x2, NM-9681, NM-10172 x2,
+  NM-10244, NM-10563). Left: L-028 1 = site 1. No write-off, no return.
+- Today's NM-10172 change (1 -> 2) was right: it took L-016 x1 (on
+  15 Dec) and L-028 x1 (today), as the order screen showed.
+- Old sales: all of them left by 12 Nov. The last one, NM-3790, was
+  booked with Steadfast on 12 Nov at 21:28 and delivered 16 Nov. If that
+  packed parcel was still in the house at 06:01 on 13 Nov AND you counted
+  it in the L-000 "1", that is the missing unit (cause a). But the
+  Niacinamide / CeraVe SA cases (Fix 159) show you did not count packed
+  parcels, so this is not likely.
+- Cause: not proven. Possible: (f) a gift or sample, or (g) one more sale
+  that was never entered (like the NM-10172 one you found today).
+- Fix that moves the least money: Edit L-028, OMI 3 -> 2, Save lot. No
+  loss. L-028's ৳1,050 then falls on fewer units: the 10 orders sold from
+  L-028 cost about ৳39.62 more in total (each between ৳2 and ৳6). "Owed to
+  BKB" goes down by ৳400. "Remove stock" would book a loss of ৳445.36.
+  Before you do it, look for the bottle: in packed parcels waiting to go
+  out, and with returns.
+
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+None needed.
+
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+- Kose 60ml and OMI: the data cannot prove where the extra unit went. I
+  gave the most likely causes and what to look for.
+- I did not measure the money of the lot edits in a rolled-back test.
+  The numbers come from the live lot rows and the same sharing rule the
+  database uses (by buy value). They can differ by a few paisa from
+  rounding.
+- The Part C stories and the Part D table are only in my chat answer, as
+  the brief asked.
+
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+- Do not delete L-003 (see A3). The earlier advice is out of date.
+- An "attach old sale" button would be wrong for almost every product.
+  Every old sale with no lot left the house before the count (Part D
+  table). For example, attaching the old sales would make L'Oreal Pure
+  Shampoo, CeraVe SA Cream and Niacinamide 30ml too LOW, and ILLIYOON
+  "sold without stock".
+- Today's L-028 edit (two rows removed) lowered the profit of 10 past
+  orders by about ৳178.24 and left NM-10554's CeraVe 87mL with no lot
+  (Part C). Nothing to do now, but it is a real effect of removing rows
+  from a lot that has other costs.
+- Removing an old (pre-Inventory) line from an order in Edit order always
+  ADDS that unit to L-000, even when the bottle is long gone. This is how
+  the system is built (inventory_give_back_pre). It is correct for a true
+  return. For a line that was simply entered by mistake on an old order,
+  it raises the stock by mistake. Worth knowing before you edit old
+  orders.
+- "Owed to suppliers" in Money is not kept up to date for BKB: 11 of the
+  14 BKB lots have no payment recorded (L-002 to L-005, L-012, L-014,
+  L-015, L-025, L-026, L-027, L-028). Every lot edit above changes that
+  figure.
+- NM-10175 no longer exists (cancelled 14 Dec, then deleted). Its units
+  had gone back to the lots before it was deleted.
+- No write-off ("Remove stock") has ever been made in the shop, and no
+  lot has a bill file attached.
+
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+- "Before 13 Nov" for Part D uses the order's creation time (before
+  13 Nov 2026 06:26 Dhaka), status delivered, no lot link, as the brief
+  says. I also show the day each parcel first left (shipped or
+  delivered), because that decides whether a unit was in the count.
+- Old Kaarbar bills (SS numbers, Jul-Sep 2026) match the rule too. In the
+  table I show them apart from the NM orders, because they are long
+  before the count and were never in the count.
+- Where a lot edit and "Remove stock" both work, I recommend the one that
+  moves the least money, but say plainly when a gift or loss would make
+  "Remove stock" the honest record.
+
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not built)
+======================================================================
+1. Bill number on purchase lots, with a warning "this bill was already
+   entered". L-003 and the L-027 / L-028 copies are all "same bill
+   twice" mistakes. Business impact: stock and supplier debts look higher
+   than they are. Small to medium.
+2. Attach the bill photo when saving a lot (the upload already exists,
+   but no lot has one). Without bills, causes like Kose and OMI can never
+   be proven. Small.
+3. A stock-count screen: type the shelf numbers, see each difference
+   with the safest fix and its profit effect. It would replace these
+   manual investigations. Medium.
+4. When a lot row with sales is removed, warn first: "NM-10554 was sold
+   from this row and will lose its link". Today it happens silently.
+   Small.
+5. A "gift / sample" button on an order (zero-price line that takes
+   stock), so free items leave the books when they leave the shelf.
+   Small.
+
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+- npm run build: PASSED, zero errors.
+- No e2e, no vitest, no full verify, as the brief said. Only the version
+  number changed in the code.
+- Database: read-only queries only, plus reading the live function code.
+  Nothing was written, and money_position() was not called.
+
+
+======================================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+======================================================================
+Nothing to check; this batch changed nothing. Do not delete lot L-003.
