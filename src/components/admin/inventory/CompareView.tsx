@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchStockUnits, unitName } from '../../../lib/inventory/api';
+import { fetchStockUnits, packKey, unitName } from '../../../lib/inventory/api';
+import { owedLabel } from '../../../lib/inventory/netStock';
 import type { StockUnit } from '../../../lib/inventory/types';
 import type { LoadState } from '../../../lib/payouts';
 import { AdminPageHeader, ChipRow, EmptyState, SkeletonRows } from '../ui/AdminUi';
+import { useOwedStock } from '../OwedStock';
 
 /** Shop stock minus pieces left in lots; null when the shop doesn't count
  *  this product (only "in stock" / "out of stock"). */
@@ -18,6 +20,8 @@ export function stockDifference(unit: Pick<StockUnit, 'site_stock' | 'lot_pieces
 export function CompareView({ onBack }: { onBack: () => void }) {
   const [units, setUnits] = useState<LoadState<StockUnit[]> | null>(null);
   const [filter, setFilter] = useState<'diff' | 'all'>('diff');
+  // Fix 160: units sold without stock show as a minus Shop number (display only).
+  const { owed, inventoryOn } = useOwedStock();
 
   useEffect(() => {
     void fetchStockUnits().then(setUnits);
@@ -53,13 +57,20 @@ export function CompareView({ onBack }: { onBack: () => void }) {
         <div className="inv-stack" data-testid="inv-compare">
           {shown.map((u) => {
             const diff = stockDifference(u);
+            const owedShop = owedLabel(u.site_stock, owed.get(packKey(u.product_id, u.variant_id)), inventoryOn);
             return (
               <div key={`${u.product_id}:${u.variant_id ?? ''}`} className="inv-item">
                 <span className="inv-item__name">{unitName(u)}</span>
                 <div className="inv-compare">
-                  <span>
-                    Shop <b>{u.site_stock === null ? (u.in_stock ? 'Not counted (in stock)' : 'Not counted (out)') : u.site_stock}</b>
-                  </span>
+                  {owedShop ? (
+                    <span>
+                      Shop <b data-testid="owed-stock">{owedShop.minus}</b>
+                    </span>
+                  ) : (
+                    <span>
+                      Shop <b>{u.site_stock === null ? (u.in_stock ? 'Not counted (in stock)' : 'Not counted (out)') : u.site_stock}</b>
+                    </span>
+                  )}
                   <span>
                     Lots <b>{u.lot_pieces_left}</b>
                   </span>
@@ -67,6 +78,7 @@ export function CompareView({ onBack }: { onBack: () => void }) {
                     Difference <b>{diff === null ? '—' : diff > 0 ? `+${diff}` : diff}</b>
                   </span>
                 </div>
+                {owedShop && <p className="inv-compare__note">{owedShop.note}</p>}
               </div>
             );
           })}

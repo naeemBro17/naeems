@@ -1,0 +1,259 @@
+FIX 160 - MINUS STOCK FOR "SOLD WITHOUT STOCK" (ADMIN ONLY) + READ-ONLY PAYMENT CHECK
+Version 1.160.0 - branch fix/fix-160-minus-stock
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+PART A - minus stock number (display only, admin only)
+
+When something is sold while you have no stock, the database keeps an
+open "sold without stock" line, and the shop's stock number stays at 0.
+That has not changed. Now three admin screens also work out a minus
+number while the page is open:
+
+    net stock = shop stock (whole packs) minus units still owed
+
+Nothing new is saved anywhere. No stock number, lot, shortfall line,
+trigger or SQL function was changed. There is no migration.
+
+Where the minus shows:
+  - Admin > Products list: a product sold without stock now shows
+    "-3 pcs" (bold, near-black) with "3 sold without stock" in small grey
+    text under it, where it used to say "Out of stock". For a product
+    with options, the row adds up the product and all its options.
+  - Admin > Inventory > Compare stock: "Shop -3", then "Lots" and
+    "Difference" as before, with "3 sold without stock" on its own small
+    grey line under them. The Difference number and the "Different"
+    filter are exactly as before.
+  - Edit product > Stock card (only shown while Inventory mode is On):
+    "-3 bottles" with "3 sold without stock" under it. For a product with
+    options, each option's line shows its own minus. The big total at the
+    top still counts what is in the lots.
+
+The minus sign is a real minus sign (the "−" character, not a hyphen).
+
+When there are no owed units, every screen looks exactly as before. It
+also looks exactly as before if Inventory mode is Off, if the person
+cannot see "View profit & costs", or if the read fails.
+
+Not changed (as asked): the Stock sheet PDF, invoices, the customer
+shop, wholesaler views, the cart, "In stock / Out of stock" and
+"Keep selling", the stock filters (the "Out of stock" filter still lists
+the same products), low-stock alerts, and anything that reads the stock
+number for buying rules.
+
+Data: one small read of the open "sold without stock" lines (product,
+option, units only) when the screen opens. Only when some are open does
+it also read the pack sizes (the existing staff-only pack-size read).
+It reads once per screen opening and never polls.
+
+PART B - read-only payment check of NM-10172
+No code and no data were changed. The answers are in section 4.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+None needed.
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+Nothing from the brief is left. The list of other orders for Part B
+question 4 is only in my final chat answer, not in the repo (as asked).
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY (incl. PART B answers)
+======================================================================
+
+PART B - NM-10172
+
+Q1. The records
+  Order: total ৳1,910, delivered, collect mode "cod",
+    payment status "unpaid" (= partly paid), and the COD amount stored on
+    the order (steadfast_cod_amount) is ৳1,270, NOT ৳910.
+  Payment rows (order_payments): only ONE row.
+    ৳1,000, method bKash, source "steadfast_cod" (= the automatic
+    "COD via Steadfast" line), paid at 21 Dec 00:00, created by "system"
+    on 21 Dec 00:00:09, note "Collected by Steadfast on delivery",
+    last edited by naeem on 28 Dec 16:35.
+  The order's history (Dhaka time):
+    13 Dec 19:09  order entered by hand
+    15 Dec 15:33  items changed, total ৳1,130 -> ৳1,270
+    15 Dec 15:38  sent to Steadfast (COD ৳1,270)
+    21 Dec 00:00  Steadfast: delivered. System: "COD ৳1270 collected by
+                  Steadfast (recorded automatically)"
+    21 Dec 03:00  System: "COD via Steadfast changed from ৳1270 to ৳910:
+                  the Steadfast payout shows ৳910 collected"
+    28 Dec 16:35  naeem: payment ৳910 -> ৳1,000, date changed
+    28 Dec 16:35  naeem: payment method COD via Steadfast -> bKash
+    28 Dec 16:36  naeem: OMI sunscreen quantity 1 -> 2, total
+                  ৳1,270 -> ৳1,910
+  Payout SFC-34046420 (paid 21 Dec): IS linked to this order. It has one
+    parcel: COD collected ৳910, delivery ৳115 + COD fee ৳8 = ৳123,
+    paid ৳787 (= 910 - 123), status "matched". It was placed in Money on
+    25 Dec (৳787, dated 21 Dec).
+
+Q2. How the ৳1,000 line came to be
+  1) At delivery, orders_record_steadfast_cod() made the automatic line
+     with the order's COD amount then: ৳1,270.
+  2) The payout check found Steadfast had only collected ৳910, so it
+     changed that line to ৳910 by itself. Up to here it was correct.
+  3) Today, on the order screen, the ৳910 line was edited: amount
+     ৳1,000, then method bKash. So the line that stood for the money
+     Steadfast collected was turned into the bKash advance.
+  The ৳1,000 bKash advance was never recorded as its own payment. It
+  only exists because the ৳910 COD line was overwritten. The ৳910 COD
+  collected by Steadfast is now missing from the order, so the screen
+  says ৳910 still due.
+
+  What it does to Money right now: the bKash account got +৳1,000
+  (counted on 21 Dec). The "With Steadfast" account lost the +৳910 it
+  had, but the payout (-৳787) and the fees (-৳123) still come out of it,
+  so it is ৳910 too low. Customers owe shows ৳910 too much.
+
+Q3. The safest fix (two edits on the order screen, in this order)
+  Step 1. On NM-10172, open the existing ৳1,000 payment and Edit it:
+          amount ৳910, method "COD via Steadfast", date 21 Dec (the
+          delivery day). This puts the automatic line back as it was.
+          Money: bKash -৳1,000, With Steadfast +৳910 (back to 0 for
+          this parcel). The payout is not touched: it stays placed and
+          "matched", because Steadfast collected ৳910 and the line says
+          ৳910 again.
+  Step 2. Add payment: ৳1,000, bKash, the real date the customer sent
+          the advance, with the TrxID if you have it.
+          Money: bKash +৳1,000 on that date. The order becomes Paid
+          (৳910 + ৳1,000 = ৳1,910).
+  Net result against today: bKash the same (only its date may move),
+  With Steadfast +৳910 (the gap closes), customers owe -৳910. Nothing
+  counts twice. No months are locked, so both edits are allowed.
+  Do it in this order (Step 1 first). The order then never looks
+  over-paid in between. And it must be an edit, not a delete plus a new
+  line: only one "COD via Steadfast" line is allowed per order.
+  Why this matters beyond the numbers: if Steadfast is read again and
+  the parcel is flagged "COD differs", the automatic check rewrites the
+  steadfast line to ৳910 but leaves the method as bKash. Fixing it
+  now avoids that.
+  No database change is needed.
+
+  Also noted: the order still stores a parcel COD of ৳1,270, but
+  Steadfast actually collected ৳910. It looks like the COD was changed
+  on Steadfast's side, or the advance was agreed after booking. The site
+  never updates that stored number afterwards. It is only shown, and
+  money does not use it.
+
+Other things found (not fixed):
+  - Editing an automatic "COD via Steadfast" line lets you change its
+    method to bKash etc. while it keeps its "Collected by Steadfast"
+    note and source. That is how this mix-up happened. See section 6.
+  - batch-38.spec.ts skips itself completely while Inventory mode is
+    On, so Compare stock has no test on the live shop except the new
+    fix-160 one.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- Products list wording: the list already says "45 pcs", so the minus
+  reads "-3 pcs". A pack product shows "-2 packs", or "-250 ml" when it
+  is not whole packs. The small line uses the same amount: "3 sold
+  without stock", "250 ml sold without stock".
+- The Edit product card already says "bottles", so its minus reads
+  "-3 bottles".
+- The minus replaces the red "Out of stock" chip (no red dot) for those
+  products only, because the brief says no red. Products with nothing
+  owed keep the red chip exactly as before.
+- Products with options (Products list): the row adds the product's
+  own stock and every option's stock, and all their owed units. If the
+  options are counted in different pack sizes, no single number fits,
+  so the row shows today's label.
+- Compare stock: the small grey line sits on its own row under
+  Shop/Lots/Difference. My first try put it under the Shop number, but
+  that pushed Lots and Difference far to the right at 390 px.
+- Edit product card with options: the big total keeps counting what is
+  in the lots, and each option line shows its own minus. A mixed
+  "total" would be confusing.
+- Not added to the Inventory mode screen (ModeView). Its list is only
+  the check before turning Inventory mode On, and the mode is already
+  On.
+- Data read: the open shortfall lines are read straight from their
+  table (staff with "View profit & costs" may read it; checked on the
+  live database). The pack sizes come from the existing staff-only
+  inventory_pack_units read. Staff cannot read the products table
+  directly, and the product views have no pack size.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not built)
+======================================================================
+
+1. Lock the automatic "COD via Steadfast" line's method (medium-small).
+   Today you can turn it into bKash/Nagad, which is how NM-10172 lost
+   its ৳910 COD and Money went ৳910 wrong. A shop handling real money
+   should only allow editing its amount, and offer "Add payment" for an
+   advance. Business impact: wrong dues and wrong account balances that
+   are hard to spot.
+2. An "advance paid" field when booking a Steadfast parcel (medium).
+   Today the advance is easy to forget, which leaves the COD booked at
+   the full total (NM-10172 booked ৳1,270, NM-8896 ৳1,380, NM-3307
+   ৳4,410 although already paid). Booking COD = total minus payments
+   would prevent double collection.
+3. A Money "health" line for delivered Steadfast orders where payments
+   do not add up to the total (small). The query from Part B could run
+   on the Money home and list them for a check.
+4. Show the minus stock on the Stock count screen (Money) too (small),
+   if you find it useful there. It was left alone here because it was
+   not in the brief.
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+
+- npm run build: PASSED, zero errors (TypeScript clean, no "any").
+- npm run verify:quick -- e2e/batch-38.spec.ts e2e/fix-157-screens.spec.ts
+  (plus e2e/fix-160.spec.ts): QUICK GREEN. Build OK, vitest 1439/1439,
+  e2e 7 passed, 7 skipped (all 7 skipped tests are batch-38, which
+  skips itself while Inventory mode is On). Supabase reads: 10 live,
+  45 from cache.
+- After adding the 4th fix-160 test and moving the Compare stock line,
+  I rebuilt and re-ran e2e/fix-160.spec.ts once: 4 passed.
+- New unit tests: src/lib/inventory/netStock.test.ts (11 tests) cover:
+  nothing owed = unchanged; owed 3 at stock 0 = -3; pack units;
+  Inventory mode Off = unchanged; never a minus when owed is 0 or when
+  stock covers it; products with options.
+- e2e/fix-160.spec.ts makes NO writes. Every insert, update and delete
+  is blocked and fails the test. The two reads behind the minus are
+  answered by the test, never by the live shop.
+- Frames at 390 px (in reports/fix-160-frames, NOT committed). What I
+  saw:
+    Products list, light and dark: "-3 pcs" bold near-black with
+      "3 sold without stock" grey under it, beside the price. It stays
+      inside the text column, the Live switch and the menu do not move,
+      and there is no sideways scroll. Other rows look exactly as before.
+    "Out of stock" filter: same list as before, with only the mocked
+      product showing the minus.
+    Compare stock, light and dark: "Shop -3  Lots 0  Difference 0" on
+      one line, with the grey line under it.
+    Edit product Stock card: big "-3 bottles" and the grey line under
+      it.
+- The full npm run verify was NOT run (as asked).
+
+======================================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+======================================================================
+
+- Admin > Products: a product that was sold without stock (e.g. Hamilton
+  SPF 50+ Everyday Face, which has open lines today) shows a minus
+  number with "{n} sold without stock" under it. A normal product looks
+  exactly as before.
+- Admin > Inventory > Compare stock (tap "All"): the same product shows
+  "Shop -n" with the small line under it.
+- Edit that product: the Stock card shows the minus.
+- The customer shop looks exactly as before (that product is still
+  "Out of stock" there).
+- Products > Stock sheet PDF is unchanged (it still shows the shop stock,
+  0 for those products).
+- NM-10172: if you agree with section 4 Q3, do Step 1 then Step 2 on
+  the order screen, then check that Money > With Steadfast went up by
+  ৳910.

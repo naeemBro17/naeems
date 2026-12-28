@@ -1135,6 +1135,27 @@
   background: var(--adm-red);
 }
 
+/* Fix 160: units sold without stock, shown as a minus number (display only). */
+.adm-owed {
+  display: inline-flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.adm-owed__net {
+  font-weight: 700;
+  color: var(--adm-text);
+  white-space: nowrap;
+}
+
+.adm-owed__note {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--adm-muted);
+  overflow-wrap: anywhere;
+}
+
 .adm-tag {
   display: inline-block;
   max-width: 100%;
