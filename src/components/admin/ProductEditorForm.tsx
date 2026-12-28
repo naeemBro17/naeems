@@ -30,6 +30,8 @@ import { PackSizePanel } from './inventory/PackSizePanel';
 import { PickerSheet } from '../shared/PickerSheet';
 import { RichTextView } from '../shared/RichTextView';
 import { useStockUnitsMap } from './PackStockLine';
+import { useOwedStock } from './OwedStock';
+import { owedLabel } from '../../lib/inventory/netStock';
 import { useLeaveGuard } from './LeaveGuard';
 import { packKey } from '../../lib/inventory/api';
 import { lotsStockText, packWord } from '../../lib/inventory/unitText';
@@ -1355,6 +1357,8 @@ function addLotPath(productId: string): string {
 function LotsStock({ product }: { product: Product }) {
   const { adminVariantsFor } = useProducts();
   const units = useStockUnitsMap();
+  // Fix 160: units sold without stock show as a minus number (display only).
+  const { owed, inventoryOn } = useOwedStock();
   const options = adminVariantsFor(product.id);
   const rows = [
     { key: packKey(product.id, null), label: options.length > 0 ? [product.region, product.size].filter(Boolean).join(' · ') || 'This product' : null, stock: product.stock_quantity },
@@ -1365,12 +1369,30 @@ function LotsStock({ product }: { product: Product }) {
     const shown = unit
       ? lotsStockText(unit.lot_pieces_left, unit.pack_size, unit.stock_unit)
       : { packs: Math.max(0, row.stock ?? 0), text: packWord(Math.max(0, row.stock ?? 0)) + ' in lots' };
-    return { ...row, ...shown };
+    const minus = owedLabel(row.stock, owed.get(row.key), inventoryOn, packWord);
+    // "−3" + "bottles" (a bare number is pieces, like this card's "5 bottles
+    // in lots"); "−2 bottles", "−250 ml" split at the space.
+    const space = minus ? minus.minus.indexOf(' ') : -1;
+    const owedLine = minus
+      ? {
+          num: space < 0 ? minus.minus : minus.minus.slice(0, space),
+          word: space < 0 ? packWord(Number(minus.minus.slice(1).replace(/,/g, ''))) : minus.minus.slice(space + 1),
+          note: minus.note,
+        }
+      : null;
+    return { ...row, ...shown, owed: owedLine };
   });
   const total = lines.reduce((sum, l) => sum + l.packs, 0);
   return (
     <div className="pform-lots" data-testid="pf-lots-stock">
-      {lines.length === 1 ? (
+      {lines.length === 1 && lines[0].owed ? (
+        <>
+          <p className="pform-lots__big" data-testid="owed-stock">
+            <b>{lines[0].owed.num}</b> <span>{lines[0].owed.word}</span>
+          </p>
+          <p className="pform-lots__owed">{lines[0].owed.note}</p>
+        </>
+      ) : lines.length === 1 ? (
         <p className="pform-lots__big">
           <b>{lines[0].packs.toLocaleString('en-US')}</b> <span>{lines[0].text}</span>
         </p>
@@ -1383,9 +1405,18 @@ function LotsStock({ product }: { product: Product }) {
             {lines.map((l) => (
               <li key={l.key}>
                 <span>{l.label}</span>
-                <span>
-                  {l.packs.toLocaleString('en-US')} {l.text}
-                </span>
+                {l.owed ? (
+                  <span className="pform-lots__owedline" data-testid="owed-stock">
+                    <b>
+                      {l.owed.num} {l.owed.word}
+                    </b>
+                    <small className="pform-lots__owed">{l.owed.note}</small>
+                  </span>
+                ) : (
+                  <span>
+                    {l.packs.toLocaleString('en-US')} {l.text}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

@@ -13,6 +13,8 @@ import { CombineProductsSheet } from './CombineProductsSheet';
 import { DuplicatesSheet, MergeProductsSheet } from './MergeProductsSheet';
 import { mergeIsReady } from '../../lib/productMerge';
 import { RestockSheet } from './RestockSheet';
+import { OwedStock, useOwedStock } from './OwedStock';
+import { productOwedLabel } from '../../lib/inventory/netStock';
 import { StockSheetSheet } from './StockSheetSheet';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { BottomSheet } from '../shared/BottomSheet';
@@ -76,6 +78,8 @@ export function ProductList() {
   const canStockSheet = can('view_profit_costs');
   const [editInfo, setEditInfo] = useState<Map<string, ProductEditInfo>>(() => new Map());
   const threshold = parseLowStockThreshold(settings.low_stock_threshold);
+  // Fix 160: units sold without stock (read once; empty without permission).
+  const { owed, inventoryOn } = useOwedStock();
 
   // "updated by <username> · <time>" — re-read whenever the product list
   // reloads (after any save).
@@ -572,6 +576,13 @@ export function ProductList() {
           </div>
           {filtered.map((product) => {
             const stock = stockLabel(product, threshold);
+            const owedLabel = owed.size > 0 ? productOwedLabel(product.id, product.stock_quantity, adminVariantsFor(product.id), owed, inventoryOn) : null;
+            // A bare number is pieces: "−3 pcs", like this list's "45 pcs".
+            const stockCell = owedLabel ? (
+              <OwedStock minus={/\d$/.test(owedLabel.minus) ? `${owedLabel.minus} pcs` : owedLabel.minus} note={owedLabel.note} />
+            ) : (
+              <StockDot tone={stock.tone}>{stock.text}</StockDot>
+            );
             // Batch 40: the small card copy (the list shows a 44 px picture).
             const cover = cardImage(product);
             const isSelected = selectedIds.includes(product.id);
@@ -629,7 +640,7 @@ export function ProductList() {
                   <p className="adm-lrow__sub adm-only-desktop-block">{subLine(product)}</p>
                   <p className="adm-lrow__meta adm-mobile-meta">
                     <span className="adm-price">{formatTakaBd(product.retail_price)}</span>
-                    <StockDot tone={stock.tone}>{stock.text}</StockDot>
+                    {stockCell}
                   </p>
                 </div>
                 <span className="adm-cell">
@@ -637,7 +648,7 @@ export function ProductList() {
                 </span>
                 <span className="adm-cell adm-price">{formatTakaBd(product.retail_price)}</span>
                 <span className="adm-cell">
-                  <StockDot tone={stock.tone}>{stock.text}</StockDot>
+                  {stockCell}
                 </span>
                 <span className="adm-prow__live" onClick={(e) => e.stopPropagation()}>
                   <button

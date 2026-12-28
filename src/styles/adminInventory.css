@@ -273,6 +273,13 @@
   color: var(--adm-text);
 }
 
+/* Fix 160: "3 sold without stock" under "Shop −3" (display only). */
+.inv-compare__note {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--adm-muted);
+}
+
 .inv-issues {
   font-size: var(--adm-fs-small);
   border-radius: var(--adm-r-md);
