@@ -1,5 +1,5 @@
 import { runExclusiveTransition, isTransitionRunning, setHeroReverseTarget } from './heroTransition';
-import { clearHeroNames, prefersReducedMotion, productHeroName, supportsViewTransitions } from './viewTransition';
+import { clearHeroNames, prefersReducedMotion, productHeroName, runWithViewTransition, supportsViewTransitions } from './viewTransition';
 import { prepareHeroCornerMorph } from './heroCorners';
 
 /**
@@ -39,7 +39,8 @@ export function tryPhoneBackHero(applyRoute: () => void, leavingProductId: strin
 
   void runExclusiveTransition(async () => {
     setHeroReverseTarget(leavingProductId);
-    document.documentElement.classList.add('vt-hero');
+    // Fix 159: vt-back = the reverse of the forward open (app.css).
+    document.documentElement.classList.add('vt-hero', 'vt-back');
     const morphCorners = prepareHeroCornerMorph(productHeroName(leavingProductId));
     const transition = document.startViewTransition(applyRoute);
     morphCorners(transition);
@@ -49,10 +50,29 @@ export function tryPhoneBackHero(applyRoute: () => void, leavingProductId: strin
     } catch {
       // A skipped transition has still applied the route — only cleanup left.
     } finally {
-      document.documentElement.classList.remove('vt-hero');
+      document.documentElement.classList.remove('vt-hero', 'vt-back');
       setHeroReverseTarget(null);
       clearHeroNames();
     }
   });
+  return true;
+}
+
+/**
+ * Fix 159: a phone/browser Back to another PAGE that is not a product page
+ * (a category, a brand, Account, Search...) plays the same 180ms crossfade
+ * as the in-app <- button, through the very same runWithViewTransition +
+ * vt-fade path (lib/viewTransition.ts's navigateBack), instead of an instant
+ * switch. Same rules as the hero above: the browser's own back animation
+ * (predictive back swipe), reduced motion, no View Transitions support, or a
+ * transition still running all mean "not mine" (the caller switches
+ * instantly). Returns true when it took over and will run `applyRoute`.
+ */
+export function tryPhoneBackFade(applyRoute: () => void, isPageBack: boolean, hasUAVisualTransition: boolean): boolean {
+  if (!isPageBack) return false;
+  if (hasUAVisualTransition) return false;
+  if (!supportsViewTransitions() || prefersReducedMotion()) return false;
+  if (isTransitionRunning()) return false;
+  runWithViewTransition(applyRoute, 'vt-fade');
   return true;
 }

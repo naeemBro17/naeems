@@ -2,7 +2,7 @@ import { Action, createBrowserHistory, type History } from '@remix-run/router';
 import { flushSync } from 'react-dom';
 import { markDocumentNavigated, rememberScroll } from './scrollMemory';
 import { getCurrentDetailProductId, setReturningFromProductId } from './heroTransition';
-import { tryPhoneBackHero } from './phoneBackTransition';
+import { tryPhoneBackFade, tryPhoneBackHero } from './phoneBackTransition';
 
 type Listener = Parameters<History['listen']>[0];
 type Update = Parameters<Listener>[0];
@@ -35,6 +35,10 @@ let renderedKey = browserHistory.location.key;
 let renderedPathname = browserHistory.location.pathname;
 
 let pendingInAppBack: (() => void) | null = null;
+/** Fix 159: counts Back/Forward pops. A pop whose route update was held for
+ *  a transition is dropped if a newer pop has already been delivered (two
+ *  quick Backs), so the page never jumps to the older entry afterwards. */
+let popSeq = 0;
 let lastPopHadUAVisualTransition = false;
 
 // Registered at module load — before react-router's own popstate listener,
@@ -70,7 +74,10 @@ function wrapListener(listener: Listener): Listener {
     const samePage = update.location.pathname === renderedPathname;
     const goingBack = update.delta === null || update.delta < 0;
     const leavingProductId = goingBack && !samePage ? getCurrentDetailProductId() : null;
+    popSeq += 1;
+    const thisPop = popSeq;
     const applyRoute = () => {
+      if (thisPop !== popSeq) return;
       setReturningFromProductId(leavingProductId);
       try {
         flushSync(() => deliver(update));
@@ -90,6 +97,8 @@ function wrapListener(listener: Listener): Listener {
     }
 
     if (tryPhoneBackHero(applyRoute, leavingProductId, lastPopHadUAVisualTransition)) return;
+    // Fix 159: any other page Back crossfades like the in-app <-.
+    if (tryPhoneBackFade(applyRoute, goingBack && !samePage, lastPopHadUAVisualTransition)) return;
     applyRoute();
   };
 }

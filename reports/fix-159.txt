@@ -1,0 +1,253 @@
+FIX 159 - SHOP "BACK" MIRRORS "FORWARD", PLUS READ-ONLY STOCK CHECKS
+Version 1.159.0 - branch fix/fix-159-back-animation (from main)
+28 Dec 2026
+
+FIRST CHECKS
+- Fix 158 is merged on main (e2e/fix-158.spec.ts is there).
+- The stash "fix-156 branch: ..." was not touched. The old generated test
+  pictures, PDFs and sitemap.xml showing in git status are not mine and
+  were not committed.
+- I re-read the code the Fix 158 audit named before changing anything:
+  src/lib/phoneBackTransition.ts, src/lib/viewTransition.ts,
+  src/lib/appHistory.ts, the vt-hero / vt-fade rules in app.css, and the
+  shared BottomSheet.
+
+
+1. WHAT I DID
+
+PART A1 - Product page: Back is now the reverse of opening.
+Opening a product: the grid fades out and the product page fades in while
+rising 14 px (320 ms); the card's picture grows into the big picture.
+Before, on Back, the GRID also rose in from below, so Back looked like a
+second "opening". Now, while a Back from a product page plays, a "back"
+mark (vt-back) sits on the page next to the usual vt-hero mark. With it,
+the product page fades out while sinking the same 14 px (same 320 ms, same
+curve as opening), and the grid only fades in (no rise). The picture
+shrinking back into its card is unchanged. The mark is removed the moment
+the animation ends. Opening a product is exactly as before. This applies to
+the app's "<-" button and to the phone's Back button (both use it).
+
+PART A2 - Phone Back on other pages now crossfades like the "<-" button.
+Before, on a category / brand / Account / Search page, going forward and
+the app's "<-" both crossfaded (180 ms), but the phone's own Back button
+switched instantly. Now the phone's Back runs the very same crossfade code
+as the "<-" button (not a copy). It still switches instantly when the
+phone already played its own back animation (Android swipe, see A4), when
+"reduce motion" is on, or when another animation is still running. Closing
+a sheet or menu with the phone's Back is not a page change and still has
+no crossfade.
+I also added a small guard: if you press Back twice very quickly, a late,
+older page change is now skipped, so the shop can never jump back to the
+wrong page. (This could already happen with the product-page Back before.)
+
+PART A3 - Bottom sheets close the way they open.
+Filter / sort / option sheets used to open in 280 ms and close in 220 ms.
+They now close in 280 ms too. The closing curve (ease-in) is the exact
+mirror of the opening curve (ease-out), so closing is the opening played
+backwards. The dark backdrop fades out over the same 280 ms. The timer
+that removes the sheet from the page was 220 ms and is now 280 ms, so the
+sheet no longer vanishes before its slide ends (measured: still there at
+250 ms, removed at about 300 ms). "Reduce motion" users still get an
+instant close.
+
+PART A4 - Android "predictive back" swipe: left as it is, on purpose.
+When you swipe back on Android, Chrome plays ITS OWN animation (a preview
+of the previous page sliding in), and only then tells the site, with a
+flag saying "I already animated". Our code sees that flag and steps aside,
+so there is never a double animation. I checked whether a website can
+change or switch off Chrome's own swipe animation: it cannot. A setting for
+that ("same-document-ua-transition") was only ever a proposal by the
+browser makers; no browser has it. So this stays as it is, and on your
+phone the swipe-back will keep looking like Chrome's own slide, not like
+the "<-" button. The "<-" button and the phone's Back BUTTON (not the
+swipe) now both play our mirrored animation.
+
+PART B - Read-only stock checks.
+No code and no data were changed for Part B. I only read the database and
+did arithmetic. Short answers are in section 4. The long tables (all open
+"sold without stock" lines, and the six-product stories) are in my chat
+answer, as the brief asked, not in this file.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+None needed.
+
+
+3. WHAT I COULD NOT FINISH
+- A4: there is no supported way to make the Android swipe-back look like
+  the "<-" button (see above). Nothing to build.
+- B4: for two products (Celimax, Kose 60 ml) the data cannot PROVE the
+  cause. I give the most likely cause and what to check on the bills and
+  the shelf.
+
+
+4. WHAT I FOUND ALONG THE WAY
+
+B1 - Celimax (site 3, shelf 1)
+- Other costs: L-003 has none (one row, Celimax x2, supplier BKB, no
+  payment recorded in Money). L-030 has ৳200 "Travel", shared by buy value
+  over its 4 rows; Celimax carries ৳64.71 of it.
+- A lot row cannot be set to 0 (the save says "must be a whole number
+  above 0"). It can only be removed. L-003 has just this one row, and a lot
+  needs at least one row, so "L-003 to 0" means DELETE LOT L-003.
+- Delete L-003: no other rows, no sales from it, no other costs, no money
+  record. Nothing else changes. Profit moves by ৳0.
+- Instead, L-003 2 -> 1 plus removing Celimax from L-030: L-003 changes
+  nothing; L-030's ৳64.71 moves onto its 3 other rows, which are all
+  sold: NM-10173 (Anua) ৳698.82 -> ৳717.39, NM-10554 (Dr.Althea)
+  ৳783.53 -> ৳804.35, NM-10565 (CeraVe 87 mL) ৳952.94 -> ৳978.26.
+  Profit of past orders drops by ৳64.71 in total.
+- Recommended: delete L-003 (moves ৳0). Steps: Inventory > Lots > L-003 >
+  Delete lot > confirm. Celimax stock becomes 1. Only do this if the two
+  L-003 units are not on the shelf. If you really bought them and they
+  were lost or given away, use Remove stock instead (books ৳2,200 as a loss).
+
+B2 - Plunketts: three delivered orders waiting for stock
+- NM-3788 (240ml): made automatically when you turned Inventory mode ON
+  (13 Nov 2026 06:26, your account). Plunketts had no lot then, so it
+  became "sold without stock". Waiting-line cost ৳0, but its stored profit
+  cost is ৳1,290 (your buying price for 240ml).
+- NM-8481 (base 75g): manual order you created 1 Dec 2026 02:29 (dated
+  30 Nov), "sold anyway". Cost ৳539 (buying price).
+- NM-9059 (base 75g): in-shop sale, 10 Dec 2026 14:20, no staff name on
+  the line (made from the shop checkout, then you edited and delivered it
+  at 14:24). Cost ৳539.
+- There is NO way in the app today to close such a line without taking
+  units. The Sold without stock screen only has "Open order". A line
+  closes only when its order is cancelled / returned / deleted, or its
+  line is removed or made smaller. On a delivered order that would also
+  remove the sale's money, so it is not a fix.
+- When the next Plunketts lot is saved, these 3 lines take 3 units from it
+  first (2 base, 1 x 240ml), and those 3 orders' profit is recalculated
+  with the lot's real cost instead of the buying price.
+- Smallest safe design for "Close without stock" (NOT built): one new
+  staff-only database function, inventory_close_shortfall(line, note). It
+  works only on an OPEN line whose order is delivered or cancelled; sets
+  the line to a new status "closed" (needs one CHECK change in a
+  migration); keeps the line's stored cost exactly as it is (profit
+  unchanged); moves no stock and touches no lot; writes one Activity Log
+  line ("NM-xxxx: Plunketts x1 closed without stock: <note>"). Because
+  the filler only picks "open" lines, a new lot then skips it. On the
+  screen: a small "Close" button on such lines, with a confirm sheet
+  asking for a short reason. Size: small.
+
+B3 - All open "sold without stock" lines: 18 lines, 3 on delivered orders
+(all three are the Plunketts lines above). Full table in the chat answer.
+None of the 18 products has units left in any lot, so editing any lot now
+will not fill them by surprise.
+
+B4 - Six products: full stories in the chat answer. In short:
+- L'Oreal Elvive Hyaluron Pure Shampoo (+2) and ILLIYOON (+1): the books
+  are right. NM-10552 and NM-10559 (L'Oreal) and NM-10565 (ILLIYOON) are
+  confirmed and already took their units in the books, but they are
+  waiting for other out-of-stock items, so the goods are still on your
+  shelf. Nothing to fix.
+- Niacinamide 30 ml (+1) and CeraVe SA Cream (+1): orders NM-3787 and
+  NM-3886 were confirmed BEFORE you counted the opening stock (13 Nov),
+  were most likely already packed, so you did not count them; then turning
+  Inventory mode on took them from L-000 a second time. Fix: raise the
+  L-000 row by 1 (৳0 profit change).
+- Celimax (-2): no lost order found; most likely L-003 (entered the day
+  after the count) double-counts 2 units. Fix: see B1.
+- Kose 60 ml (-4): not proven. Leads: L-028 was first saved with exactly
+  the same two products and the same Kose count as L-027 (possibly the
+  same bill twice), and NM-10244 had its Kose removed 3 days after
+  delivery. Check your BKB bills of 8 Dec and 15 Dec first.
+
+Other things noticed (not fixed):
+- The stored costs in order_item_lots for the three orders taken at
+  switch-on (NM-3787 ৳1,152.80, NM-3788 ৳688.80, NM-3886 ৳2,088) still
+  include the old 45% weight add-on. Profit does NOT use these (it uses
+  order_item_costs, which is correct), so nothing is wrong today, but
+  anyone reading that table directly would be misled.
+- Opening the shop on 13 Nov with confirmed-but-packed orders is the root
+  of two of the six mismatches. The switch-on code assumes every open
+  order's goods were still on the shelf at the count.
+- One old browser test (e2e/back-known-good.spec.ts, "Expert -> Home")
+  required phone Back to switch with NO animation. That is exactly what
+  Part A2 changes, so I updated that test to the new rule: one crossfade,
+  whole page only, no slide, nothing playing afterwards.
+
+
+5. DESIGN DECISIONS
+- A1: the brief asked for "the same easing curve as forward" for the
+  product page sinking away. I used exactly that (the same fast-start
+  curve as the image morph), not a time-reversed curve. Both directions
+  therefore feel equally quick. A time-reversed curve would start slowly
+  and briefly show both pages at low strength, which looks like a flash.
+- A1: the grid fades in over 220 ms, the same length as the grid's
+  fade-out when opening.
+- A3: ease-in is the true mirror of ease-out, so I only changed the length
+  (220 -> 280 ms) and kept the curve. The backdrop OPENS in 200 ms (not
+  changed, forward stays as it is) and now closes in 280 ms, as the brief
+  asked.
+- A2: phone Back that leaves a sheet open (same page) is not a page change
+  and never crossfades. Phone Forward (rare) stays instant.
+- B4 fixes: where a lot edit and "Remove stock" both work, I recommend the
+  one that moves the least money, but only when the data says the units
+  never existed. Where units really existed and then disappeared, Remove
+  stock is the honest choice even though it books a loss.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS (not built)
+1. Forward crossfade is 180 ms, under the 250 ms rule in CLAUDE.md (both
+   forward and Back use it, so they mirror). Raising both to about 250 ms
+   would match the rule. Small.
+2. "Close without stock" for delivered orders (design in B2). Today a
+   waiting line on a delivered order can only be cleared by taking real
+   units from the next lot, which can make the shelf and the site disagree
+   again. Small.
+3. A lot "bill number" / supplier invoice field, required for purchases.
+   B4 shows how hard it is to tell a real second purchase from a bill
+   entered twice (L-027 / L-028, L-003). With invoice numbers the site
+   could warn "this bill number was already entered". Small to medium.
+4. A "Stock count" screen: type the shelf numbers, and the site shows each
+   difference and suggests the fix (lot edit or Remove stock) with its
+   profit effect, instead of a manual investigation. Medium.
+5. Orders confirmed but waiting for missing items hold real goods on the
+   shelf. A "set aside for NM-xxxx" view would stop these units being sold
+   to someone else and would explain shelf counts (L'Oreal, ILLIYOON here).
+   Small.
+
+
+7. TESTS AND BUILD
+- npm run build: passed, zero errors.
+- npm run verify:quick with the transition, phone-back, history and sheet
+  test files (one-transition-system, phone-back, back-known-good, history,
+  batch-31, fix-72-9) plus the new fix-159 file: build OK, vitest
+  1428/1428 passed, e2e 52 passed, 1 skipped, 1 failed. The one failure
+  was the old "Expert -> Home" test described in section 4, which demanded
+  the old instant switch. I updated it and re-ran that file alone: 11/11
+  passed. The full npm run verify was NOT run (as the brief said).
+- New test e2e/fix-159.spec.ts (3 tests, uses the shop read cache and the
+  Storage placeholders, no writes): Back from a product page carries the
+  back mark and opening does not; phone Back from a brand page crossfades;
+  the sheet closes in 280 ms like it opens and is removed only after.
+- Frame captures at 390 px, each animation frozen and stepped to 0 / 80 /
+  160 / 240 / 320 ms (looked at, not committed):
+  (1) product open: product page rises in, picture grows. (2) product app
+  Back and (3) product browser Back look the same as each other: product
+  page sinks and fades, grid fades in without rising, picture shrinks into
+  its card. This is the reverse of (1). (4) brand page forward and (5)/(6)
+  its app Back and browser Back: all the same 180 ms crossfade; (6) used
+  to be instant. (7) filter sheet: opening and closing frames mirror each
+  other (a third, two-thirds, nearly full up / down).
+  Vertical scroll with a finger on a product card: the page scrolled
+  285 px. It still works.
+
+
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+1. Shop grid > open a product > go back three ways:
+   a. the "<-" button: should feel like opening played backwards (page
+      sinks a little and fades, picture shrinks into its card).
+   b. the phone's Back BUTTON (3-button navigation): should look the same
+      as (a).
+   c. the Android back SWIPE: this will still look different. It is
+      Chrome's own slide animation and a website cannot change it (A4).
+      That is expected, not a bug.
+2. Home > a brand or category page > go back with "<-" and with the
+   phone's Back button: both should be the same quick crossfade (the
+   phone's Back used to be instant). The swipe again plays Chrome's own
+   animation.
+3. Shop > Filter > close it (X, tap outside, or phone Back): it should
+   slide down at the same speed it slid up, never vanish early.

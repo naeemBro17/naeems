@@ -216,8 +216,14 @@ test.describe('Phone back — clean switch, nothing plays afterwards', () => {
 
     await page.goBack();
     await expect(page).toHaveURL('/');
-    expect(await collectStrayAnimations(page, { delayMs: 50, windowMs: 1500 })).toEqual([]);
-    expect((await readViewTransitions(page)).length).toBe(transitionsBefore);
+    // Fix 159: phone Back plays the same one crossfade as the in-app <-
+    // (it used to be an instant switch), whole page only, no slide.
+    await waitForViewTransitionsToFinish(page);
+    const records = await readViewTransitions(page);
+    expect(records.length).toBe(transitionsBefore + 1);
+    expect(records[records.length - 1].hero).toBeNull();
+    expect(records[records.length - 1].pseudos.every((p) => p.endsWith('(root)'))).toBe(true);
+    expect(await collectStrayAnimations(page, { delayMs: 0, windowMs: 1500 })).toEqual([]);
   });
 });
 

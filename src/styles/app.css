@@ -5260,6 +5260,30 @@ html.vt-hero::view-transition-new(root) {
   to   { opacity: 1; transform: translateY(0); }
 }
 
+/* Fix 159: vt-back (added next to vt-hero only while a Back from a product
+   page runs) is the forward open played in reverse. Forward, the product
+   page rises 14px while fading in over 320ms and the grid fades out over
+   220ms; Back, the product page sinks the same 14px while fading out (same
+   320ms, same curve) and the grid only fades in over 220ms. The image morph
+   (the group rule above) is the same in both directions. */
+html.vt-hero.vt-back::view-transition-old(root) {
+  animation: detail-hero-root-back-out 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html.vt-hero.vt-back::view-transition-new(root) {
+  animation: detail-hero-root-back-in 220ms ease both;
+}
+
+@keyframes detail-hero-root-back-out {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(14px); }
+}
+
+@keyframes detail-hero-root-back-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
 /* vt-fade — every page change that isn't a product hero, forward and Back
    alike (there is no horizontal slide anywhere: Back must never slide, and a
    Back must mirror its forward move). The browser's own default animation is
@@ -5403,13 +5427,16 @@ html.vt-fade::view-transition-new(root) {
 }
 
 /* ---------- Sheet close ---------- */
+/* Fix 159: the close is the opening played backwards: the same 280ms, and
+   ease-in is the exact mirror of the opening's ease-out. The backdrop fades
+   out over the same 280ms. BottomSheet.tsx's CLOSE_ANIMATION_MS matches. */
 
 .sheet-backdrop--closing {
-  animation: sheetFadeOut 220ms ease-in forwards;
+  animation: sheetFadeOut 280ms ease-in forwards;
 }
 
 .sheet-panel--closing {
-  animation: sheetSlideDown 220ms ease-in forwards;
+  animation: sheetSlideDown 280ms ease-in forwards;
 }
 
 @keyframes sheetFadeOut {
