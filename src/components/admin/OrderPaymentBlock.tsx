@@ -14,7 +14,9 @@ import {
   deleteOrderPayment,
   historyPaymentTitle,
   isHistoryPayment,
+  isSteadfastCodLine,
   markOrderFullyPaid,
+  STEADFAST_COD_EDIT_HELP,
   updateOrderPayment,
   type OrderPayment,
   type PaymentInput,
@@ -158,6 +160,11 @@ export function OrderPaymentBlock({
     setEditing(null);
     await onChanged();
   };
+
+  // Fix 161: the line Steadfast collected keeps its method (shown as text,
+  // saved as it is). An old line already changed to another method keeps
+  // that method too, so saving its amount never moves money between accounts.
+  const codLocked = sheet === 'edit' && editing !== null && isSteadfastCodLine(editing);
 
   const confirmDelete = async () => {
     if (!deleting) return;
@@ -348,12 +355,23 @@ export function OrderPaymentBlock({
                   value={form.amount}
                   onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                 />
+                {codLocked && form.method === 'cod_steadfast' && (
+                  <p className="form-helper" data-testid="pay-cod-help">
+                    {STEADFAST_COD_EDIT_HELP}
+                  </p>
+                )}
               </div>
             </>
           )}
           <div className="form-field">
             <span className="form-label">Method</span>
-            <MethodChips value={form.method} onChange={(method) => setForm((f) => ({ ...f, method }))} />
+            {codLocked ? (
+              <span className="order-pay__method-fixed" data-testid="pay-method-fixed">
+                {PAYMENT_METHOD_NAMES[form.method]}
+              </span>
+            ) : (
+              <MethodChips value={form.method} onChange={(method) => setForm((f) => ({ ...f, method }))} />
+            )}
           </div>
           <div className="form-field">
             <label className="form-label" htmlFor="pay-trx">

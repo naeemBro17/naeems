@@ -1,0 +1,272 @@
+FIX 161 - THE AUTOMATIC "COD VIA STEADFAST" PAYMENT LINE KEEPS ITS METHOD
+Version 1.161.0 · branch fix/fix-161-cod-line-lock (from main, after Fix 160)
+Date: 28 Dec 2026
+
+=====================================================================
+1. WHAT I DID
+=====================================================================
+
+The order screen. When Steadfast delivers a parcel, the system writes a
+payment line by itself: "COD via Steadfast", note "Collected by Steadfast
+on delivery". On NM-10172 someone opened Edit on that line and turned it
+into a bKash payment. Now, when you tap Edit on that line, there is no
+row of method buttons any more. The method is shown as plain text, and
+under the amount one grey line says: "This is money Steadfast collected.
+To record an advance from the customer, use Add payment." You can still
+change the amount and the date (also the TrxID and the note). Every other
+payment line (one you added, Mark fully paid and so on) still has its
+method buttons, exactly as before. Add payment has not changed.
+
+The database (the real lock). The screen saves an edit through one
+database function, admin_update_order_payment. After migration-098 that
+function refuses to change the method of the Steadfast line, with the
+message: "The method of the Steadfast COD line cannot be changed. Use Add
+payment for an advance." So even if someone goes round the screen, the
+database says no. Amount-only, date-only and note-only edits still work.
+Adding a payment, deleting a payment and every other kind of payment line
+work as before. No rows already in the database were changed.
+
+Before writing the lock I checked, on the live database (read only):
+  - The live function is exactly the one in migration-092 (Fix 150).
+    They do not differ.
+  - Signed-in users can only READ the payments table. Every change goes
+    through database functions, so this function is the single place a
+    payment line is edited.
+  - Nothing in the system ever changes the method of the Steadfast line.
+    I checked the delivery recording, the payout "COD differs" correction
+    (it changes only the amount), the bKash/Nagad switch (it touches only
+    the "status paid" line), the order-date change (date only), merge, and
+    the payout code. So the lock breaks none of them, and no trigger was
+    needed.
+
+Tests: unit tests for the screen (6) and a database test (24 checks) that
+runs the real delivery and the real payout "COD differs" correction
+inside a rolled-back transaction (nothing is saved). I also ran the
+database test once WITHOUT the migration: the 6 "method change refused"
+checks failed, which proves the test really catches the problem.
+
+=====================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+=====================================================================
+
+SQL NAEEM MUST RUN IN SUPABASE
+
+Open the file supabase/migration-098-fix161-cod-line-lock.sql, copy ALL
+of it, paste it into the Supabase SQL Editor and press Run. It should end
+with one row: "Fix 161 update done". It is safe to run twice. I tested it
+pasted whole (twice in a row, then the undo, then again) inside a
+transaction that was rolled back, so the live shop was not changed.
+
+If you ever need to take it back: supabase/migration-098-fix161-cod-line-lock-undo.sql
+(same way; ends with "Fix 161 undo done").
+
+The full SQL (identical to the file):
+
+-- ============================================================
+-- Fix 161: the "COD via Steadfast" payment line keeps its method
+-- ============================================================
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.admin_update_order_payment(p_payment_id uuid, p_amount numeric, p_method text, p_trx_id text, p_paid_at timestamp with time zone, p_note text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_pay    order_payments%ROWTYPE;
+  v_order  orders%ROWTYPE;
+  v_amount numeric(10,2) := round(p_amount, 2);
+  v_trx    text := NULLIF(trim(COALESCE(p_trx_id, '')), '');
+  v_note   text := NULLIF(trim(COALESCE(p_note, '')), '');
+  v_parts  text[] := '{}';
+  v_text   text;
+BEGIN
+  IF NOT is_admin() THEN
+    RAISE EXCEPTION 'Only the Super Admin can change a payment.';
+  END IF;
+  IF v_amount IS NULL OR v_amount <= 0 OR v_amount > 10000000 THEN
+    RAISE EXCEPTION 'Amount must be more than 0.';
+  END IF;
+  IF p_method NOT IN ('bkash', 'nagad', 'cash', 'bank', 'cod_steadfast', 'other') THEN
+    RAISE EXCEPTION 'Choose how it was paid.';
+  END IF;
+  SELECT * INTO v_pay FROM order_payments WHERE id = p_payment_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment not found.';
+  END IF;
+  -- Fix 150: a part of a customer payment.
+  IF v_pay.customer_payment_id IS NOT NULL THEN
+    RAISE EXCEPTION 'This is part of Payment #%. Delete the whole payment from the customer''s page.',
+      (SELECT c.number FROM customer_payments c WHERE c.id = v_pay.customer_payment_id);
+  END IF;
+  -- Fix 161: the line Steadfast collected keeps its method. Amount and
+  -- date can still be corrected; an advance is a payment of its own.
+  IF v_pay.source = 'steadfast_cod' AND p_method <> v_pay.method AND p_method <> 'cod_steadfast' THEN
+    RAISE EXCEPTION 'The method of the Steadfast COD line cannot be changed. Use Add payment for an advance.';
+  END IF;
+  SELECT * INTO v_order FROM orders WHERE id = v_pay.order_id FOR UPDATE;
+
+  IF v_amount <> v_pay.amount THEN
+    v_parts := v_parts || format('amount %s → %s', taka_text(v_pay.amount), taka_text(v_amount));
+  END IF;
+  IF p_method <> v_pay.method THEN
+    v_parts := v_parts || format('method %s → %s', payment_method_label(v_pay.method), payment_method_label(p_method));
+  END IF;
+  IF v_trx IS DISTINCT FROM v_pay.trx_id THEN
+    v_parts := v_parts || format('TrxID %s → %s', COALESCE(v_pay.trx_id, '(none)'), COALESCE(v_trx, '(none)'));
+  END IF;
+  IF p_paid_at IS NOT NULL AND p_paid_at <> v_pay.paid_at THEN
+    v_parts := v_parts || 'date changed'::text;
+  END IF;
+  IF v_note IS DISTINCT FROM v_pay.note THEN
+    v_parts := v_parts || 'note changed'::text;
+  END IF;
+  IF cardinality(v_parts) = 0 THEN
+    RETURN true;
+  END IF;
+
+  UPDATE order_payments SET
+    amount = v_amount, method = p_method, trx_id = v_trx,
+    paid_at = COALESCE(p_paid_at, paid_at), note = v_note,
+    updated_at = now(), updated_by_username = current_actor_username()
+  WHERE id = p_payment_id;
+
+  v_text := payment_history_text(v_pay.kind, v_pay.amount, v_pay.method, v_pay.trx_id)
+            || ' changed: ' || array_to_string(v_parts, ', ');
+  PERFORM order_history_line(v_order.id, v_order.status, v_text);
+  PERFORM write_activity('order.payment_changed', 'order', v_order.id::text, v_order.order_number,
+    format('%s: %s', v_order.order_number, v_text),
+    jsonb_build_object('payment_id', p_payment_id, 'amount', jsonb_build_object('from', v_pay.amount, 'to', v_amount)));
+  PERFORM order_payments_sync(v_order.id);
+  RETURN true;
+END;
+$function$;
+
+GRANT EXECUTE ON FUNCTION public.admin_update_order_payment(uuid, numeric, text, text, timestamptz, text) TO authenticated;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;
+
+SELECT 'Fix 161 update done' AS result;
+
+Until you run it: the screen lock already works once the site is
+deployed. Only the "other route" protection waits for the SQL.
+
+=====================================================================
+3. WHAT I COULD NOT FINISH
+=====================================================================
+
+Nothing from the task is missing. Part A2 (the database lock) was done.
+It needed no trigger, because the one function above is the only way
+staff can edit a payment line.
+
+I did not run the full "npm run verify", as the task said. See section 7.
+
+=====================================================================
+4. WHAT I FOUND ALONG THE WAY
+=====================================================================
+
+- NM-10172 as it is now: the automatic Steadfast line holds bKash
+  ৳1,000, and a separate line you added holds "COD via Steadfast" ৳910.
+  The totals are right, and the Money page is right too, because money
+  accounts follow the METHOD of a line. But the two lines have swapped
+  roles. My first version of the screen would have shown "COD via
+  Steadfast" on that bKash line, and pressing Save would have moved
+  ৳1,000 into "With Steadfast". I caught this while checking Part B and
+  changed it: a locked line keeps and shows the method it ALREADY has. So
+  NM-10172's bKash line shows "bKash" as text, without the help line, and
+  saving it keeps bKash. There is a unit test for exactly this case.
+- Anyone, even a signed-out visitor, may CALL admin_update_order_payment
+  (a PostgreSQL default). It is harmless, because the function refuses
+  anyone who is not the Super Admin. I kept the permissions exactly as
+  they were.
+- The parcel COD amount stored on an order (steadfast_cod_amount) is not
+  updated when the order total goes down after booking (NM-3327, NM-3329,
+  NM-8896). Steadfast collected the right amount each time, but the
+  stored number is out of date.
+
+=====================================================================
+5. DESIGN DECISIONS
+=====================================================================
+
+- The database refuses any method change on the Steadfast line except
+  putting it BACK to "COD via Steadfast". That restore is the safe
+  direction, and it lets an old wrongly changed line be repaired. The
+  screen never offers it (no method buttons), so it is reachable only by
+  someone who knows exactly what they are doing.
+- The help line shows only when the locked line really is "COD via
+  Steadfast". On NM-10172's bKash line it would be untrue, so it is
+  hidden there.
+- The method is shown in the normal text colour, and the help line uses
+  the existing grey helper style. No new colours. The only orange thing
+  on the sheet is still Save.
+- The test files batch-30.spec.ts and batch-30-screens.spec.ts also
+  touch the payment box, but they create test orders and payments on the
+  live shop. The task says tests never create orders or payments, so I
+  did not run them. I ran fix-150-screens.spec.ts instead: it opens the
+  same payment box with made-up lines and saves nothing.
+- The frame captures open a real delivered order read-only (its payment
+  lines are made up by the test, and every payment save is blocked).
+  The pictures show that customer's name and phone at the top, so they
+  are NOT committed. They are only on this PC in reports/fix-161-frames/.
+
+=====================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not done)
+=====================================================================
+
+1. Check Steadfast's COD amount before booking (medium). When the order
+   total goes down, or the customer pays in advance after the parcel is
+   booked, the courier can still be told to collect the old amount.
+   NM-3307 may be such a case. Being charged twice is the fastest way to
+   lose a customer's trust. Show a warning on the order ("Steadfast was
+   told to collect ৳X, the customer now owes ৳Y") with a button to update
+   Steadfast.
+2. A daily "payment health" list on the Money page (small to medium):
+   orders where payments plus courier money do not equal the total, or
+   the Steadfast line is not "COD via Steadfast". The Part B queries
+   could be that list, so mistakes like NM-10172 get noticed the same
+   day instead of weeks later.
+3. Lock the other automatic lines the same way (small): the "status paid"
+   bKash/Nagad advance and "Mark fully paid" lines are also written by
+   the system, and their methods are still free to change.
+
+=====================================================================
+7. TESTS AND BUILD
+=====================================================================
+
+- npm run build: passed, zero errors.
+- npm run verify:quick -- e2e/fix-150-screens.spec.ts (picked up
+  fix-161.spec.ts and fix-161-screens.spec.ts by itself):
+  "QUICK GREEN": build OK, vitest 1445/1445, e2e 11 passed, 0 skipped.
+- The new database test e2e/fix-161.spec.ts: 24 of 24 checks passed.
+  Run once without the migration: the 6 lock checks failed, as they
+  should.
+- The migration pasted whole was dry-run twice, then the undo, then
+  again, all in one rolled-back transaction: it works, it is safe to run
+  twice, the undo removes the lock, and SECURITY DEFINER and the
+  permissions are unchanged. Afterwards I checked that the live function
+  still has no Fix 161 lock (nothing was saved).
+- The full npm run verify was NOT run (the task said not to).
+- money_position() was never called. No real order, payment, expense or
+  photo was created.
+
+=====================================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+=====================================================================
+
+After this branch is merged and deployed:
+1. Open a delivered order that has a "COD via Steadfast" line. Tap Edit
+   on that line. There are no method buttons; "COD via Steadfast" shows
+   as plain text, with the grey help line under the amount. Change the
+   amount or the date and Save: it saves.
+2. Open an order with a payment you added yourself (bKash, cash...). Tap
+   Edit: the method buttons are still there, and changing the method
+   still saves.
+3. Tap Add payment on any order: it works as before, with all methods.
+4. NM-10172: tap Edit on the ৳1,000 line. It shows "bKash" as text and
+   no help line. Press Cancel (no change is needed there).
+5. After running the SQL in section 2: the same method change from any
+   other route is refused with "The method of the Steadfast COD line
+   cannot be changed. Use Add payment for an advance."
