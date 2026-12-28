@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { buildStockSheetPdf, type StockSheetFonts, type StockSheetGroup, type StockSheetRow } from './stockSheetPdf';
+import { PDFDocument, type PDFFont } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  buildStockSheetPdf,
+  NAME_W,
+  planRowText,
+  type StockSheetFonts,
+  type StockSheetGroup,
+  type StockSheetRow,
+} from './stockSheetPdf';
 import { INVOICE_FONT_FILES } from '../invoice/invoiceFonts';
 
 const FONT_DIR = join(process.cwd(), 'public', 'fonts', 'invoice');
@@ -132,5 +141,75 @@ describe('buildStockSheetPdf', () => {
     const longName = at('Hydrating Daily Facial Moisturiser');
     const longOpt = at('Sensitive skin family pack 3 x 250 ml');
     expect(longName && longOpt && longOpt.y < longName.y - 5).toBe(true);
+  });
+});
+
+// Fix 158: real long names from the shop that ran over the IN STOCK number.
+const LONG_NAMES = [
+  'Schick Hydro Silk Schick Silk Touch-Up Multipurpose Exfoliating Face Razor And Eyebrow Shaper With Precision Cover, 3 Count',
+  'The Ordinary Natural Moisturizing Factors + Beta Glucan (Oily to Combination, Acne Prone, Sensitive)',
+  'The Ordinary Natural Moisturizing Factors + PhytoCeramides (Dry, Dehydrated, Compromised Skin Barrier)',
+  'Cancer Council  Sport Dry Touch Sunscreen SPF50+ With Drymove Technology',
+  'MCoBeauty Fragrance Mist Hair & Body Salted Caramel & Pistachio 90mL',
+  'OMI Brotherhood Sun Bears Active Protect Milk Sunscreen SPF 50+ PA++++ 30g',
+  'COSRX Low pH Good Morning Gel Face Cleanser, Gentle Face Wash 150 ml',
+];
+
+describe('planRowText', () => {
+  let semibold: PDFFont;
+  let regular: PDFFont;
+  const width = (line: string) => semibold.widthOfTextAtSize(line, 10);
+  const plan = (over: Partial<StockSheetRow>) => planRowText(row(1, over), semibold, regular);
+
+  beforeAll(async () => {
+    const doc = await PDFDocument.create();
+    doc.registerFontkit(fontkit);
+    semibold = await doc.embedFont(fonts.semibold, { subset: true });
+    regular = await doc.embedFont(fonts.regular, { subset: true });
+  });
+
+  it.each(LONG_NAMES)('a long name with no option wraps inside the name column: %s', (name) => {
+    const { nameLines } = plan({ name });
+    expect(nameLines.length).toBeGreaterThan(1);
+    for (const line of nameLines) expect(width(line), line).toBeLessThanOrEqual(NAME_W);
+    expect(nameLines.join(' ')).toBe(name.split(/\s+/).join(' '));
+  });
+
+  it('a short name with no option: one line', () => {
+    expect(plan({ name: 'QV Cream' })).toEqual({ nameLines: ['QV Cream'], optionOnSameLine: true });
+  });
+
+  it('a name that fits with a short option shares the line; one that fits only alone does not', () => {
+    expect(plan({ name: 'QV Cream', option: '100 g' })).toEqual({ nameLines: ['QV Cream'], optionOnSameLine: true });
+    let name = 'Hydrating Daily';
+    while (width(`${name} Word`) <= NAME_W) name = `${name} Word`;
+    const fitsAlone = plan({ name, option: 'Family pack 3 x 250 ml' });
+    expect(fitsAlone.nameLines).toEqual([name]);
+    expect(fitsAlone.optionOnSameLine).toBe(false);
+  });
+
+  it('a name longer than the column with an option: several lines, option under them', () => {
+    const result = plan({ name: LONG_NAMES[1], option: 'AU 30 ml' });
+    expect(result.nameLines.length).toBeGreaterThan(1);
+    expect(result.optionOnSameLine).toBe(false);
+  });
+
+  it('one 90-character word with no spaces is cut to fit', () => {
+    const word = 'Superlongproductnamewithoutanyspaces'.repeat(3).slice(0, 90);
+    const { nameLines } = plan({ name: word });
+    expect(nameLines.length).toBeGreaterThan(1);
+    for (const line of nameLines) expect(width(line)).toBeLessThanOrEqual(NAME_W);
+    expect(nameLines.join('')).toBe(word);
+  });
+
+  it('a whole PDF with the long names builds', async () => {
+    const rows = [
+      ...LONG_NAMES.map((name, i) => row(i + 1, { name })),
+      row(8, { name: 'x'.repeat(90) }),
+      row(9, { name: LONG_NAMES[1], option: 'AU 30 ml', sub: '36 pcs' }),
+    ];
+    const made = await make([{ title: null, rows }]);
+    expect(new TextDecoder().decode(made.bytes.slice(0, 4))).toBe('%PDF');
+    expect(made.pageCount).toBeGreaterThanOrEqual(1);
   });
 });

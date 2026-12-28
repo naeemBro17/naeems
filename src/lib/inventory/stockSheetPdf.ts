@@ -50,24 +50,61 @@ const BAND = rgb(0.95, 0.95, 0.96);
 const BAND_H = 20;
 const COUNT_X = 424;
 const QTY_RIGHT = 396;
-const NAME_W = QTY_RIGHT - M - 64;
+export const NAME_W = QTY_RIGHT - M - 64;
 const GAP = 8;
 
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+/** Cut one very long word into pieces that each fit the width. */
+function breakWord(word: string, font: PDFFont, size: number, width: number): string[] {
+  const pieces: string[] = [];
+  let piece = '';
+  for (const char of word) {
+    if (piece !== '' && font.widthOfTextAtSize(piece + char, size) > width) {
+      pieces.push(piece);
+      piece = char;
+    } else {
+      piece += char;
+    }
+  }
+  if (piece) pieces.push(piece);
+  return pieces;
+}
+
+export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = '';
   for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (line === '' || font.widthOfTextAtSize(next, size) <= width) {
-      line = next;
-    } else {
-      lines.push(line);
-      line = word;
+    const parts = font.widthOfTextAtSize(word, size) > width ? breakWord(word, font, size, width) : [word];
+    for (const part of parts) {
+      const next = line ? `${line} ${part}` : part;
+      if (line === '' || font.widthOfTextAtSize(next, size) <= width) {
+        line = next;
+      } else {
+        lines.push(line);
+        line = part;
+      }
     }
   }
   if (line) lines.push(line);
   return lines.length > 0 ? lines : [''];
+}
+
+export interface RowText {
+  /** The product name, wrapped to fit the name column. */
+  nameLines: string[];
+  /** true: the option sits after the name on the same line. false: under the name. */
+  optionOnSameLine: boolean;
+}
+
+/** How a row's text is laid out. Every name line fits the name column. */
+export function planRowText(row: StockSheetRow, semibold: PDFFont, regular: PDFFont): RowText {
+  const nameWidth = semibold.widthOfTextAtSize(row.name, 10);
+  if (nameWidth > NAME_W) {
+    return { nameLines: wrap(row.name, semibold, 10, NAME_W), optionOnSameLine: false };
+  }
+  if (!row.option) return { nameLines: [row.name], optionOnSameLine: true };
+  const fitsTogether = nameWidth + GAP + regular.widthOfTextAtSize(row.option, 9) <= NAME_W;
+  return { nameLines: [row.name], optionOnSameLine: fitsTogether };
 }
 
 export async function buildStockSheetPdf(input: StockSheetInput, fonts: StockSheetFonts): Promise<StockSheetPdf> {
@@ -120,9 +157,7 @@ export async function buildStockSheetPdf(input: StockSheetInput, fonts: StockShe
     }
     for (const row of group.rows) {
       // Name and option share one line when they fit; else the option goes under the name.
-      const optionWidth = row.option ? regular.widthOfTextAtSize(row.option, 9) : 0;
-      const oneLine = !row.option || semibold.widthOfTextAtSize(row.name, 10) + GAP + optionWidth <= NAME_W;
-      const nameLines = oneLine ? [row.name] : wrap(row.name, semibold, 10, NAME_W);
+      const { nameLines, optionOnSameLine: oneLine } = planRowText(row, semibold, regular);
       const textHeight = nameLines.length * 12.5 + (row.option && !oneLine ? 11 : 0);
       const rowHeight = Math.max(row.sub ? 32 : 28, textHeight + 14);
       if (y - rowHeight < M + 24) newPage();

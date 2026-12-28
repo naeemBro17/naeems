@@ -147,6 +147,7 @@ export function OwnerDashboard(props: Props) {
 
       <TodaysWork counts={counts} due={due} shoppingCount={shoppingCount} suppliersOwed={pos ? pos.to_give_suppliers : null}
         iMustPay={pos ? pos.to_give_investors + pos.to_give_suppliers : null}
+        soldWithoutStock={money ? money.attention.sold_without_stock : null}
         onOpen={onOpen} />
 
       <div className="hd-attention">{attention}</div>
@@ -293,6 +294,7 @@ function TodaysWork({
   shoppingCount,
   suppliersOwed,
   iMustPay,
+  soldWithoutStock,
   onOpen,
 }: {
   counts: HomeCounts | null;
@@ -301,6 +303,8 @@ function TodaysWork({
   suppliersOwed: number | null;
   /** Batch 75 Part 2: owed to investors and suppliers together. */
   iMustPay: number | null;
+  /** Fix 158: open "sold without stock" lines (the same number as Needs attention). */
+  soldWithoutStock: number | null;
   onOpen: OpenFn;
 }) {
   const { isAdmin } = useAuth();
@@ -323,6 +327,9 @@ function TodaysWork({
   }
   if (iMustPay !== null && iMustPay > 0) {
     tiles.push({ key: 'must-pay', icon: 'payouts', value: moneyText(iMustPay), label: 'I must pay', red: true, section: 'money', params: { m: 'people' }, testId: 'home-must-pay-tile' });
+  }
+  if (isAdmin && soldWithoutStock !== null && soldWithoutStock > 0) {
+    tiles.push({ key: 'shortfalls', icon: 'alert', value: String(soldWithoutStock), label: 'Sold without stock', section: 'inventory', params: { inv: 'shortfalls' }, testId: 'home-shortfalls-tile', valueTestId: 'home-shortfalls-count' });
   }
 
   return (

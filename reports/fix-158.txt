@@ -1,0 +1,548 @@
+FIX 158 - STOCK RETURNS, STOCK SHEET, NEW LOT SCREEN, HOME ROW, AUDITS
+Version 1.158.0 - branch fix/fix-158-stock-lots-polish (from main)
+28 Dec 2026
+
+FIRST CHECKS
+- Fix 157 is merged: src/lib/inventory/stockSheetPdf.ts was on main.
+- git status: only old generated test pictures/PDFs and sitemap.xml were
+  changed. I did not commit them. The stash "fix-156 branch: ..." was not
+  touched.
+- I read inventory_give_back and inventory_fill_shortfalls on the LIVE
+  database (read-only) and compared them with the newest files that define
+  them (migration-042 for give_back, migration-087 for the filler). They are
+  the same, word for word. The live functions are the ones the files say.
+
+
+1. WHAT I DID
+
+PART A - Stock sheet: long names no longer run into the numbers.
+I put in the exact file from the brief. A long name now wraps onto two or
+three lines inside the product column, even when it has no option. One very
+long word with no spaces is cut to fit. Pack products with 0 in stock no
+longer show "0 ml" / "0 tab" under the 0. I rendered a test page with the
+seven real long names from your shop (taken from the database). Every name
+wrapped, with clear space before the IN STOCK number and the COUNTED box.
+New unit tests cover all seven names, short names, names with options, and
+a 90-letter word.
+
+PART B - Units that go back into a lot now go to customers who are waiting.
+When an order is cancelled, returned or deleted, or a line is removed or
+made smaller in Edit order, its units go back into their lot as before.
+Now, straight after that, they are offered to "sold without stock" lines of
+OTHER orders for the same product. The oldest waiting line is first. This
+uses the same filler a new lot uses, so a filled line gets its lot, its
+stored cost and its order-log line exactly as when you save a new lot. The
+order that is giving units back never fills its own waiting lines. It only
+happens while Inventory mode is On.
+I also fixed the filler's early stop: when it met a waiting line it could
+not fill, it stopped completely, and other waiting lines in the same lot
+(for example another product) were skipped. Now it skips only that line and
+goes on.
+This needs SQL in Supabase (section 2). Until you run it, nothing changes.
+
+PART C - Home "Today's work" shows "Sold without stock".
+Home already showed this count under "Needs attention", but not in Today's
+work. I added one tile in the same style as the others: grey outline icon,
+the count, "Sold without stock". It is not orange and not red. Tapping it
+opens Inventory > Sold without stock. It hides when the count is 0, and
+only the admin sees it. I captured it at 390 px: it showed "18 Sold
+without stock" as the last tile, full width, looking like the tiles above.
+
+PART D - New lot screen fits the phone.
+Cause: the date box has its own minimum width (about 184 px). That forced
+the Country + Date row wider than the card, and the Supplier box stretched
+with it. The search box had a later style that cut its left padding, so the
+magnifier sat on the "S".
+Fix (CSS only, one small block at the end of fix102-lot.css): the fields may
+now shrink inside the card. On phones narrower than 400 px, Country and
+Date each take their own full line. At 412 px and wider they stay side by
+side. The search box text now starts 15 px after the icon.
+The Edit lot screen uses the same form and had the same problem (even
+worse: fields reached 390 px on a 360 px card). It is fixed by the same
+change.
+Checked with captures of New lot and Edit lot at 360, 390 and 412 px, dark
+and light (12 captures). Before: at 360 px the fields ended at 367 px (Edit
+lot: 390 px) while the card's inside edge was at 330 px, and the search
+icon ended at 43 px while the text started at 32 px. After: every field
+ends inside the card at every width, with no sideways scroll. The card's
+right border and rounded corner show fully, and the icon no longer touches
+the text. Captures were not committed.
+
+PART E - Animation audit (no code changed). Results in section 4.
+
+PART F - Read-only audits (no code, no data changed). F1 and F3 are in
+section 4. The F2 table is printed in the final answer, not saved in the
+repo.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+Run this once in the Supabase SQL Editor: copy everything between the two
+lines and press Run. It is safe to run twice. It only replaces three
+database functions; no table or data changes. The last line shows
+"Fix 158 update done".
+To undo: supabase/migration-097-fix158-give-back-fills-waiting-undo.sql
+
+----------------------------------------------------------------------
+-- ============================================================
+-- Fix 158: units that go back into a lot fill "sold without stock" lines
+-- ============================================================
+-- Run ONCE in the Supabase SQL Editor. Safe to run twice.
+--
+-- Before: when an order was cancelled, returned or deleted, or a line was
+-- removed / made smaller in Edit order, its units went back into their lot,
+-- but customers already waiting for that product ("sold without stock",
+-- stock_shortfalls) stayed waiting. Only saving a lot filled them.
+--
+-- Now:
+--   1. inventory_give_back() ends by offering the units it put back to the
+--      waiting lines, with the same filler a new lot uses
+--      (inventory_fill_shortfalls), oldest waiting line first, and then
+--      stores each filled line's cost the same way (inventory_refresh_item_cost).
+--      Lines of the order that is giving units back are never filled from
+--      it. Only while Inventory mode is On.
+--   2. The filler now skips a waiting line it cannot fill and goes on with
+--      the next one (it used to stop the whole run there).
+--   3. inventory_fill_shortfalls(lot, product, skip_order) is new: the same
+--      filler, able to leave out one order. The two older forms call it with
+--      no order left out, so saving a lot and merging work as before.
+--
+-- No table or column changes. Undo: migration-097-fix158-give-back-fills-waiting-undo.sql
+-- ============================================================
+
+BEGIN;
+
+CREATE OR REPLACE FUNCTION public.inventory_fill_shortfalls(p_lot_id uuid, p_product_id uuid, p_skip_order_id uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_sf      record;
+  v_row     record;
+  v_need    integer;
+  v_n       integer;
+  v_done    integer;
+  v_cost    numeric;
+  v_first   uuid;
+  v_filled  integer := 0;
+  v_diff    numeric;
+  v_code    text;
+  v_item    order_items%ROWTYPE;
+BEGIN
+  SELECT code INTO v_code FROM lots WHERE id = p_lot_id;
+  FOR v_sf IN
+    SELECT s.*, o.order_number
+    FROM stock_shortfalls s
+    JOIN orders o ON o.id = s.order_id
+    WHERE s.status = 'open'
+      AND (p_product_id IS NULL OR s.product_id = p_product_id)
+      AND (p_skip_order_id IS NULL OR s.order_id <> p_skip_order_id)
+      AND EXISTS (SELECT 1 FROM lot_items li
+                  WHERE li.lot_id = p_lot_id AND li.product_id = s.product_id
+                    AND li.variant_id IS NOT DISTINCT FROM s.variant_id AND li.qty_remaining > 0)
+    ORDER BY s.created_at, s.id
+    FOR UPDATE OF s
+  LOOP
+    v_need := v_sf.units;
+    v_cost := 0;
+    v_first := NULL;
+    SELECT * INTO v_item FROM order_items WHERE id = v_sf.order_item_id;
+    FOR v_row IN
+      SELECT li.id, li.qty_remaining, li.landed_unit_cost_bdt
+      FROM lot_items li
+      WHERE li.lot_id = p_lot_id AND li.product_id = v_sf.product_id
+        AND li.variant_id IS NOT DISTINCT FROM v_sf.variant_id AND li.qty_remaining > 0
+      ORDER BY li.expiry_date ASC NULLS LAST, li.sort_order
+      FOR UPDATE
+    LOOP
+      EXIT WHEN v_need <= 0;
+      v_n := LEAST(v_need, v_row.qty_remaining);
+      v_diff := (v_row.landed_unit_cost_bdt - v_sf.provisional_unit_cost_bdt) * v_n;
+      INSERT INTO stock_movements (lot_item_id, movement_type, qty, reference, reason, created_by)
+      VALUES (v_row.id, 'sale', -v_n, v_sf.order_number, 'Sold without stock — filled', auth.uid());
+      INSERT INTO order_item_lots (order_id, order_item_id, lot_item_id, units, unit_cost_bdt, adjust_bdt, shortfall_id)
+      VALUES (v_sf.order_id, v_sf.order_item_id, v_row.id, v_n, v_sf.provisional_unit_cost_bdt, v_diff, v_sf.id);
+      IF round(v_diff, 2) <> 0 THEN
+        INSERT INTO cost_adjustments (adj_date, amount_bdt, reason, lot_id, lot_item_id, order_id, order_item_id, note, created_by)
+        VALUES (inventory_dhaka_today(), round(v_diff, 2), 'shortfall_filled', p_lot_id, v_row.id,
+                v_sf.order_id, v_sf.order_item_id,
+                format('%s: %s units sold without stock, filled from %s (real ৳%s vs provisional ৳%s per unit)',
+                       v_sf.order_number, v_n, v_code, round(v_row.landed_unit_cost_bdt, 2),
+                       round(v_sf.provisional_unit_cost_bdt, 2)),
+                auth.uid());
+      END IF;
+      v_cost := v_cost + v_row.landed_unit_cost_bdt * v_n;
+      v_first := COALESCE(v_first, v_row.id);
+      v_need := v_need - v_n;
+    END LOOP;
+
+    v_done := v_sf.units - v_need;
+    -- Fix 158: nothing left for this line; the next waiting line may be
+    -- another product of the same lot, so go on (this used to stop here).
+    CONTINUE WHEN v_done = 0;
+    IF v_need > 0 THEN
+      -- Partly filled: this row becomes the filled part, a new open row
+      -- keeps the rest (same date, so it stays first in line).
+      INSERT INTO stock_shortfalls (order_id, order_item_id, product_id, variant_id, units,
+                                    provisional_unit_cost_bdt, status, created_by, created_at)
+      VALUES (v_sf.order_id, v_sf.order_item_id, v_sf.product_id, v_sf.variant_id, v_need,
+              v_sf.provisional_unit_cost_bdt, 'open', v_sf.created_by, v_sf.created_at);
+    END IF;
+    UPDATE stock_shortfalls
+    SET units = v_done, status = 'filled', filled_at = now(), filled_lot_item_id = v_first,
+        real_unit_cost_bdt = round(v_cost / v_done, 6)
+    WHERE id = v_sf.id;
+    v_filled := v_filled + v_done;
+    PERFORM inventory_log(v_sf.order_id, v_sf.order_number,
+      format('%s: %s not-in-stock units filled from %s', inventory_item_label(v_item), v_done, v_code));
+  END LOOP;
+  RETURN v_filled;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION inventory_fill_shortfalls(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.inventory_fill_shortfalls(p_lot_id uuid, p_product_id uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+  RETURN inventory_fill_shortfalls(p_lot_id, p_product_id, NULL::uuid);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION inventory_fill_shortfalls(uuid, uuid) FROM PUBLIC, anon, authenticated;
+
+-- Gives units of an order line back: open shortfalls first (they are
+-- always the newest part), then the units taken most recently, each to the
+-- exact lot row it came from. p_units NULL = everything the line holds.
+-- Cost adjustments recorded for those units are undone in proportion.
+-- Fix 158: then (Inventory mode On) the units put back fill other orders'
+-- "sold without stock" lines of that product, oldest first.
+CREATE OR REPLACE FUNCTION public.inventory_give_back(p_item_id uuid, p_units integer, p_type text, p_reason text)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_item  order_items%ROWTYPE;
+  v_ref   text;
+  v_left  integer := COALESCE(p_units, 2147483647);
+  v_sf    stock_shortfalls%ROWTYPE;
+  v_oil   order_item_lots%ROWTYPE;
+  v_n     integer;
+  v_net   integer;
+  v_rev   numeric;
+  v_back  integer := 0;
+  v_open  integer := 0;
+  v_code  text;
+  v_lot   uuid;
+  v_parts text[] := '{}';
+  v_prod  uuid;
+  v_lots  uuid[] := '{}';
+  v_prods uuid[] := '{}';
+  v_i     integer;
+  v_wait  uuid[];
+  v_fill  uuid;
+BEGIN
+  SELECT * INTO v_item FROM order_items WHERE id = p_item_id;
+  IF NOT FOUND OR v_left <= 0 THEN
+    RETURN 0;
+  END IF;
+  SELECT order_number INTO v_ref FROM orders WHERE id = v_item.order_id;
+
+  FOR v_sf IN
+    SELECT * FROM stock_shortfalls
+    WHERE order_item_id = p_item_id AND status = 'open'
+    ORDER BY created_at DESC, id DESC
+    FOR UPDATE
+  LOOP
+    EXIT WHEN v_left <= 0;
+    v_n := LEAST(v_left, v_sf.units);
+    IF v_n = v_sf.units THEN
+      UPDATE stock_shortfalls SET status = 'cancelled' WHERE id = v_sf.id;
+    ELSE
+      UPDATE stock_shortfalls SET units = units - v_n WHERE id = v_sf.id;
+    END IF;
+    v_open := v_open + v_n;
+    v_left := v_left - v_n;
+  END LOOP;
+
+  FOR v_oil IN
+    SELECT * FROM order_item_lots
+    WHERE order_item_id = p_item_id AND units > units_back
+    ORDER BY seq DESC
+    FOR UPDATE
+  LOOP
+    EXIT WHEN v_left <= 0;
+    v_net := v_oil.units - v_oil.units_back;
+    v_n := LEAST(v_left, v_net);
+    INSERT INTO stock_movements (lot_item_id, movement_type, qty, reference, reason, created_by)
+    VALUES (v_oil.lot_item_id, p_type, v_n, v_ref, p_reason, auth.uid());
+    v_rev := CASE WHEN v_oil.adjust_bdt <> 0 THEN v_oil.adjust_bdt * v_n / v_net ELSE 0 END;
+    UPDATE order_item_lots
+    SET units_back = units_back + v_n, adjust_bdt = adjust_bdt - v_rev
+    WHERE id = v_oil.id;
+    SELECT l.code, l.id, li.product_id INTO v_code, v_lot, v_prod FROM lot_items li JOIN lots l ON l.id = li.lot_id WHERE li.id = v_oil.lot_item_id;
+    IF round(v_rev, 2) <> 0 THEN
+      INSERT INTO cost_adjustments (adj_date, amount_bdt, reason, lot_id, lot_item_id, order_id, order_item_id, note, created_by)
+      VALUES (inventory_dhaka_today(), -round(v_rev, 2), 'given_back', v_lot, v_oil.lot_item_id,
+              v_item.order_id, v_item.id,
+              format('%s: %s units back to %s (%s)', COALESCE(v_ref, 'order'), v_n, v_code, p_reason), auth.uid());
+    END IF;
+    IF v_prod IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM unnest(v_lots, v_prods) AS d(lot_id, product_id) WHERE d.lot_id = v_lot AND d.product_id = v_prod
+    ) THEN
+      v_lots := v_lots || v_lot;
+      v_prods := v_prods || v_prod;
+    END IF;
+    v_parts := v_parts || format('%s %s', v_n, v_code);
+    v_back := v_back + v_n;
+    v_left := v_left - v_n;
+  END LOOP;
+
+  IF v_back > 0 OR v_open > 0 THEN
+    PERFORM inventory_log(v_item.order_id, COALESCE(v_ref, 'order'),
+      format('%s: %s%s%s', inventory_item_label(v_item),
+             CASE WHEN v_back > 0 THEN format('%s back to lots (%s)', v_back, array_to_string(v_parts, ', ')) ELSE '' END,
+             CASE WHEN v_back > 0 AND v_open > 0 THEN ', ' ELSE '' END,
+             CASE WHEN v_open > 0 THEN format('%s not-in-stock units cancelled', v_open) ELSE '' END));
+  END IF;
+
+  -- Fix 158: the units just put back go to customers already waiting for
+  -- them (other orders only), oldest first, exactly as when a lot is
+  -- saved: the same filler, then each filled line's cost is stored again.
+  IF v_back > 0 AND inventory_mode_on() THEN
+    FOR v_i IN 1 .. COALESCE(array_length(v_lots, 1), 0) LOOP
+      SELECT array_agg(s.id) INTO v_wait
+      FROM stock_shortfalls s
+      WHERE s.product_id = v_prods[v_i] AND s.status = 'open' AND s.order_id <> v_item.order_id;
+      CONTINUE WHEN v_wait IS NULL;
+      IF inventory_fill_shortfalls(v_lots[v_i], v_prods[v_i], v_item.order_id) > 0 THEN
+        FOR v_fill IN
+          SELECT DISTINCT s.order_item_id FROM stock_shortfalls s
+          WHERE s.id = ANY (v_wait) AND s.status = 'filled'
+        LOOP
+          PERFORM inventory_refresh_item_cost(v_fill);
+        END LOOP;
+      END IF;
+    END LOOP;
+  END IF;
+  RETURN v_back;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION inventory_give_back(uuid, integer, text, text) FROM PUBLIC, anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';
+
+COMMIT;
+
+SELECT 'Fix 158 update done' AS result;
+----------------------------------------------------------------------
+
+
+3. WHAT I COULD NOT FINISH
+Nothing was skipped. Part B was safe to do. Its database test passed with
+the change (25 of 25 checks). To prove the test really catches the bug, I
+also ran it once against today's live functions, without the change.
+There, 11 of the 25 checks fail: the waiting lines stay waiting and the
+filler stops early. All of this ran in transactions that were rolled back,
+so nothing was saved.
+
+
+4. WHAT I FOUND ALONG THE WAY
+
+--- Part E: animation audit, forward vs back (390 px, read from the code
+and checked with slowed-down frame captures at 0/80/160/240/320 ms) ---
+
+Screen                     | Forward                         | Back                              | Mirrored?
+---------------------------|---------------------------------|-----------------------------------|----------
+Product page (from grid)   | Card image grows into big       | App "<-": big image shrinks into  | Image: YES.
+                           | image, 320 ms. Grid fades out   | the card, 320 ms. Product page    | Rest of page:
+                           | 220 ms; product page fades in   | fades out 220 ms; GRID fades in   | NO
+                           | and rises 14 px, 320 ms.        | and also rises 14 px.             |
+Product page, phone Back   | (same forward)                  | Desktop: same as app "<-". On a   | NO on a real
+                           |                                 | real Android phone with the       | phone
+                           |                                 | predictive back swipe, our        |
+                           |                                 | animation steps aside and Android |
+                           |                                 | plays its OWN back animation.     |
+Category / brand / other   | Crossfade 180 ms                | App "<-": crossfade 180 ms.       | App: YES (180 ms
+pages                      |                                 | Phone Back: instant, no animation.| is under 250).
+                           |                                 |                                   | Phone: NO
+Bottom bar (Home/Shop/     | Old fades out 200 ms, new fades | Pressing the other tab: same.     | YES (tab to tab)
+Search)                    | in 280 ms; bar pill slides      | Back from Search: crossfade 180   | Back from Search:
+                           |                                 | ms (app) or instant (phone).      | NO
+Cart (side panel)          | Slides in from right, 320 ms    | Slides out to the right, same     | YES
+                           | (fast start), dark backdrop     | curve and time; backdrop fades.   |
+                           | fades in 300 ms                 |                                   |
+Filter / sort / option     | Slides up 280 ms ease-out,      | Slides down 220 ms ease-in,       | Direction yes,
+sheets (shared BottomSheet)| backdrop fades in 200 ms        | backdrop fades out 220 ms         | timing NO
+Image gallery / zoom       | There is no zoom or full-screen gallery on the customer shop. | -
+All of them                | Only transform and opacity move. All respect "reduce motion" (instant).
+
+What the frames showed: product open at 80 ms, the card's grey image box is
+halfway to the big gallery box while the grid is fading. At 160 ms the
+product page is nearly in place. App Back at 80 ms: the grid is already
+almost fully visible, rising slightly, while the big image shrinks back
+into its card. Phone/browser Back looked the same as app Back on the
+desktop browser. The cart panel is mostly in by 160 ms and mostly out by
+160 ms on close. Filter sheet at 160 ms is about two-thirds up. (The close
+frames of the filter sheet cannot be judged in slow motion: the sheet
+removes itself on a real-time timer.)
+
+Most likely cause of what Naeem sees: the phone's own Back gesture. On
+Android Chrome with the predictive back swipe, the browser tells the site
+it already animated. Our code (src/lib/phoneBackTransition.ts) then steps
+aside, so Android's own back animation plays instead of the reverse
+morph. On every page other than a product page, phone Back plays no
+animation at all, while going forward crossfaded. So yes: the phone's Back
+gesture plays a different animation from the app's "<-" button.
+Second cause: even with the app's "<-", the page around the image does
+not reverse. Forward, the product page rises in from below; Back, the
+grid ALSO rises in from below, instead of the product page sinking away.
+Smallest fix (not built): (1) in app.css, give vt-hero a "back" variant.
+On Back, the old page (product) fades out while moving down 14 px and the
+grid just fades in, so Back is the exact reverse of forward. (2) Make phone
+Back on non-product pages use the same 180 ms crossfade as the app "<-"
+instead of an instant switch. (3) Optionally, make the bottom sheet close
+in 280 ms like it opens. Each is a few lines of CSS / one condition, and
+each needs captures on the real phone.
+
+--- F1: Remove stock vs the two old Celimax sales ---
+(a) Yes, there is a way that books NO loss: edit the lot itself. Open
+Inventory > the lot (L-000 works too: the opening stock opens in the normal
+lot form) > change the row's quantity > Save. What it does:
+- It writes one stock movement "Lot edited: units 3 -> 1" and one Activity
+  Log line (lot edited, with the old and new number). The shop stock
+  follows by itself.
+- No write-off, no loss, no expense. Profit is not touched by the change
+  itself.
+- It refuses to go below the units already sold from that row.
+- Saving a lot re-shares the lot's "other costs" over its units and then
+  re-stores the cost of every sale served from that lot. L-000 has ৳0
+  other costs, so every unit's cost stays exactly its buying price. I
+  checked read-only: all 45 sale lines served from L-000 would keep exactly
+  the same stored cost. So the profit of old orders does not move.
+- The stock value (what the stock is worth) goes down by the two units'
+  cost. That is correct here: those two units were already counted as
+  sold (NM-3320, NM-3325).
+- Warning for later: on a lot WITH other costs, editing quantities changes
+  the cost per unit of every row in that lot. That changes the stored cost
+  of past sales from that lot. For L-000 this does not happen.
+- No month is locked today. If a month is ever locked, editing a lot dated
+  in that month is refused.
+(b) Not needed, but if you want a dedicated "Correct count" button later:
+a staff-only action on a lot row that lowers qty (never below units sold)
+with a "count correction" movement and a required reason. It writes an
+Activity Log line and books no loss. It refuses on any lot with other
+costs (so no past sale's cost can move) and on locked months.
+
+--- F3: Hamilton and Plunketts (read-only) ---
+Hamilton SPF 50+ Everyday Face Cream: one product, active, Keep selling
+ON. Its own (base) size is "AU 75g"; it has one option "AU 200g". Shop
+stock 0 for both, no lot has any left. Waiting lines: NM-10557 (200g,
+pending), NM-10561 (200g, confirmed), NM-10559 (base 75g, confirmed),
+NM-10565 (base 75g, confirmed), 1 unit each, all open.
+Can a customer still order Hamilton without choosing the 200g? YES. The
+product's own "AU 75g" shows as one of the size choices, and Keep selling
+is set on the product, so it covers every size. NM-10559 and NM-10565 are
+exactly such orders.
+Plunketts: there is now only ONE product, "Plunketts 99% Pure Aloe Vera
+Soothing Gel (Australia)" (the "75g" product was most likely merged into it
+or renamed earlier; old order NM-3788 still shows the old name "... 75g"). Active, Keep selling ON. Base size
+"AU 75g", options "AU 400 ml" and "AU 240ml". Stock 0 everywhere, no lot
+has any left. Waiting: NM-3788 (240ml), NM-8481 and NM-9059 (base 75g),
+1 unit each, all open, and ALL THREE ORDERS ARE ALREADY DELIVERED.
+Risk: when a new Plunketts lot is saved, those three delivered orders will
+take units from it first (oldest first). That is right only if those
+units physically left from stock the shop did not know about. If the
+goods for them came from somewhere else, the shop will show up to 3 fewer
+than you have. Decide before you add the next Plunketts lot.
+
+--- F2 ---
+The table is printed in the final answer, not saved in the repo.
+Note: "sold before 13 Nov" uses the order's creation time (before 13 Nov
+2026 06:26 Dhaka), not cancelled or returned, with no lot link. Most of
+these sales happened before you counted L-000, so they are normal. Only a
+sale that your count did NOT already subtract (like Celimax) makes the shop
+number too high.
+
+--- Other findings ---
+- inventory_give_back_pre (orders sold BEFORE Inventory mode, cancelled or
+  returned now) also puts units back into L-000, but it does not fill
+  waiting lines. The brief named only inventory_give_back, so I left it.
+  This case is rare now. If it happens: re-save the lot, as before.
+- The filler orders waiting lines by date, then by a random id. Two lines
+  made in the same second have no fixed order between them (harmless).
+
+
+5. DESIGN DECISIONS
+- Part B: the filler got a third input "skip this order"; the two older
+  forms call it with none, so saving a lot and merging behave as before.
+  Nothing was copied.
+- Part B, Edit order: when a line is removed, a waiting line in the SAME
+  order is not filled from it (the brief said so). It stays waiting until
+  other units come.
+- Part B test, "Inventory mode Off": the live setting has a guard that
+  refuses any change without the password, even inside a test. I did not
+  get around that guard. Instead, inside the rolled-back test only, the
+  "is Inventory mode On?" check was made to answer No. The live setting row
+  was never written.
+- Part C: "Admin only" as the brief says (the Super Admin role check
+  already used in that tile list). A staff member with "View profit &
+  costs" still sees the same count in Needs attention, as before. The tile
+  is hidden at 0, like "I must pay".
+- Part D: on phones under 400 px, Country and Date stack instead of
+  shrinking, because at 360-390 px two columns are too narrow for the full
+  date ("28-Dec-2026") and it would be cut off.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+- Medium: make Back a true mirror on the phone (section 4). Customers feel
+  a site is "cheap" when Back jumps or plays a different motion. This is
+  the thing you noticed.
+- Small: show "sold without stock" lines on delivered orders separately
+  (Plunketts case). They mean "goods left from stock we did not track",
+  not "a customer is waiting". Mixing them makes the waiting list look
+  worse than it is and makes the next lot fill them silently.
+- Small: a "Correct count" action (F1 b), so a stock-count fix never needs
+  editing the opening lot.
+
+
+7. TESTS AND BUILD
+- npm run verify:quick (with e2e/batch-75-1.spec.ts and e2e/fix-157.spec.ts
+  named, plus the new e2e/fix-158.spec.ts): QUICK GREEN.
+  build OK, vitest 1428/1428 (this is the one full vitest run), e2e 16
+  passed, 0 skipped.
+- npm run build: passed with zero errors.
+- Database tests (Part B): e2e/fix-158.spec.ts runs e2e/sql/fix-158.sql in
+  one rolled-back transaction with the migration in front: 25/25 checks
+  pass. Covered: cancel, delete, return, Edit order line removed, oldest
+  first, other product / other option untouched, the order's own lines
+  never filled (cancel and edit), partly filled, the filler's skip-not-stop,
+  shop stock = lots (health check), profit of the filled orders and of an
+  untouched control order exactly the same before and after, Inventory mode
+  Off fills nothing.
+- I did NOT run the full npm run verify, as asked (you run it on a later
+  day to save Supabase bandwidth).
+- Captures (Part D, Part C tile, Part E frames, the Stock sheet page) were
+  looked at and not committed. The temporary capture scripts were deleted.
+
+
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+1. Products > three dots > Stock sheet > Download PDF: long names wrap and
+   never cover the number or the COUNTED box.
+2. Inventory > New lot: Supplier and Date stay inside the card (on your
+   phone Country and Date are now on two lines), and the search icon does
+   not touch the text. Also open any lot > Edit.
+3. After you run the SQL in section 2, only if you have such a case: cancel
+   a test order that had stock while another customer waits for the same
+   product. The waiting line should fill by itself (Inventory > Sold
+   without stock shows it as filled).
+4. Home: "Sold without stock" tile in Today's work opens the list.
