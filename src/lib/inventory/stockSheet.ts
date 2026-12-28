@@ -53,7 +53,7 @@ export function buildStockSheetGroups(
       name: unit.product_name,
       option: unit.option_label,
       qty,
-      sub: unit.pack_size > 1 ? `${unit.lot_pieces_left} ${unit.stock_unit}` : null,
+      sub: unit.pack_size > 1 && unit.lot_pieces_left > 0 ? `${unit.lot_pieces_left} ${unit.stock_unit}` : null,
     };
     const title =
       mode === 'az'

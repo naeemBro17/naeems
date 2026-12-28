@@ -117,6 +117,13 @@ describe('buildStockSheetGroups', () => {
     expect(rows[0].qty).toBeNull();
   });
 
+  it('a pack product with 0 pieces left has no small text; with pieces it keeps it', () => {
+    const empty = unit({ product_name: 'Empty pack', site_stock: 0, in_stock: false, lot_rows: 1, lot_pieces_left: 0, pack_size: 30, stock_unit: 'tab' });
+    expect(buildStockSheetGroups([empty], true, 'az', labels)[0].rows[0].sub).toBeNull();
+    const some = unit({ product_name: 'Some pack', site_stock: 1, lot_rows: 1, lot_pieces_left: 45, pack_size: 30, stock_unit: 'tab' });
+    expect(buildStockSheetGroups([some], false, 'az', labels)[0].rows[0].sub).toBe('45 tab');
+  });
+
   it('pack size 1 has no small text', () => {
     expect(buildStockSheetGroups([unit({})], false, 'az', labels)[0].rows[0].sub).toBeNull();
   });
