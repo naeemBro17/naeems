@@ -9290,6 +9290,18 @@ html.vt-fade::view-transition-new(root) {
   gap: var(--space-2);
 }
 
+/* Fix 161: the Steadfast COD line's method, shown as text (not a choice). */
+.order-pay__method-fixed {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.order-pay__form .form-helper {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
 .order-pay__note {
   font-size: 12.5px;
   color: var(--color-text-secondary);

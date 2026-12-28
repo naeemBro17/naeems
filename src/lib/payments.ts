@@ -161,6 +161,15 @@ export function historyPaymentTitle(p: Pick<OrderPayment, 'source' | 'method' | 
   return null;
 }
 
+/** Fix 161: the line the system records when Steadfast delivers. Its
+ *  method stays "COD via Steadfast" (the database refuses any other since
+ *  migration-098); amount and date can still be corrected. */
+export function isSteadfastCodLine(p: Pick<OrderPayment, 'source'>): boolean {
+  return p.source === 'steadfast_cod';
+}
+
+export const STEADFAST_COD_EDIT_HELP = 'This is money Steadfast collected. To record an advance from the customer, use Add payment.';
+
 /** Every order's payments, by order. Batch 74: 'website' leaves out the
  *  rows of old Kaarbar bills (about 300; loaded with those orders only). */
 export async function fetchAllPayments(part: 'website' | 'kaarbar' = 'website'): Promise<Map<string, OrderPayment[]> | null> {
