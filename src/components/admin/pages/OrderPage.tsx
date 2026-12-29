@@ -850,6 +850,17 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                   </li>
                 ))}
               </ul>
+              {/* Fix 164: a confirmed order waiting for other items already
+                  took its other goods from lots, so they are still on the
+                  shelf but no longer in the shop's stock. */}
+              {canSeeCosts &&
+                order.status === 'confirmed' &&
+                itemLots.waiting.size > 0 &&
+                order.items.some((item) => (itemLots.lots.get(item.id)?.length ?? 0) > 0) && (
+                  <p className="adm-ocard__muted" data-testid="order-set-aside">
+                    Goods for this order are set aside
+                  </p>
+                )}
               <div className="adm-ototals">
                 <div className="adm-ototals__row">
                   <span>Subtotal</span>

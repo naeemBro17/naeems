@@ -73,6 +73,7 @@ export const READ_ONLY_RPCS: ReadonlySet<string> = new Set([
   'inventory_pack_units',
   'inventory_shortfall_list',
   'inventory_stock_check',
+  'inventory_stock_gaps',
   'inventory_stock_units',
   'kaarbar_customer_old_bills',
   'live_campaigns',

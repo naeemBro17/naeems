@@ -1156,6 +1156,13 @@
   overflow-wrap: anywhere;
 }
 
+/* Fix 164: the same minus stock in the staff product pickers ("−3 pcs"). */
+.adm-picker-minus {
+  font-weight: 700;
+  color: var(--adm-text);
+  white-space: nowrap;
+}
+
 .adm-tag {
   display: inline-block;
   max-width: 100%;

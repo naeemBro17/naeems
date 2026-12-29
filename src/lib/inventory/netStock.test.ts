@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../supabase', () => ({ supabase: {} }));
 
-import { MINUS, minusStockText, netStock, owedLabel, owedMap, productOwedLabel, soldWithoutStockText, type Owed } from './netStock';
+import { MINUS, minusStockText, netStock, owedLabel, owedMap, pickerMinusText, productOwedLabel, soldWithoutStockText, type Owed } from './netStock';
 
 // Fix 160: the minus stock number is only worked out for the screen.
 
@@ -98,5 +98,23 @@ describe('productOwedLabel (Products list row: the product and its options toget
 
   it('Inventory mode Off: unchanged', () => {
     expect(productOwedLabel('p1', 0, [], new Map([['p1:', pcs(3)]]), false)).toBeNull();
+  });
+});
+
+describe('pickerMinusText (Fix 164: staff product pickers)', () => {
+  const pcs: Owed = { units: 3, packSize: 1, unit: 'pcs' };
+  const ml: Owed = { units: 250, packSize: 100, unit: 'ml' };
+  it('pieces get "pcs", like the Products list', () => {
+    expect(pickerMinusText(0, pcs, true)).toBe(`${MINUS}3 pcs`);
+  });
+  it('pack products: whole packs or units', () => {
+    expect(pickerMinusText(0, { units: 200, packSize: 100, unit: 'ml' }, true)).toBe(`${MINUS}2 packs`);
+    expect(pickerMinusText(0, ml, true)).toBe(`${MINUS}250 ml`);
+  });
+  it('nothing owed, stock left, Inventory mode Off or not counted: the picker keeps its own text', () => {
+    expect(pickerMinusText(0, undefined, true)).toBeNull();
+    expect(pickerMinusText(5, pcs, true)).toBeNull();
+    expect(pickerMinusText(0, pcs, false)).toBeNull();
+    expect(pickerMinusText(null, pcs, true)).toBeNull();
   });
 });

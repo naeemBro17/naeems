@@ -297,6 +297,24 @@ export interface StockCheckRow {
   lot_code: string | null;
 }
 
+/** Fix 164: one line of the permanent stock check (inventory_stock_gaps):
+ *  'line' = an order line whose units are neither taken from a lot nor
+ *  waiting (missing, in stock units); 'shop' = a product / option whose
+ *  shop stock differs from the whole packs left in its lots. */
+export interface StockGapRow {
+  kind: 'line' | 'shop';
+  order_id: string | null;
+  order_number: string | null;
+  order_status: string | null;
+  product_id: string;
+  variant_id: string | null;
+  label: string;
+  missing: number;
+  unit: string;
+  shop_number: number | null;
+  lot_number: number | null;
+}
+
 /** Batch 45: a product / option with no buying price (inventory_missing_buying_prices). */
 export interface MissingBuyingPrice {
   product_id: string;

@@ -17,7 +17,7 @@ import { fetchUnpaidOrders, overdueOrders, UNPAID_AFTER_DAYS } from '../../lib/p
 import { fetchDashboard as fetchMoneyDashboard } from '../../lib/reports/api';
 import { homeRanges, type HomePeriod } from '../../lib/homeDash';
 import type { DashboardData as MoneyDashboard } from '../../lib/reports/types';
-import { dhakaToday } from '../../lib/inventory/api';
+import { dhakaToday, fetchStockGaps } from '../../lib/inventory/api';
 import { OwnerDashboard } from './home/OwnerDashboard';
 import { AdminHomeHero } from './AdminHomeHero';
 import { AdminUniversalSearch } from './AdminUniversalSearch';
@@ -114,6 +114,21 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
       alive = false;
     };
   }, [canSeeCosts, ranges, session, moneyTick]);
+
+  // Fix 164: lines of Inventory → Stock check that a gap can hide behind
+  // (sold units in no lot and not waiting; shop stock ≠ lots). Read only;
+  // nothing shows until Naeem has run migration-099 or when it is empty.
+  const [stockGaps, setStockGaps] = useState(0);
+  useEffect(() => {
+    if (!canSeeCosts) return;
+    let alive = true;
+    void fetchStockGaps().then((answer) => {
+      if (alive) setStockGaps(answer.kind === 'ready' ? answer.data.length : 0);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [canSeeCosts, moneyTick]);
 
   const load = useCallback(async () => {
     const [result, customers, unpaid, waiting] = await Promise.all([
@@ -216,6 +231,16 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
       open: () => onOpen('inventory', { inv: 'shortfalls' }),
     });
   }
+  if (stockGaps > 0) {
+    attention.push({
+      key: 'stockcheck',
+      icon: 'restock',
+      count: stockGaps,
+      text: `Stock check line${stockGaps === 1 ? '' : 's'} to look at`,
+      to: sectionPath('inventory', { inv: 'check' }),
+      open: () => onOpen('inventory', { inv: 'check' }),
+    });
+  }
   if (att && att.dues_over_30 > 0) {
     attention.push({
       key: 'dues30',
@@ -309,6 +334,8 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
                   <span data-testid="home-due-row">{row.text}</span>
                 ) : row.key === 'payouts' ? (
                   <span data-testid="home-unpaid-row">{row.text}</span>
+                ) : row.key === 'stockcheck' ? (
+                  <span data-testid="home-stockcheck-row">{row.text}</span>
                 ) : row.key.startsWith('wallet-') ? (
                   <span data-testid="home-wallet-row">{row.text}</span>
                 ) : (

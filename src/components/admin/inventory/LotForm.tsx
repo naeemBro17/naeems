@@ -45,6 +45,8 @@ import { LotPdfMatchSheet, type LineChoice } from './LotPdfMatchSheet';
 import { LotReceipts } from './LotReceipts';
 import { RenameSupplierDialog } from './RenameSupplierDialog';
 import { lotTotalText } from '../../../lib/inventory/unitText';
+import { useOwedStock } from '../OwedStock';
+import { pickerMinusText } from '../../../lib/inventory/netStock';
 import '../../../styles/fix95-lot.css';
 import '../../../styles/fix102-lot.css';
 
@@ -408,6 +410,13 @@ export function LotForm({
     [units]
   );
   const results = useMemo(() => searchUnits(query), [query, searchUnits]);
+  // Fix 164: each result's stock, with the same minus as the Products list.
+  const { owed, inventoryOn } = useOwedStock();
+  const stockText = (u: StockUnit): string | null => {
+    const minus = owed.size > 0 ? pickerMinusText(u.site_stock, owed.get(unitKey(u.product_id, u.variant_id)), inventoryOn) : null;
+    if (minus) return `stock ${minus}`;
+    return u.site_stock === null ? null : `stock ${u.site_stock}`;
+  };
 
   const effectiveRate = currency === 'BDT' ? '1' : rate;
   const preview = useMemo(
@@ -1161,6 +1170,14 @@ export function LotForm({
                           <span className="f95-pop__sub">
                             {u.sku}
                             {u.pack_size > 1 ? ` · pack of ${u.pack_size} ${u.stock_unit}` : ''}
+                            {stockText(u) && (
+                              <>
+                                {' · '}
+                                <span className={stockText(u)?.includes('−') ? 'adm-picker-minus' : undefined} data-testid="inv-picker-stock">
+                                  {stockText(u)}
+                                </span>
+                              </>
+                            )}
                           </span>
                         </span>
                         {last !== undefined && <span className="f95-pop__end f95-muted">last bought {moneyText(Math.round(last * u.pack_size * 100) / 100)}</span>}
