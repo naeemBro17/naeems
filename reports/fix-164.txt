@@ -407,7 +407,34 @@ E) L'Oreal Hyaluron Pure Shampoo 340ml and ILLIYOON 30ml: their earlier
 - npm run verify:quick: QUICK GREEN - build OK, vitest 1448/1448, e2e 4
   passed, 0 skipped.
 - npm run build: passed, zero errors.
-- Full npm run verify: see the line added at the end of this section.
+- Full npm run verify (once, 62 min): FAILED. Parallel group 533 passed,
+  11 failed; serial group 209 passed, 4 failed. Vitest and build passed.
+  Why, test by test:
+  a) The live Balance check is ৳980.02 off BEFORE any test starts
+     (batch-60, batch-62, batch-65, batch-66, fix-99 all stop at their
+     first check "difference before the test is ৳0.00 -> 980.02").
+     ৳980.02 is exactly NM-10554's stored cost: the Balance check sees
+     the same gap as the new Stock check. These tests run only today's
+     live functions (not my SQL), so my branch cannot change them. They
+     should pass again after repair A in section 4.
+  b) Live data clashes, not code: batch-51 (shopping-list count on the
+     live shop), fix-150 (profit of a live month moved 4640 -> 5740
+     during the run), fix-155 (a live category is now called
+     "Salaries & bonus", so its undo test collides).
+  c) Screen tests re-run 3 times each (none of these screens changed):
+     fix-155 expense buttons 3/3 passed, batch-29 floating cart 3/3,
+     batch-35 delivered 3/3, batch-39 pack size 3/3. batch-29 Undo 2/3
+     (customer shop, not touched). fix-97 Inventory list scroll 1/3 -
+     and 1/3 on MAIN too (checked in a separate copy of main), so it
+     was already flaky before this batch.
+  d) batch-36 "7-day unpaid row on Home appears and disappears":
+     passed 7 of 10 runs on this branch, 3 of 3 on main. Home is the one
+     screen of that test I changed (the new Stock check read). The
+     failing step is the SECOND page briefly still showing the first
+     page's saved Home copy; my read does not touch that row, so I think
+     it is timing, but I could not prove it with so few runs. Watch it in
+     the next full run; if it keeps failing, the Stock check read can be
+     started after Home's own load finishes (one line).
 
 
 ======================================================================
