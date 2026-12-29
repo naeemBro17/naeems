@@ -11,6 +11,10 @@ interface ModalProps {
   /** Device/browser back closes it (default). Off only for a dialog that is
    *  itself answering a back press (Batch 32's "Discard changes?"). */
   backCloses?: boolean;
+  /** Fix 166: an extra class for one window (Edit brand is 1040px wide). */
+  panelClassName?: string;
+  /** Fix 166: small text beside the title (Edit brand: products, last update). */
+  headerAside?: ReactNode;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -26,6 +30,8 @@ export function Modal({
   children,
   fullScreenOnMobile = false,
   backCloses = true,
+  panelClassName,
+  headerAside,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -119,7 +125,7 @@ export function Modal({
         ref={panelRef}
         className={`modal-panel${fullScreenOnMobile ? ' modal-panel--full-mobile' : ''}${
           isClosing ? ' modal-panel--closing' : ''
-        }`}
+        }${panelClassName ? ` ${panelClassName}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -127,6 +133,7 @@ export function Modal({
       >
         <header className="modal-header">
           <h2 className="modal-title">{title}</h2>
+          {headerAside}
           <button
             type="button"
             className="icon-button"

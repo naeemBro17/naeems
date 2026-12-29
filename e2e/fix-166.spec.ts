@@ -6,6 +6,7 @@ import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL } from './helpers/env';
 import { passwordSession, select, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
+import { useLiveShopReads } from './helpers/shopReadCache';
 
 // Fix 166: new design of four admin screens (Lots, New order, Home, Edit
 // brand). The receipt number's database rules run in e2e/sql/fix-166.sql
@@ -701,4 +702,145 @@ test('Home: Custom, All time and typed dates send the right dates; bad dates sho
     await page.getByTestId('home-period-month').click();
     await expect(page.getByTestId('home-period-back')).toBeVisible();
   }
+});
+
+/* ------------------------------------------------------------- Part D */
+
+interface BrandRow {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  logo_dark_url: string | null;
+  banner_image_url: string | null;
+  banner_video_url: string | null;
+  banner_youtube_url: string | null;
+  show_on_home: boolean;
+  display_order: number;
+}
+
+async function brandRows(): Promise<BrandRow[]> {
+  const res = await select<BrandRow[]>(
+    (admin as TestSession).accessToken,
+    'brands?select=id,name,slug,logo_url,logo_dark_url,banner_image_url,banner_video_url,banner_youtube_url,show_on_home,display_order&order=display_order'
+  );
+  return res.data ?? [];
+}
+
+/** Brand saves are answered by the test (nothing reaches the shop). */
+async function answerBrandSaves(page: Page, bodies: string[]): Promise<void> {
+  await page.route(/\/rest\/v1\/brands(\?|$)/, (route) => {
+    const method = route.request().method();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return route.fallback();
+    bodies.push(route.request().postData() ?? '');
+    const sent = route.request().postDataJSON() as Record<string, unknown>;
+    return reply(route, { id: '00000000-0000-4000-8000-0000001660ab', display_order: 1, ...sent });
+  });
+}
+
+async function openBrandEditor(page: Page, width: number, theme: 'dark' | 'light', name: string | null): Promise<void> {
+  await openAt(page, '/admin?tab=brands', width, theme);
+  await expect(page.locator('.adm-page-header__title')).toHaveText('Brands', { timeout: 30_000 });
+  if (name === null) await page.locator('.adm-page-header').getByRole('button', { name: 'Add brand' }).click();
+  else await page.locator('[data-testid="brand-row-admin"]').filter({ hasText: name }).first().locator('.adm-lrow__open').click();
+  await expect(page.locator('#bf-name')).toBeVisible({ timeout: 15_000 });
+}
+
+test('Edit brand / Add brand: every width and theme (frames), 1040px window, Cancel and Save always in view', async ({ page }) => {
+  test.setTimeout(600_000);
+  const rows = await brandRows();
+  const withLogo = rows.find((b) => b.logo_url && b.banner_image_url) ?? rows.find((b) => b.logo_url);
+  test.skip(!withLogo, 'No brand with a logo.');
+  await blockWrites(page);
+  for (const theme of THEMES) {
+    for (const width of WIDTHS) {
+      await openBrandEditor(page, width, theme, withLogo!.name);
+      const panel = page.locator('.modal-panel.n66-bmodal');
+      const box = await panel.boundingBox();
+      if (width >= 1100) expect(Math.round(box?.width ?? 0)).toBe(1040);
+      if (width < 768) expect(Math.round(box?.width ?? 0)).toBe(width);
+      await expect(page.getByTestId('brand-editor-meta')).toBeVisible();
+      await expect(page.locator('.n66-mf').getByRole('button', { name: 'Save' })).toBeInViewport();
+      expect(await noSideScroll(page), `no sideways scroll at ${width}`).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: join(FRAMES, `brand-edit-${width}-${theme}.png`) });
+      await page.keyboard.press('Escape');
+      await openBrandEditor(page, width, theme, null);
+      await page.screenshot({ path: join(FRAMES, `brand-add-${width}-${theme}.png`) });
+      await page.keyboard.press('Escape');
+    }
+  }
+});
+
+test('Edit brand: Save sends exactly the fields it sent before; the two notes show when they matter; YouTube / File switch', async ({ page }) => {
+  test.setTimeout(180_000);
+  const rows = await brandRows();
+  const brand = rows.find((b) => b.logo_url && !b.banner_youtube_url);
+  test.skip(!brand, 'No brand with a logo.');
+  const bodies: string[] = [];
+  await blockWrites(page);
+  await answerBrandSaves(page, bodies);
+  for (const width of [1366, 390]) {
+    bodies.splice(0);
+    await openBrandEditor(page, width, 'dark', brand!.name);
+    // The two notes: only when the name / link really change.
+    await expect(page.getByTestId('brand-link-note')).toHaveCount(0);
+    await page.locator('#bf-slug').fill(`${brand!.slug}-x`);
+    await expect(page.getByTestId('brand-link-note')).toHaveText('Links people already shared will stop working.');
+    await page.locator('#bf-slug').fill(brand!.slug);
+    await expect(page.getByTestId('brand-link-note')).toHaveCount(0);
+    // YouTube: the Video box holds the link and its message; File brings the box back.
+    await page.getByRole('radio', { name: 'YouTube' }).click();
+    await page.locator('#bf-youtube').fill('not a link');
+    await expect(page.locator('.n66-yt')).toContainText('That is not a YouTube link.');
+    await page.locator('#bf-youtube').fill('');
+    await page.getByRole('radio', { name: 'File' }).click();
+    await expect(page.getByTestId('brand-video-input')).toHaveCount(1);
+    // Save without changes: the same fields as before.
+    await page.locator('.n66-mf').getByRole('button', { name: 'Save' }).click();
+    await expect.poll(() => bodies.length, { timeout: 20_000 }).toBe(1);
+    const expected = {
+      name: brand!.name.trim(),
+      slug: brand!.slug,
+      logo_url: brand!.logo_url,
+      logo_dark_url: brand!.logo_dark_url,
+      banner_image_url: brand!.banner_image_url,
+      banner_video_url: brand!.banner_video_url,
+      banner_youtube_url: null,
+      show_on_home: brand!.show_on_home,
+    };
+    expect(bodies[0]).toBe(JSON.stringify(expected));
+  }
+});
+
+test('Add brand: Save sends exactly the fields it sent before', async ({ page }) => {
+  test.setTimeout(120_000);
+  const rows = await brandRows();
+  const bodies: string[] = [];
+  // The brand list (and so the next display order) as the live shop has it.
+  useLiveShopReads(page);
+  await blockWrites(page);
+  await answerBrandSaves(page, bodies);
+  await openBrandEditor(page, 1366, 'light', null);
+  await page.locator('#bf-name').fill('E2E F166 New Brand');
+  await expect(page.locator('#bf-slug')).toHaveValue('e2e-f166-new-brand');
+  await page.locator('.n66-mf').getByRole('button', { name: 'Add brand' }).click();
+  await expect.poll(() => bodies.length, { timeout: 20_000 }).toBe(1);
+  const expected = {
+    name: 'E2E F166 New Brand',
+    slug: 'e2e-f166-new-brand',
+    logo_url: null,
+    logo_dark_url: null,
+    banner_image_url: null,
+    banner_video_url: null,
+    banner_youtube_url: null,
+    show_on_home: false,
+  };
+  // The display order comes from the Brands list (code unchanged by Fix 166;
+  // see the report): every other field, in the same order, is exactly as before.
+  const sent = JSON.parse(bodies[0]) as Record<string, unknown>;
+  expect(Number.isInteger(sent.display_order)).toBe(true);
+  delete sent.display_order;
+  expect(JSON.stringify(sent)).toBe(JSON.stringify(expected));
+  expect(Object.keys(JSON.parse(bodies[0]) as Record<string, unknown>).pop()).toBe('display_order');
+  expect(rows.length).toBeGreaterThan(0);
 });

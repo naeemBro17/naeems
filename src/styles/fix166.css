@@ -618,3 +618,86 @@
 .n66.n66-home .n66-money .hd-money__total { position:static; display:block; margin:0; }
 .n66.n66-home .hd-sum { grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); }
 .n66.n66-home .hd-card__head.n66-h { justify-content:flex-start; flex-wrap:wrap; }
+
+/* ====================================================== PART D: Edit brand */
+.modal-panel.n66-bmodal { max-width:1040px; width:calc(100% - 32px); background:var(--n-card); border:1px solid var(--n-on); border-radius:22px; overflow:hidden; color:var(--n-ink); }
+.n66-bmodal .modal-header { display:flex; align-items:center; gap:12px; padding:17px 24px; border-bottom:1px solid var(--n-line); margin:0; }
+.n66-bmodal .modal-title { font-size:19px; font-weight:800; margin:0; color:var(--n-ink); }
+.n66-bmodal .modal-header .icon-button { margin-left:auto; color:var(--n-mut2); }
+.n66-bmodal .n66-mh__m { color:var(--n-mut); font-size:12.5px; }
+.n66-bmodal .modal-body { padding:0; overflow-y:auto; display:flex; flex-direction:column; min-height:0; flex:1 1 auto; }
+.n66.n66-brand { display:flex; flex-direction:column; min-height:100%; margin:0; gap:0; }
+.n66.n66-brand .n66-mb0 { padding:18px 24px 20px; flex:1 1 auto; }
+.n66.n66-brand .form-field { margin:0; }
+.n66.n66-brand .form-label { display:block; font-size:11.5px; font-weight:700; color:var(--n-mut); margin:0 0 5px; }
+.n66.n66-brand .form-input { height:42px; border:1.5px solid var(--n-fline); border-radius:11px; background:var(--n-field); color:var(--n-ink); font:inherit; font-weight:600; font-size:14px; padding:0 12px; width:100%; }
+.n66.n66-brand .form-helper { font-size:12px; color:var(--n-warnink); margin:6px 0 0; }
+.n66.n66-brand .form-error { font-size:12.5px; color:var(--n-red); margin:6px 0 0; }
+.n66.n66-brand .n66-r3 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) 190px; gap:14px; align-items:start; }
+.n66.n66-brand .n66-linkf { display:flex; align-items:center; height:42px; border:1.5px solid var(--n-fline); border-radius:11px; background:var(--n-field); padding:0 12px; min-width:0; }
+.n66.n66-brand .n66-linkf--bad { border-color:var(--n-red); }
+.n66.n66-brand .n66-linkf .n66-dim { white-space:nowrap; font-size:14px; flex:none; }
+.n66.n66-brand .n66-linkf__in { flex:1 1 auto; min-width:40px; border:0; background:transparent; color:var(--n-ink); font:inherit; font-weight:600; font-size:14px; outline:none; padding:0; height:100%; }
+.n66.n66-brand .n66-sw0 { height:42px; border:1px solid var(--n-edge); border-radius:11px; display:flex; align-items:center; justify-content:space-between; padding:0 12px; font-weight:600; font-size:13.5px; color:var(--n-ink); }
+.n66.n66-brand .n66-short { display:none; }
+.n66.n66-brand .n66-tt { display:flex; align-items:baseline; gap:10px; margin:19px 0 9px; flex-wrap:wrap; }
+.n66.n66-brand .n66-tt h3 { font-size:14.5px; font-weight:800; margin:0; color:var(--n-ink); }
+.n66.n66-brand .n66-tt > span { font-size:12px; color:var(--n-mut); }
+.n66.n66-brand .n66-tt--seg { align-items:center; }
+.n66.n66-brand .n66-segm { margin-left:auto; display:inline-flex; border:1px solid var(--n-edge); border-radius:9px; padding:3px; background:var(--n-card); }
+.n66.n66-brand .n66-segm button { padding:5px 11px; border-radius:7px; font-size:11.5px; color:var(--n-mut); font-weight:600; background:transparent; border:0; cursor:pointer; min-height:28px; }
+.n66.n66-brand .n66-segm button.n66-on { background:var(--n-on); color:var(--n-ink); font-weight:700; }
+.n66.n66-brand .n66-pp { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+.n66.n66-brand .n66-md2 { border:1px solid var(--n-on); border-radius:14px; overflow:hidden; background:var(--n-bg); min-width:0; }
+.n66.n66-brand .n66-md2 .file-drop { display:block; border:0; border-radius:0; padding:0; margin:0; background:none; }
+.n66.n66-brand .n66-pic { height:150px; display:flex; align-items:center; justify-content:center; position:relative; padding:0; border:0; border-radius:0; background:transparent; overflow:hidden; }
+.n66.n66-brand .n66-pic > img, .n66.n66-brand .n66-pic > video { width:100%; height:100%; object-fit:cover; border-radius:0; }
+.n66.n66-brand .n66-pic > span:not(.adm-media-field__busy):not(.n66-emp) { display:flex; width:100%; height:100%; }
+.n66.n66-brand .n66-pic .brand-card { width:100%; height:100%; border-radius:0; margin:0; min-height:0; box-shadow:none; border:0; }
+.n66.n66-brand .n66-emp { border:1.5px dashed var(--n-edge); border-radius:11px; margin:10px; align-self:stretch; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:var(--n-ink2); gap:3px; text-align:center; }
+.n66.n66-brand .n66-emp small { font-weight:500; font-size:11.5px; color:var(--n-mut); }
+.n66.n66-brand .n66-cp2 { display:flex; align-items:center; gap:8px; padding:9px 12px; border-top:1px solid var(--n-line); font-size:13px; font-weight:700; color:var(--n-ink); margin:0; }
+.n66.n66-brand .n66-cp2__note { font-size:11.5px; font-weight:500; color:var(--n-mut); }
+.n66.n66-brand .n66-cp2__sp { margin-left:auto; }
+.n66.n66-brand .n66-b1 { position:relative; border:1px solid var(--n-edge); border-radius:9px; padding:5px 11px; font-size:12px; font-weight:700; background:transparent; color:var(--n-ink); cursor:pointer; display:inline-flex; align-items:center; min-height:28px; }
+.n66.n66-brand .n66-b1--x { color:var(--n-red); padding:5px 8px; }
+.n66.n66-brand .n66-md2 > .form-error, .n66.n66-brand .n66-md2 > .form-helper { padding:0 12px 9px; }
+.n66.n66-brand .n66-yt__box { flex-direction:column; align-items:stretch; justify-content:center; padding:14px; gap:0; }
+.n66.n66-brand .n66-del { color:var(--n-red); font-weight:700; font-size:13.5px; background:none; border:0; cursor:pointer; padding:8px 0; }
+.n66.n66-brand .n66-del-phone { display:none; }
+.n66.n66-brand .n66-mf { position:sticky; bottom:0; display:flex; align-items:center; gap:10px; padding:14px 24px; border-top:1px solid var(--n-line); background:var(--n-side); margin:0; z-index:2; }
+.n66.n66-brand .n66-mf__btn { padding:11px 22px; font-size:14px; min-height:44px; justify-content:center; }
+.n66.n66-brand .adm-switch { flex:none; }
+@media (max-width: 767px) {
+  .modal-panel.n66-bmodal { width:100%; max-width:none; border-radius:0; border:0; }
+  .n66-bmodal .modal-header { padding:14px; }
+  .n66-bmodal .n66-mh__upd { display:none; }
+  .n66.n66-brand .n66-mb0 { padding:12px 14px 16px; }
+  .n66.n66-brand .n66-r3 { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:9px; }
+  .n66.n66-brand .n66-r3__link { grid-column:1 / -1; grid-row:2; }
+  .n66.n66-brand .n66-r3__home { grid-column:2; grid-row:1; }
+  .n66.n66-brand .form-input, .n66.n66-brand .n66-linkf__in, .n66.n66-brand .n66-linkf .n66-dim { font-size:16px; }
+  .n66.n66-brand .form-input, .n66.n66-brand .n66-linkf, .n66.n66-brand .n66-sw0 { height:40px; }
+  .n66.n66-brand .n66-long { display:none; }
+  .n66.n66-brand .n66-short { display:inline; }
+  .n66.n66-brand .n66-tt { margin:13px 0 7px; }
+  .n66.n66-brand .n66-tt > span { font-size:11.5px; }
+  .n66.n66-brand .n66-pp { gap:9px; }
+  .n66.n66-brand .n66-pic { height:98px; }
+  .n66.n66-brand .n66-cp2 { padding:7px 8px; font-size:12px; gap:5px; }
+  .n66.n66-brand .n66-b1 { padding:4px 8px; font-size:11.5px; }
+  .n66.n66-brand .n66-b1::before, .n66.n66-brand .n66-segm button::before { content:""; position:absolute; inset:-6px; }
+  .n66.n66-brand .n66-segm button { position:relative; }
+  .n66.n66-brand .n66-emp { margin:7px; font-size:12px; padding:2px; }
+  .n66.n66-brand .n66-emp small { font-size:10.5px; line-height:1.25; }
+  .n66.n66-brand .n66-del-phone { display:block; text-align:center; margin-top:17px; }
+  .n66.n66-brand .n66-del-pc { display:none; }
+  .n66.n66-brand .n66-mf { padding:12px 14px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .n66.n66-brand .n66-mf__btn { flex:1; }
+  .n66.n66-brand .n66-mf .n66-cp2__sp { display:none; }
+}
+.adm .modal-panel.modal-panel--full-mobile.n66-bmodal, .modal-panel.modal-panel--full-mobile.n66-bmodal { max-width:1040px; }
+@media (max-width: 767px) { .adm .modal-panel.modal-panel--full-mobile.n66-bmodal, .modal-panel.modal-panel--full-mobile.n66-bmodal { max-width:none; } }
+.n66.n66-brand .n66-md2 .file-drop { position:relative; }
+.n66.n66-brand .n66-md2 .file-drop__hint { position:absolute; left:0; right:0; bottom:4px; margin:0; padding:0; font-size:11px; color:var(--n-mut); justify-content:center; pointer-events:none; background:none; border:0; min-height:0; }
+.n66.n66-brand .n66-md2 .file-drop__hint svg { width:12px; height:12px; }
