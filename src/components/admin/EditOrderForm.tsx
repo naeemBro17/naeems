@@ -79,7 +79,7 @@ const emptyErrors = {};
 export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAddPayment, onUnchanged, onSaved }: EditOrderFormProps) {
   const { showToast } = useToast();
   const { stockFor } = useSellableOptions();
-  const { settings, products, adminVariantsFor, refetch: refetchProducts } = useProducts();
+  const { settings, products, adminVariantsFor, refreshProducts } = useProducts();
   // Batch 39: while Inventory mode is On the database checks stock in lots
   // and asks "sell anyway?"; the shop's number is not the limit here.
   const inventoryOn = settings.inventory_mode === 'true';
@@ -346,7 +346,11 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
     }
     setIsSaving(false);
     showToast('Order updated');
-    await refetchProducts();
+    // Fix 165: only the stock of the products that were or are on this
+    // order changed: those are read again, quietly (not the whole product
+    // list, and the return to the order page does not wait for it).
+    const touched = [...order.items.map((i) => i.product_id), ...draft.items.map((i) => i.productId)];
+    void refreshProducts(touched.filter((id): id is string => typeof id === 'string'));
     await onSaved();
   };
 

@@ -59,7 +59,7 @@ import { PayoutPage } from '../components/admin/pages/PayoutPage';
 import { MergeReviewPage } from '../components/admin/kaarbar/merge/MergeReviewPage';
 import { JoinCustomerPage } from '../components/admin/pages/JoinCustomerPage';
 import { MergeReceiptPage, OldReceiptPage } from '../components/admin/kaarbar/merge/MergeReceiptPage';
-import { goBackFromSubPage } from '../components/admin/pages/subPageBack';
+import { goBackFromSubPage, type SubPageState } from '../components/admin/pages/subPageBack';
 import {
   adminPath,
   canOpenSubPage,
@@ -180,15 +180,25 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
     }
   }, [canViewWholesalers]);
 
+  // Batch 51: the Shopping list — its count is the badge, Home's tile and
+  // the list page. Read again whenever the orders are. Fix 165: at the same
+  // time as the orders (it was read once on opening and again when the
+  // orders arrived: twice for one screen).
+  const [shopping, setShopping] = useState<ShoppingLoad | null>(null);
+  const loadShopping = useCallback(async () => {
+    if (!canViewOrders) return;
+    setShopping(await fetchShoppingList());
+  }, [canViewOrders]);
+
   // Loaded once here and passed down to OrdersTab, and re-run after any
   // change so both the list and the "to confirm" badge stay in sync.
   const loadOrders = useCallback(async () => {
     if (!canViewOrders) return;
     ordersFetchedAt.current = Date.now();
-    const fresh = await fetchAllOrders();
+    const [fresh] = await Promise.all([fetchAllOrders(), loadShopping()]);
     setOrders(fresh);
     if (ordersCopyKey) writeSwr<Order[]>(ordersCopyKey, fresh);
-  }, [canViewOrders, ordersCopyKey]);
+  }, [canViewOrders, ordersCopyKey, loadShopping]);
 
   // Batch 62: back in the app after more than 60 seconds: the orders again.
   useEffect(() => {
@@ -200,16 +210,6 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
     return () => document.removeEventListener('visibilitychange', onReturn);
   }, [loadOrders]);
 
-  // Batch 51: the Shopping list — its count is the badge, Home's tile and
-  // the list page. Read again whenever the orders are.
-  const [shopping, setShopping] = useState<ShoppingLoad | null>(null);
-  const loadShopping = useCallback(async () => {
-    if (!canViewOrders) return;
-    setShopping(await fetchShoppingList());
-  }, [canViewOrders]);
-  useEffect(() => {
-    void loadShopping();
-  }, [loadShopping, orders]);
   const shoppingCount = shopping?.kind === 'ready' ? shopping.rows.length : 0;
 
   useEffect(() => {
@@ -242,6 +242,14 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
    *  ?order= link into the order's own page (Batch 35). */
   const openOrder = useCallback(
     (orderId: string) => leave(() => navigate(`/admin?tab=orders&order=${encodeURIComponent(orderId)}`, { replace: true })),
+    [leave, navigate]
+  );
+  /** Fix 165: after Edit order, straight to the order's own page (not
+   *  through the Orders list, which built the whole admin screen twice and
+   *  read everything twice). Same place in the history as before. */
+  const backToOrder = useCallback(
+    (orderId: string, orderNumber: string) =>
+      leave(() => navigate(adminPath.order(orderNumber), { replace: true, state: { orderId } satisfies SubPageState })),
     [leave, navigate]
   );
   const back = useCallback(() => requestLeave(onBack), [requestLeave, onBack]);
@@ -298,7 +306,7 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
           <OrderPage key={sub.orderNumber} orderNumber={sub.orderNumber} onBack={back} onChanged={() => void loadOrders()} />
         )}
         {sub?.kind === 'edit-order' && (
-          <EditOrderPage key={sub.orderNumber} orderNumber={sub.orderNumber} onBack={back} onDone={openOrder} />
+          <EditOrderPage key={sub.orderNumber} orderNumber={sub.orderNumber} onBack={back} onDone={backToOrder} />
         )}
         {(sub?.kind === 'new-product' || sub?.kind === 'edit-product') && (
           <ProductEditPage

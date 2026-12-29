@@ -118,9 +118,12 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
   // Fix 164: lines of Inventory → Stock check that a gap can hide behind
   // (sold units in no lot and not waiting; shop stock ≠ lots). Read only;
   // nothing shows until Naeem has run migration-099 or when it is empty.
+  // Fix 165: it starts only after Home's own first load has finished, so it
+  // never competes with the numbers Home is waiting for.
   const [stockGaps, setStockGaps] = useState(0);
+  const [homeLoaded, setHomeLoaded] = useState(false);
   useEffect(() => {
-    if (!canSeeCosts) return;
+    if (!canSeeCosts || !homeLoaded) return;
     let alive = true;
     void fetchStockGaps().then((answer) => {
       if (alive) setStockGaps(answer.kind === 'ready' ? answer.data.length : 0);
@@ -128,7 +131,7 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
     return () => {
       alive = false;
     };
-  }, [canSeeCosts, moneyTick]);
+  }, [canSeeCosts, moneyTick, homeLoaded]);
 
   const load = useCallback(async () => {
     const [result, customers, unpaid, waiting] = await Promise.all([
@@ -148,6 +151,7 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
     setError(result.error);
     setDue(dueNow);
     setIsLoading(false);
+    setHomeLoaded(true);
     if (homeKey && !result.error) writeSwr<HomeCopy>(homeKey, { data: result.data, due: dueNow, unpaidCount: unpaidNow, walletWaiting: waiting });
   }, [canSeeCustomers, canSeeCosts, hideTests, homeKey]);
 

@@ -38,6 +38,10 @@ interface ProductContextValue {
   loadFailed: boolean;
   /** Re-fetch everything from Supabase (call after any admin change). */
   refetch: () => Promise<void>;
+  /** Fix 165: re-read only these products and their options (after an
+   *  order save changed their stock) and update just those entries. Runs
+   *  quietly; on any failure nothing changes. */
+  refreshProducts: (productIds: readonly string[]) => Promise<void>;
   /** Optimistically patch one product in local state (no network call). */
   patchProductLocal: (id: string, patch: Partial<ProductListItem>) => void;
   /** Region/size variants of one product the SHOP shows, in display order
@@ -353,26 +357,28 @@ export function ProductProvider({ children }: { children: ReactNode }) {
   const shownShopRef = useRef('');
   const shownVariantsRef = useRef('');
 
+  // All product reads go through products_view (never the base table).
+  // Viewers/wholesalers only see active products; admins need all of them.
+  // The view runs with owner privileges and bypasses the base table's RLS
+  // row filter, so the active-only filter is applied here in the query.
+  // Fix 73.1: the slim column list (no long text). A database that
+  // lacks one of the named columns falls back to every column.
+  // Fix 165: ids = only those products (null = all).
+  const listQuery = useCallback(async (ids: readonly string[] | null) => {
+    const productQuery = (select: string) => {
+      const all = supabase.from(PRODUCTS_VIEW).select(select).order('name', { ascending: true });
+      const query = ids === null ? all : all.in('id', [...ids]);
+      return isAdminRef.current ? query : query.eq('is_active', true);
+    };
+    const res = await productQuery(PRODUCT_LIST_SELECT);
+    return isMissingColumnError(res.error) ? productQuery(PRODUCT_SELECT) : res;
+  }, []);
+
   const fetchData = useCallback(async () => {
     setLoadFailed(false);
     try {
-      // All product reads go through products_view (never the base table).
-      // Viewers/wholesalers only see active products; admins need all of them.
-      // The view runs with owner privileges and bypasses the base table's RLS
-      // row filter, so the active-only filter is applied here in the query.
-      // Fix 73.1: the slim column list (no long text). A database that
-      // lacks one of the named columns falls back to every column.
-      const productQuery = (select: string) => {
-        const query = supabase.from(PRODUCTS_VIEW).select(select).order('name', { ascending: true });
-        return isAdminRef.current ? query : query.eq('is_active', true);
-      };
-      const listQuery = async () => {
-        const res = await productQuery(PRODUCT_LIST_SELECT);
-        return isMissingColumnError(res.error) ? productQuery(PRODUCT_SELECT) : res;
-      };
-
       const [productRes, categoryRes, settingsRes, brandRes] = await Promise.all([
-        listQuery(),
+        listQuery(null),
         supabase.from('categories').select('*').order('name', { ascending: true }),
         supabase.from('app_settings').select('key, value'),
         supabase.from(BRANDS_TABLE).select(BRAND_SELECT),
@@ -418,7 +424,7 @@ export function ProductProvider({ children }: { children: ReactNode }) {
         setLoadFailed(true);
       }
     }
-  }, []);
+  }, [listQuery]);
 
   // Variants are non-critical and fetched apart from the product batch: a
   // missing view (migration-013 not run) must not take the catalog down.
@@ -446,6 +452,45 @@ export function ProductProvider({ children }: { children: ReactNode }) {
   const refetch = useCallback(async () => {
     await Promise.all([fetchData(), reloadVariants()]);
   }, [fetchData, reloadVariants]);
+
+  // Fix 165: an order save changes the stock of the order's products only,
+  // so only those rows (and their options) are read again — not the whole
+  // list, categories, brands and settings. A product the read no longer
+  // returns (deleted, or hidden for a non-admin) leaves the list, as a full
+  // reload would do. Any failure leaves everything as it was.
+  const refreshProducts = useCallback(
+    async (productIds: readonly string[]) => {
+      const ids = [...new Set(productIds)];
+      if (ids.length === 0) return;
+      const [productRes, variantRes] = await Promise.all([listQuery(ids), fetchVariantRows(ids)]);
+      if (productRes.error || variantRes.error) return;
+      const fresh = new Map(((productRes.data ?? []) as unknown as ProductListItem[]).map((p) => [p.id, p]));
+      const asked = new Set(ids);
+      // The screen no longer matches the last full read: the next one always draws.
+      shownShopRef.current = '';
+      shownVariantsRef.current = '';
+      setProducts((prev) => {
+        const next: ProductListItem[] = [];
+        for (const p of prev) {
+          if (!asked.has(p.id)) next.push(p);
+          else {
+            const row = fresh.get(p.id);
+            if (row) next.push(row);
+          }
+        }
+        const known = new Set(prev.map((p) => p.id));
+        const added = [...fresh.values()].filter((p) => !known.has(p.id));
+        return added.length === 0 ? next : [...next, ...added].sort((a, b) => a.name.localeCompare(b.name));
+      });
+      setVariantsByProduct((prev) => {
+        const next = new Map(prev);
+        for (const id of ids) next.delete(id);
+        for (const [id, list] of groupVariants(variantRes.rows)) next.set(id, list);
+        return next;
+      });
+    },
+    [listQuery]
+  );
 
   // Initial load + reload whenever auth changes. Admins see inactive rows; any
   // login/logout also changes whether products_view returns wholesale_price, so
@@ -555,6 +600,7 @@ export function ProductProvider({ children }: { children: ReactNode }) {
         isOffline,
         loadFailed,
         refetch,
+        refreshProducts,
         patchProductLocal,
         variantsFor,
         adminVariantsFor,
