@@ -5,6 +5,14 @@ import type { SellableOption, SellableProduct } from '../../lib/manualOrderSearc
 import { stockLine } from '../../lib/newOrderLook';
 import { AdminIcon } from './ui/AdminIcon';
 import type { ListKeyboard } from './useListKeyboard';
+import { useOwedStock } from './OwedStock';
+import { packKey } from '../../lib/inventory/api';
+import { pickerMinusText } from '../../lib/inventory/netStock';
+
+/** Fix 164: "−3 pcs" for an option sold without stock (staff with "View
+ *  profit & costs", Inventory mode On), else null. */
+type MinusFor = (option: SellableOption) => string | null;
+const NO_MINUS: MinusFor = () => null;
 
 /** Batch 63: the neutral tile's bottle outline when a product has no photo. */
 export function BottleIcon() {
@@ -26,9 +34,11 @@ function PhotoRow({
   selected = false,
   f96 = false,
   added = 0,
+  minusFor = NO_MINUS,
 }: {
   group: SellableProduct;
   onTap: () => void;
+  minusFor?: MinusFor;
   /** Batch 64: set when the list has arrow keys (a listbox row). */
   optionId?: string;
   selected?: boolean;
@@ -39,7 +49,8 @@ function PhotoRow({
   const single = group.options.length === 1 ? group.options[0] : null;
   const thumb = single ? single.thumbUrl : (group.options[0]?.thumbUrl ?? null);
   const stock = single ? stockLine(single.stockQuantity) : null;
-  const isOut = stock?.tone === 'out';
+  const minus = single ? minusFor(single) : null;
+  const isOut = stock?.tone === 'out' && minus === null;
   if (f96) {
     return (
       <button
@@ -56,10 +67,16 @@ function PhotoRow({
           <span className="f96-res-name">{single ? single.label : group.name}</span>
           <span className="f96-res-sub">
             {single ? (
-              stock && (
-                <span className={isOut ? 'f96-stock-out' : 'f96-stock-ok'} data-testid="manual-product-stock">
-                  {stock.text}
+              minus ? (
+                <span className="adm-picker-minus" data-testid="manual-product-stock">
+                  {minus}
                 </span>
+              ) : (
+                stock && (
+                  <span className={isOut ? 'f96-stock-out' : 'f96-stock-ok'} data-testid="manual-product-stock">
+                    {stock.text}
+                  </span>
+                )
               )
             ) : (
               `${group.options.length} sizes · from ${formatTaka(Math.min(...group.options.map((o) => o.listPrice)))}`
@@ -95,10 +112,16 @@ function PhotoRow({
       <span className="nord-res__main">
         <span className="nord-res__name">{single ? single.label : group.name}</span>
         {single ? (
-          stock && (
+          minus ? (
             <span className="nord-res__sub" data-testid="manual-product-stock">
-              {stock.tone === 'normal' ? stock.text : <span className={stock.tone === 'low' ? 'is-low' : 'is-out'}>{stock.text}</span>}
+              <span className="adm-picker-minus">{minus}</span>
             </span>
+          ) : (
+            stock && (
+              <span className="nord-res__sub" data-testid="manual-product-stock">
+                {stock.tone === 'normal' ? stock.text : <span className={stock.tone === 'low' ? 'is-low' : 'is-out'}>{stock.text}</span>}
+              </span>
+            )
           )
         ) : (
           <span className="nord-res__sub">
@@ -150,6 +173,10 @@ export function ProductResults({
 }) {
   const [picking, setPicking] = useState<SellableProduct | null>(null);
   const keys = photos ? keyboard : undefined;
+  // Fix 164: the same minus stock as the Products list (read once).
+  const { owed, inventoryOn } = useOwedStock();
+  const minusFor: MinusFor = (o) =>
+    owed.size === 0 ? null : pickerMinusText(o.stockQuantity, owed.get(packKey(o.productId, o.variantId)), inventoryOn);
   const tap = (group: SellableProduct) => (group.options.length === 1 ? onAdd(group.options[0], 1) : setPicking(group));
   if (keys) {
     keys.pickRef.current = (index) => {
@@ -181,6 +208,7 @@ export function ProductResults({
                   selected={keys !== undefined && keys.active === index}
                   f96={f96}
                   added={addedCount ? addedCount(group) : 0}
+                  minusFor={minusFor}
                 />
               ) : (
               <button
@@ -193,7 +221,7 @@ export function ProductResults({
                   {group.options.length === 1 ? group.options[0].label : group.name}
                   <span className="picker-sheet__row-sub">
                     {group.options.length === 1
-                      ? `${formatTaka(group.options[0].listPrice)}${group.options[0].stockQuantity !== null ? ` · stock ${group.options[0].stockQuantity}` : ''}`
+                      ? `${formatTaka(group.options[0].listPrice)}${group.options[0].stockQuantity !== null ? ` · stock ${minusFor(group.options[0]) ?? group.options[0].stockQuantity}` : ''}`
                       : `${group.options.length} sizes · from ${formatTaka(Math.min(...group.options.map((o) => o.listPrice)))}`}
                   </span>
                 </span>
@@ -205,6 +233,7 @@ export function ProductResults({
       )}
       <ManualOptionPicker
         product={picking}
+        minusFor={minusFor}
         onClose={() => setPicking(null)}
         onAdd={(option, quantity) => {
           onAdd(option, quantity);
@@ -221,9 +250,12 @@ export function ManualOptionPicker({
   product,
   onClose,
   onAdd,
+  minusFor = NO_MINUS,
 }: {
   product: SellableProduct | null;
   onClose: () => void;
+  /** Fix 164: each option's own minus stock ("−2 pcs"). */
+  minusFor?: MinusFor;
   onAdd: (option: SellableOption, quantity: number) => void;
 }) {
   const [pickKey, setPickKey] = useState<string | null>(null);
@@ -241,6 +273,7 @@ export function ManualOptionPicker({
           <p className="manual-pick__title">{product.name}</p>
           <ul className="manual-pick__list" role="radiogroup" aria-label="Size">
             {product.options.map((o) => {
+              const minus = minusFor(o);
               const soldOut = o.stockQuantity !== null && o.stockQuantity <= 0;
               return (
                 <li key={o.key}>
@@ -254,7 +287,18 @@ export function ManualOptionPicker({
                   >
                     <span className="manual-pick__name">{o.variantLabel ?? 'Own size'}</span>
                     <span className="manual-pick__meta">
-                      {formatTaka(o.listPrice)} · {o.stockQuantity === null ? 'stock not counted' : soldOut ? 'Sold out' : `stock ${o.stockQuantity}`}
+                      {formatTaka(o.listPrice)} ·{' '}
+                      {minus ? (
+                        <span className="adm-picker-minus" data-testid="manual-option-minus">
+                          stock {minus}
+                        </span>
+                      ) : o.stockQuantity === null ? (
+                        'stock not counted'
+                      ) : soldOut ? (
+                        'Sold out'
+                      ) : (
+                        `stock ${o.stockQuantity}`
+                      )}
                     </span>
                   </button>
                 </li>

@@ -1,0 +1,453 @@
+FIX 164 - STOCK MUST BE RIGHT IN EVERY WAY: EVERY PATH TESTED, ONE DEFECT
+FIXED, A PERMANENT CHECK ADDED
+Version 1.164.0 - branch fix/fix-164-stock-end-to-end (from main)
+29 Dec 2026
+
+FIRST CHECKS
+- Fix 158, 160 and 161 are merged on main (e2e/fix-161.spec.ts is there).
+- I read reports/fix-156, 158, 159, 160 and 162. Fix 163 was never run
+  (no branch), so this batch answers its question (lines without a lot).
+- Before replacing any database function I read its LIVE text
+  (pg_get_functiondef). The live text was the starting point.
+- Nothing in the live shop was written. Every database test ran in one
+  transaction that was always rolled back. money_position() was never
+  called. Inventory mode was never switched (inside the tests only, the
+  "is it On?" check was made to answer No, as in Fix 158).
+- The stash "fix-156 branch: ..." and the old pictures / PDFs / sitemap.xml
+  in git status were not touched and not committed.
+
+
+======================================================================
+1. WHAT I BUILT AND FIXED
+======================================================================
+
+THE SHORT ANSWER
+I tested every way stock can move: 633 checks, each followed by six
+"is the stock right?" checks. Almost everything already works, including
+Edit order on pending, confirmed, shipped and DELIVERED orders and your
+"remove one product, add another" swap. Only two things were wrong, and
+both are fixed by one SQL update (section 2):
+  1. Removing a lot row that has sales (Edit lot, the small x), or
+     deleting a lot that has sales, cut those sales loose. Their units
+     were then in no lot and not waiting, so the site counted them as
+     still on the shelf. THIS IS WHAT HAPPENED TO NM-10554.
+  2. Saving a lot while Inventory mode is Off still gave stock to waiting
+     orders. (Your mode is On, so this never happened in your shop.)
+
+NM-10554 - WHAT REALLY HAPPENED
+- 18 Dec: order entered. CeraVe Foaming taken from L-016. Dr.Althea had no
+  stock and waited.
+- 25 Dec 18:19: Edit order, Foaming removed, CeraVe Hydrating Travel 87mL
+  added. This worked perfectly: Foaming went back into L-016 and Hydrating
+  was taken from L-028.
+- 26 Dec: L-030 arrived and filled the Dr.Althea line. Correct.
+- 28 Dec 16:52: you edited L-028 and removed the Hydrating row (it was a
+  copy of the L-027 bill). That row held NM-10554's bottle. Removing it cut
+  the link: the sale kept its cost (980.02) but its bottle was now in no
+  lot. So the site shows 1 Hydrating that is not on the shelf.
+- So the swap edit did not cause it. The removed copy row did. My test
+  "S6 lots NM-10554 replay" repeats these exact steps and shows the same
+  result before the fix. With the fix, the sale takes its bottle again
+  from the newest lot that has one, and the site shows 0.
+
+PART A - the scenario test (e2e/sql/fix-164.sql, run by e2e/fix-164.spec.ts)
+One rolled-back transaction with made-up products (plain, with options,
+and counted in ml), lots, customers and orders. It even replaces the order
+number maker inside the transaction, so no real NM- number is used up.
+After EVERY step it checks:
+  I1 site stock = whole packs left in lots
+  I2 every order line: units from lots + units waiting = its quantity
+     (no gap)
+  I3 every line has a stored cost that follows its lot (or the buying
+     price while waiting)
+  I4 no lot row below 0 or above what came in; it matches its movements
+  I5 an untouched control order: profit and paid / due exactly the same
+     to the paisa
+  I6 every stock movement matches an order or a lot (no orphans)
+Result: before the fix 22 checks failed, all from the two defects above.
+After the fix, 633 of 633 passed. I5 (the control order's money) never
+moved in any step. The full table is in section 4.
+
+PART C - the fix (supabase/migration-099-fix164-lot-row-removed-keeps-sales.sql)
+- When a lot row with sales is removed, or its lot is deleted, every order
+  that still holds units from it takes them again from the product's other
+  lots, exactly like a sale does (earliest expiry first). If no lot has
+  any, the rest becomes a "sold without stock" line, like a sale made
+  anyway. The order log says so. Only while Inventory mode is On.
+- Waiting orders are filled only while Inventory mode is On.
+- Running the SQL changes NO existing order, cost, lot or stock number. I
+  proved this with a dry run on the live database (rolled back): the
+  fingerprint of every order cost, lot row, sale link, waiting line and
+  stock number was identical before and after. It does not repair
+  NM-10554 by itself (see section 4 for the one Edit order that does).
+- "Attach old sale to stock" (Fix 162 design): NOT built. Fix 162 found
+  that every old sale left the house before your opening count, so the
+  button would be wrong almost every time. That is not "clearly safe".
+
+PART D - the permanent check
+- Inventory > Stock check now starts with a new list, "Sold, but in no lot
+  and not waiting": order number, product, missing units and status.
+  Tapping a line opens the order. It is grey and neutral: no orange, no
+  red, no emoji. Only staff with "View profit & costs" see it. The
+  existing "shop stock differs" lines stay below, as before.
+- Home > Needs attention shows "N Stock check lines to look at" only when
+  that list (or a "shop stock differs" line) is not empty, in the same
+  style as the other rows. Tapping it opens Stock check.
+- Today it will show exactly one line: NM-10554, CeraVe Hydrating, 1 pcs
+  missing. It disappears after the repair in section 4.
+- It needs the SQL in section 2 (a new read-only function). Until you run
+  it, nothing new shows and nothing breaks.
+- Order page: a confirmed order that holds goods from lots on one line
+  while another line is still waiting now shows a small grey line, "Goods
+  for this order are set aside". It uses data the page already loads.
+
+PART E - why editing an order feels slow: plain answer in section 4.
+
+PART F - minus stock and option stock in the staff product pickers
+- New order, Edit order, the combo editor and the campaign editor share
+  one product search. A product sold without stock now shows "−3 pcs" in
+  near-black bold instead of "Out of stock". This is the same number and
+  the same rule as the Products list (Fix 160's helper, no second
+  formula).
+- Size picker: every option is on its own row with its own stock
+  ("stock 4", or "stock −2 pcs"). The product's own size keeps its own
+  stock.
+- Inventory > New lot / Edit lot, "Search product to add": each result now
+  shows its stock too ("stock 3" or "stock −2 pcs").
+- Staff only (View profit & costs, Inventory mode On). Customers never see
+  stock numbers. No new SQL: it uses the same small read as the Products
+  list.
+- Checked with frame captures at 360 px: one or two lines per row, no
+  sideways scroll, no orange. The captures were not committed.
+
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+Open the Supabase SQL Editor. Copy the WHOLE file
+  supabase/migration-099-fix164-lot-row-removed-keeps-sales.sql
+paste it and press Run. The last line shows "Fix 164 update done". It is
+safe to run twice. It changes no table and no data. It only replaces
+three database functions and adds two new ones (one only reads).
+To undo: supabase/migration-099-fix164-lot-row-removed-keeps-sales-undo.sql
+
+(The file is about 340 lines, too long to copy here safely from a phone
+screen. Open it on GitHub in the branch fix/fix-164-stock-end-to-end, tap
+"Raw", select all, copy, paste into the SQL Editor.)
+
+What it contains, in order:
+  1. inventory_take_units(item, units, order number, rows to skip): new,
+     the same code a sale uses, able to leave out the rows being removed.
+  2. inventory_take_units(item, units, order number): now just calls 1.
+     Every sale, edit and reopen works exactly as before.
+  3. inventory_unlink_lot_items(rows): after cutting the link, the sale
+     takes its units again from the other lots, or waits.
+  4. inventory_fill_shortfalls(lot, product, skip order): does nothing
+     while Inventory mode is Off. Otherwise word for word the same.
+  5. inventory_stock_gaps(): new, read only, for Stock check and Home.
+
+After running it, check: Admin > Inventory > Stock check opens, and its
+first list shows NM-10554 (until you do the repair in section 4).
+
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+- Two customers ordering the last unit at the same moment (scenario 8):
+  a real two-connection test needs saved (committed) rows, and the rule
+  says never write to the live shop. So I tested it one after the other
+  (the second order waits or is refused, never minus, never taken twice),
+  and I read the locking. A sale locks the lot rows it takes from (FOR
+  UPDATE). A second sale at the same moment waits for the first. When it
+  goes on, it re-reads the rows and skips the ones now empty, so it waits
+  or is refused. The older Batch 39 lock test proves this with throwaway
+  saved rows; I did not run it because it writes.
+- The opening lot L-000: only one opening lot may exist, and the live one
+  is never touched, so I could not make up a second one. It is saved by
+  the same code as every lot (only the movement name differs), and that
+  code is fully tested.
+- Units from orders sold BEFORE Inventory mode that are cancelled or
+  returned now go back into L-000 but are still not offered to waiting
+  customers (known since Fix 158). This always goes through the live
+  L-000, so it cannot be tested without touching it. Per the rules I did
+  not change it. Exact change if you want it later: at the end of
+  inventory_give_back_pre, when Inventory mode is On, call
+  inventory_fill_shortfalls(L-000's id, the product, the order) and then
+  inventory_refresh_item_cost for each filled line (the same 10 lines
+  Fix 158 added to inventory_give_back). It is rare now.
+- Deleting a delivered order (the Safety Lock asks for the password
+  again) was not tested. It uses the same code as deleting a confirmed
+  order, which passed.
+
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+--- Part A result table (PASS / FAIL, before -> after the fix) ---
+Each row runs for a plain product, a product with options and a product
+counted in ml, and where it applies with plenty, exactly enough, too
+little and zero stock.
+
+Scenario                                         Before   After
+S1 create: by hand, sold anyway, refused when      PASS     PASS
+   short, shop checkout (keep selling / not),
+   two lines of one product, promo code, loose
+   ml, a 3-product "combo" (12 cases + extras)
+S2 status path: pending/confirmed/shipped/         PASS     PASS
+   delivered, every step back and skip, cancel,
+   reopen, return, returned cannot change,
+   reopen with no stock
+   -> stock is taken ONCE, the moment the order
+      is placed (also a pending shop order).
+      Status changes never take or give back,
+      only cancel / return / delete / reopen do.
+S3 Edit order on pending, confirmed, shipped,      PASS     PASS
+   delivered: qty up, qty down, add, remove,
+   SWAP (remove A + add B), change option,
+   change price, qty past stock (asked / sold
+   anyway), qty down on a waiting line, remove
+   a partly waiting line, remove a line served
+   from two lots, edit while another customer
+   waits (12 cases)
+S4 partial return, damaged return, delete          PASS     PASS
+   pending / confirmed / cancelled
+S5 waiting lines: new lot fills (partly),          PASS     PASS
+   lot edited up fills, products merged,
+   option deleted
+S6 lots: qty down/up, below sold refused,          FAIL     PASS
+   REMOVE A ROW WITH A SALE, DELETE A LOT WITH
+   A SALE, return afterwards, delete without
+   sales (3 kinds)
+   broke: I2 (a line with units in no lot and
+   not waiting). Responsible:
+   inventory_unlink_lot_items, the line
+   "DELETE FROM order_item_lots WHERE
+   lot_item_id = ANY (p_ids)" with nothing taken
+   again; called by inventory_save_lot (the
+   "Rows left out of the form are removed" part)
+   and inventory_delete_lot.
+S6 NM-10554 replay (exact steps)                   FAIL     PASS
+S6 two lots with the same expiry                   PASS     PASS
+S7 ml products: part of a pack, more than left,    PASS     PASS
+   waits, filled oldest first, given back
+S8 the last unit, two orders one after another     PASS     PASS
+S9 Inventory mode Off                              FAIL     PASS
+   broke: a lot saved while Off filled a waiting
+   line. Responsible: inventory_fill_shortfalls
+   (lot, product, skip order) had no On/Off check.
+S10 the new Stock check list (needs the fix)       -        PASS
+Totals: before 630 checks, 22 failed (+1 S10 could not run without the
+function); after 633 checks, 0 failed. I5 never broke.
+
+--- Part E: why editing an order feels slow (measured, nothing changed) ---
+1. The database itself is fast. Timed inside a rolled-back test: change
+   quantity 6-8 ms, remove a line 7-12 ms, add a line 7-9 ms, swap 9-13 ms,
+   status change 2-4 ms (the first edit of a session about 25-50 ms). The
+   slowest step is the order's profit read (11-15 ms), not the stock.
+2. The screen. Removing a line or tapping + makes no request. Typing in
+   "Add a product" loads only the small product photos (no database call;
+   the products are already loaded). The SAVE does it all, one after
+   another:
+     a) the save itself: 1 request, about 0.25 s;
+     b) THEN it reloads the whole product list (products, options,
+        categories, brands, settings: 5 requests). products_view alone
+        takes about 0.75 s. This is not needed for an order edit;
+     c) THEN it goes back to the order page, which reloads about 30
+        requests. Several are the same read 2-3 times (admin_shopping_list
+        x3, admin_list_profiles x2, admin_delete_lock_until x2, orders x5).
+   In total 38 requests per save, in three waves that wait for each
+   other. The order page also reloads on its own when you open it.
+3. Distance. Your Supabase project runs in Tokyo (ap-northeast-1). From
+   this PC the nearest network edge answers in 6 ms, but every database
+   request takes about 0.2 s (Dhaka - Tokyo and back). One save waits for
+   at least three such waves: about 0.2 s of database work in total
+   (mostly the trip), plus 0.75 s for the product list, plus about 0.5-0.8 s
+   for the order page: roughly 1.5-2 s on this PC, more on mobile data.
+   So about a third is distance, two thirds are our own extra steps.
+   Karbar most likely saved one thing and showed the result at once.
+4. The three biggest, safest speed-ups (not built):
+   - Do not reload the whole product list after saving an order (only
+     the stock numbers of the products in that order, or nothing). Saves
+     about 0.75 s per save. Small.
+   - On the order page, stop reading the same things twice (shopping
+     list, profiles, delete lock, orders), and show the saved order from
+     the save's own answer first, refreshing quietly after. Small to
+     medium.
+   - Move the database closer: Singapore (ap-southeast-1) instead of
+     Tokyo would make every request roughly 0.1 s faster. It means moving
+     the whole Supabase project (new project, data copy, new keys).
+     Large, and risky; only worth it after the two above.
+
+--- Repairs for each product with a gap (do these by hand, in order) ---
+
+A) CeraVe Hydrating Cleanser Travel 87mL (NM-10554): site 1, shelf 0.
+   Cause: the copy row removed from L-028 on 28 Dec (above).
+   Repair (works with or without the SQL):
+   1. Orders > NM-10554 > Edit (the pen).
+   2. Tap the x next to "CeraVe Hydrating Cleanser, Travel Size, 87mL".
+   3. In "Add a product" type "hydrating travel", tap it (quantity 1).
+   4. Set its price to ৳1,250 (the price it had), so the total stays the
+      same.
+   5. Save changes ONCE (both changes in one save). If a "sell anyway"
+      box appears, tap Cancel and tell me: it would mean no lot has one.
+   Result: the line takes the bottle from L-033 (the only lot with one
+   left). Site 0 = shelf 0. Stock check list becomes empty.
+   Money: no loss booked. Order total unchanged (৳1,250). NM-10554's cost
+   goes from ৳980.02 to ৳1,047.38 (L-033's cost), so its profit goes down
+   ৳67.36. Payments, Steadfast and the customer are not touched (the
+   customer sees nothing). Two History lines are added.
+
+B) Celimax: site 2, shelf 0. Cause: duplicate lot (fact 4): L-003 (BKB,
+   14 Nov, 2) repeats the 2 you counted in L-000; plus 1 in L-030 that
+   most likely never came. Fix 162's plan is still right (checked again
+   today: L-003 in 2, left 1; L-030 in 1, left 1, nothing sold):
+   1. Inventory > Lots > L-003 > Edit lot > Celimax quantity 2 -> 1 >
+      Save lot.
+   2. Lots > L-030 > Edit lot > Celimax row, small x > Save lot.
+   No loss booked. NM-11534 keeps its cost. L-030's ৳200 other costs move
+   to its other 3 rows: profit of NM-10173 -৳18.57, NM-10565 -৳25.32,
+   NM-10554 -৳20.82 (-৳64.71 in total). Do it only if the shelf really has
+   0.
+
+C) OMI Sun Bears: site 1, shelf 0. Cause not proven by the data (all
+   units are linked; most likely a gift or a sale never entered, fact 6).
+   Look for it first (packed parcels, returns). If not found:
+   Inventory > Lots > L-028 > Edit lot > OMI 3 -> 2 > Save lot.
+   No loss booked; L-028's other costs fall on fewer units, so the orders
+   sold from L-028 cost about ৳39.62 more in total. If it was a gift,
+   "Remove stock" (reason Gift) is the honest record: it books a loss of
+   ৳445.36.
+
+D) Kose Softymo 60ml, CeraVe SA Smoothing Cream 177ml, Niacinamide 30ml:
+   right now. Nothing to do.
+
+E) L'Oreal Hyaluron Pure Shampoo 340ml and ILLIYOON 30ml: their earlier
+   "shelf bigger than site" was fact 3 (confirmed orders had taken the
+   goods in the books while the bottles were still on the shelf). Those
+   orders (NM-10559, NM-10565) are now shipped, so site and shelf agree.
+   The new grey line "Goods for this order are set aside" on the order
+   page shows this case from now on. Nothing to repair.
+
+--- Other findings ---
+- A waiting line for an OPTION that is later deleted stays waiting
+  forever (it still points at the deleted option, so no lot can fill it).
+  Rare; shown in test S5. Not changed.
+- Live checks (read only): site stock equals the lots for every product
+  and option; no lot row is below 0 or off its movements; no orphan
+  movement; every line has a stored cost (2 lines differ by 1 paisa,
+  rounding of a 473 ml pack, harmless). The only line with a gap after
+  the switch-on is NM-10554. NM-3321 (29 Oct, 100 ml loose) also has no
+  lot, but it is from before your opening count, so it is correct; the
+  new check leaves such old orders out.
+- Order numbers: a rolled-back database test that creates orders still
+  uses up real NM- numbers (the number counter is never rolled back). That
+  is most likely why some numbers are missing (for example NM-11535 to
+  NM-11538). This batch's test makes its own numbers inside the test, so
+  it uses up none.
+
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+- When a lot row with sales is removed, the sale takes its units again
+  from other lots and its stored cost then follows those lots (or the
+  buying price while it waits). This is the rule every sale already
+  follows, and saving a lot already re-stores the cost of its sales. So
+  only the order whose row you remove can change profit, and only at that
+  moment, by the difference between the two lots' costs. The SQL itself
+  changes no existing order's profit (proven by the dry run). The other
+  choice, keeping the old cost but cutting the link, is what made the
+  stock wrong.
+- The new check leaves out orders made before the opening count and old
+  Karbar bills: they never took from a lot by design.
+- Home shows the Stock check row also for "shop stock differs" lines, so
+  one row covers both ways stock can hide a gap.
+- Staff product pickers show the minus only (as Fix 160 does). When stock
+  is 0 or more, each picker keeps its own wording.
+- Concurrency and L-000 were not tested with real saved rows (section 3):
+  the rule "never write to the live shop" comes first.
+- The order-page grey line is shown only for confirmed orders, as the
+  brief says (not pending).
+
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not built)
+======================================================================
+1. Edit order speed (Part E): do not reload the whole product list after
+   a save; remove the double reads on the order page. Staff time on every
+   order. Small.
+2. Warn before removing a lot row that has sales: "NM-10554 was sold from
+   this row; it will take its bottle from L-033 instead." Today (even
+   with the fix) it happens without a question. Small.
+3. A bill number on each lot, with "this bill was already entered"
+   (L-003, L-027/L-028 were all double entries). Small to medium.
+4. A shelf-count screen: type the shelf numbers, see each difference with
+   its most likely cause from the new check. Medium.
+5. Move the Supabase project nearer (Singapore) once 1 is done. Large.
+6. "Set aside" as a real status for a confirmed order waiting for other
+   items, so the packing list can show which bottles are reserved.
+   Medium.
+
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+- Database scenario test (e2e/sql/fix-164.sql, one rolled-back
+  transaction): without the fix 630 checks, 22 failed; with the fix 633
+  checks, 0 failed (about 12 seconds).
+- Dry run of the SQL on the live database (rolled back): run twice, undo,
+  run again: all worked; data fingerprint identical before and after.
+- New unit tests: the picker minus text (src/lib/inventory/netStock.test.ts).
+- New browser tests (e2e/fix-164.spec.ts, reads mocked, every write
+  blocked): New order search shows "−3 pcs" and each option's own stock
+  at 360 px; Stock check lists the gap and opens its order; Home shows
+  the row only when there is something to look at.
+- npm run verify:quick: QUICK GREEN - build OK, vitest 1448/1448, e2e 4
+  passed, 0 skipped.
+- npm run build: passed, zero errors.
+- Full npm run verify (once, 62 min): FAILED. Parallel group 533 passed,
+  11 failed; serial group 209 passed, 4 failed. Vitest and build passed.
+  Why, test by test:
+  a) The live Balance check is ৳980.02 off BEFORE any test starts
+     (batch-60, batch-62, batch-65, batch-66, fix-99 all stop at their
+     first check "difference before the test is ৳0.00 -> 980.02").
+     ৳980.02 is exactly NM-10554's stored cost: the Balance check sees
+     the same gap as the new Stock check. These tests run only today's
+     live functions (not my SQL), so my branch cannot change them. They
+     should pass again after repair A in section 4.
+  b) Live data clashes, not code: batch-51 (shopping-list count on the
+     live shop), fix-150 (profit of a live month moved 4640 -> 5740
+     during the run), fix-155 (a live category is now called
+     "Salaries & bonus", so its undo test collides).
+  c) Screen tests re-run 3 times each (none of these screens changed):
+     fix-155 expense buttons 3/3 passed, batch-29 floating cart 3/3,
+     batch-35 delivered 3/3, batch-39 pack size 3/3. batch-29 Undo 2/3
+     (customer shop, not touched). fix-97 Inventory list scroll 1/3 -
+     and 1/3 on MAIN too (checked in a separate copy of main), so it
+     was already flaky before this batch.
+  d) batch-36 "7-day unpaid row on Home appears and disappears":
+     passed 7 of 10 runs on this branch, 3 of 3 on main. Home is the one
+     screen of that test I changed (the new Stock check read). The
+     failing step is the SECOND page briefly still showing the first
+     page's saved Home copy; my read does not touch that row, so I think
+     it is timing, but I could not prove it with so few runs. Watch it in
+     the next full run; if it keeps failing, the Stock check read can be
+     started after Home's own load finishes (one line).
+
+
+======================================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+======================================================================
+1. Run the SQL in section 2. The last line says "Fix 164 update done".
+2. Admin > Inventory > Stock check: the first list shows NM-10554,
+   CeraVe Hydrating, 1 pcs missing. Tapping it opens the order.
+3. Home: "1 Stock check line to look at" under Needs attention.
+4. Do repair A (NM-10554). Then Stock check shows "Everything matches"
+   and the Home row is gone. CeraVe Hydrating shows 0 in stock.
+5. New order > search a product that was sold without stock: it shows
+   "−1 pcs" (or similar) in black, not orange. A product with sizes:
+   the size picker shows each size's own stock.
+6. Inventory > New lot > search a product: its stock shows after the SKU.
+7. Repairs B and C only after checking the shelf again.

@@ -674,6 +674,25 @@
   color: var(--adm-text-2);
 }
 
+/* Fix 164: order lines with units neither in a lot nor waiting (a row
+   opens its order; neutral, like the rest of Stock check). */
+.inv-check-title {
+  margin: 4px 0 2px;
+  font-size: var(--adm-fs-body);
+  font-weight: 600;
+  color: var(--adm-text);
+}
+
+.inv-check-row--link {
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.inv-check-row--link:hover .inv-check-row__name,
+.inv-check-row--link:focus-visible .inv-check-row__name {
+  text-decoration: underline;
+}
+
 .inv-bp-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 112px;

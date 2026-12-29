@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useProducts } from '../../../contexts/ProductContext';
-import { fetchStockCheck } from '../../../lib/inventory/api';
-import type { StockCheckRow } from '../../../lib/inventory/types';
+import { fetchStockCheck, fetchStockGaps } from '../../../lib/inventory/api';
+import type { StockCheckRow, StockGapRow } from '../../../lib/inventory/types';
 import type { LoadState } from '../../../lib/payouts';
 import { adminPath } from '../../../lib/adminPages';
 import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
@@ -12,16 +12,23 @@ import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
  * the shop's numbers and the lots do not add up, with a plain reason and a
  * link to where it can be fixed. One query, only when this screen opens.
  * Nothing is corrected here.
+ * Fix 164: first, every order line whose units are neither taken from a lot
+ * nor waiting as "sold without stock" (a gap the shop's number hides), each
+ * opening its order. Empty or not set up yet: the list is simply not shown.
  */
 export function StockCheckView({ onBack, onOpenLot }: { onBack: () => void; onOpenLot: (id: string) => void }) {
   const { settings } = useProducts();
   const [state, setState] = useState<LoadState<StockCheckRow[]> | null>(null);
+  const [gaps, setGaps] = useState<StockGapRow[]>([]);
   const modeOn = settings.inventory_mode === 'true';
 
   useEffect(() => {
     let alive = true;
     void fetchStockCheck().then((s) => {
       if (alive) setState(s);
+    });
+    void fetchStockGaps().then((g) => {
+      if (alive && g.kind === 'ready') setGaps(g.data.filter((r) => r.kind === 'line' && r.order_number));
     });
     return () => {
       alive = false;
@@ -53,6 +60,31 @@ export function StockCheckView({ onBack, onOpenLot }: { onBack: () => void; onOp
           ? 'Inventory mode is On: the shop’s stock should equal the units left in lots. Nothing here changes anything — fix each line at its link.'
           : 'Inventory mode is Off: the shop’s stock numbers are not taken from lots, so “shop stock differs” lines are expected until it is On.'}
       </p>
+      {gaps.length > 0 && (
+        <>
+          <h2 className="inv-check-title">Sold, but in no lot and not waiting</h2>
+          <p className="inv-muted">
+            These units left with an order but are not taken from any lot, so the shop still counts them as in stock.
+          </p>
+          <div className="adm-ocard inv-check-list-card" data-testid="inv-stock-gaps">
+            {gaps.map((g) => (
+              <Link
+                key={`${g.order_id ?? ''}-${g.product_id}-${g.variant_id ?? ''}`}
+                className="inv-check-row inv-check-row--link"
+                to={adminPath.order(g.order_number as string)}
+                data-testid="inv-gap-row"
+              >
+                <span className="inv-check-row__name">
+                  {g.order_number} · {g.label}
+                </span>
+                <span className="inv-check-row__nums">
+                  {g.missing} {g.unit} missing · {g.order_status}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
       {state === null ? (
         <SkeletonRows rows={5} thumb={false} />
       ) : state.kind === 'no-db' ? (
@@ -60,7 +92,11 @@ export function StockCheckView({ onBack, onOpenLot }: { onBack: () => void; onOp
       ) : state.kind === 'error' ? (
         <EmptyState icon="alert" title="Could not check the stock" hint={state.message} />
       ) : state.data.length === 0 ? (
-        <EmptyState icon="check" title="Everything matches" hint="Every product’s shop stock equals what is left in its lots." />
+        <EmptyState
+          icon="check"
+          title={gaps.length > 0 ? 'Shop stock matches the lots' : 'Everything matches'}
+          hint="Every product’s shop stock equals what is left in its lots."
+        />
       ) : (
         <>
           <p className="inv-muted" data-testid="inv-check-count">

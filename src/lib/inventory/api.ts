@@ -12,6 +12,7 @@ import type {
   SalesProfit,
   Shortfall,
   StockCheckRow,
+  StockGapRow,
   StockMovement,
   StockUnit,
   StockUnitWord,
@@ -378,6 +379,23 @@ export async function fetchStockCheck(): Promise<LoadState<StockCheckRow[]>> {
   return {
     kind: 'ready',
     data: ((data ?? []) as StockCheckRow[]).map((r) => ({ ...r, shop_number: numOrNull(r.shop_number), lot_number: numOrNull(r.lot_number) })),
+  };
+}
+
+/** Fix 164: order lines with units neither in a lot nor waiting, and shop
+ *  numbers that differ from the lots (read only). 'no-db' until Naeem has
+ *  run migration-099. */
+export async function fetchStockGaps(): Promise<LoadState<StockGapRow[]>> {
+  const { data, error } = await supabase.rpc('inventory_stock_gaps');
+  if (error) return fail(error);
+  return {
+    kind: 'ready',
+    data: ((data ?? []) as StockGapRow[]).map((r) => ({
+      ...r,
+      missing: num(r.missing),
+      shop_number: numOrNull(r.shop_number),
+      lot_number: numOrNull(r.lot_number),
+    })),
   };
 }
 

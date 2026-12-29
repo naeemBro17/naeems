@@ -148,3 +148,15 @@ export async function fetchOwed(): Promise<Map<string, Owed>> {
     return new Map();
   }
 }
+
+/**
+ * Fix 164: the minus stock in a staff product picker (New order, Edit
+ * order, the size picker, the lot form): "−3 pcs", "−2 packs", "−250 ml",
+ * or null to keep the picker's own stock text. The same rule as the
+ * Products list (owedLabel); a bare number is pieces, like that list.
+ */
+export function pickerMinusText(siteStock: number | null | undefined, owed: Owed | undefined, inventoryOn: boolean): string | null {
+  const label = owedLabel(siteStock, owed, inventoryOn);
+  if (!label) return null;
+  return /\d$/.test(label.minus) ? `${label.minus} pcs` : label.minus;
+}
