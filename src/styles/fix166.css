@@ -504,3 +504,117 @@
 .n66.n66-order .manual-order-line__price-input { max-width:none; width:100%; -moz-appearance:textfield; appearance:textfield; }
 .n66.n66-order .manual-order-line__price-input::-webkit-inner-spin-button, .n66.n66-order .manual-order-line__price-input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 .n66.n66-order .n66-it__price .money-input { width:100%; max-width:none; }
+
+/* ============================================================ PART C: Home */
+.adm-home.adm-home--dash { max-width:1760px; width:100%; }
+.n66.n66-home { display:block; }
+.n66.n66-home .n66-row1 { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:16px; align-items:center; margin-bottom:14px; }
+.n66.n66-home .n66-hi__name { font-size:23px; font-weight:800; letter-spacing:-.4px; line-height:1.2; color:var(--n-ink); margin:0; }
+.n66.n66-home .n66-hi__date { color:var(--n-mut); font-size:12.5px; font-weight:600; margin:0; }
+.n66.n66-home .n66-row1__search { min-width:0; }
+.n66.n66-home .n66-row1__search .adm-usearch, .n66.n66-home .n66-row1__search > * { margin:0; }
+.n66.n66-home .n66-row1__add .adm-btn, .n66.n66-home .n66-row1__add button { height:46px; border:1px solid var(--n-edge); border-radius:11px; padding:0 18px; font-size:14px; font-weight:700; background:transparent; color:var(--n-ink); }
+.n66.n66-home .n66-big1 { height:46px; padding:0 18px; font-size:14px; }
+
+/* Period line */
+.n66.n66-home .n66-per { display:flex; align-items:center; gap:12px; margin-bottom:14px; position:relative; flex-wrap:wrap; }
+.n66.n66-home .n66-segm { display:inline-flex; border:1px solid var(--n-edge); border-radius:11px; padding:3px; background:var(--n-card); }
+.n66.n66-home .n66-segm button { padding:8px 17px; border-radius:8px; font-size:12.5px; color:var(--n-mut); font-weight:600; background:transparent; border:0; cursor:pointer; white-space:nowrap; }
+.n66.n66-home .n66-segm button.n66-on { background:var(--n-on); color:var(--n-ink); font-weight:700; }
+.n66.n66-home .n66-arr { display:flex; align-items:center; border:1px solid var(--n-edge); border-radius:11px; height:40px; font-weight:800; font-size:14px; color:var(--n-ink); background:transparent; }
+.n66.n66-home .n66-arr button { height:100%; padding:0 12px; color:var(--n-ink2); background:transparent; border:0; cursor:pointer; display:flex; align-items:center; }
+.n66.n66-home .n66-arr button:disabled { color:var(--n-edge); cursor:default; }
+.n66.n66-home .n66-arr--label { padding:0 18px; cursor:pointer; }
+.n66.n66-home .n66-per__cmp { margin-left:auto; color:var(--n-mut); font-size:12.5px; }
+.n66.n66-home .n66-per__end { display:flex; align-items:center; gap:10px; }
+.n66.n66-home .n66-cp { position:absolute; z-index:50; top:48px; left:0; width:420px; max-width:100%; background:var(--n-pop); border:1px solid var(--n-fline); border-radius:15px; padding:14px; box-shadow:0 24px 60px rgba(0,0,0,.45); }
+.n66.n66-home .n66-cp__q { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-bottom:12px; }
+.n66.n66-home .n66-cp__q button { border:1px solid var(--n-popline); border-radius:10px; text-align:center; font-size:12.5px; font-weight:600; padding:8px 2px; background:transparent; color:var(--n-ink); cursor:pointer; min-height:36px; }
+.n66.n66-home .n66-cp__q button.n66-on { background:var(--n-ink); color:var(--n-bg); font-weight:800; }
+.n66.n66-home .n66-cp__dates { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.n66.n66-home .n66-cp__go { display:block; width:100%; background:var(--n-ink); color:var(--n-bg); border:0; border-radius:11px; text-align:center; font-weight:800; padding:10px; margin-top:12px; font-size:13.5px; cursor:pointer; min-height:40px; }
+
+/* KPI cards: the four soft tints. */
+.n66.n66-home .n66-kp { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:14px; }
+.n66.n66-home .n66-k { display:block; border:1px solid var(--n-line); border-radius:16px; padding:15px 18px; color:var(--n-ink); text-decoration:none; box-shadow:none; min-height:0; }
+.n66.n66-home .n66-k1 { background:var(--n-k1); border-color:var(--n-k1l); }
+.n66.n66-home .n66-k2 { background:var(--n-k2); border-color:var(--n-k2l); }
+.n66.n66-home .n66-k3 { background:var(--n-k3); border-color:var(--n-k3l); }
+.n66.n66-home .n66-k4 { background:var(--n-k4); border-color:var(--n-k4l); }
+.n66.n66-home .n66-k--loading { min-height:110px; background:var(--n-card); border:1px solid var(--n-line); border-radius:16px; }
+.n66.n66-home .n66-k .hd-kpi__head { display:block; }
+.n66.n66-home .n66-k .hd-kpi__label { color:var(--n-mut); font-weight:600; font-size:13px; }
+.n66.n66-home .n66-k .hd-kpi__icon { display:none; }
+.n66.n66-home .n66-k .hd-kpi__value { display:block; font-size:28px; font-weight:800; letter-spacing:-.5px; margin:3px 0 6px; color:var(--n-ink); }
+.n66.n66-home .n66-k .hd-kpi__value.money-out { color:var(--n-red); }
+.n66.n66-home .n66-k .hd-kpi__foot { font-size:12.5px; color:var(--n-mut); display:flex; gap:9px; align-items:center; white-space:nowrap; flex-wrap:wrap; }
+.n66.n66-home .n66-k .hd-pill { background:var(--n-on); border-radius:7px; padding:2px 8px; font-weight:700; color:var(--n-ink); font-size:12.5px; }
+.n66.n66-home .n66-k .hd-pill--up { color:var(--n-grn); background:var(--n-grnbg); }
+.n66.n66-home .n66-k .hd-pill--down { color:var(--n-red); background:var(--n-redbg); }
+
+/* Today's work: the tiles spread evenly and wrap neatly. */
+.n66.n66-home .n66-tw { display:grid; grid-template-columns:repeat(var(--n66-tiles, 7), minmax(0,auto)); justify-content:space-between; gap:10px 16px; padding:13px 20px; margin-bottom:14px; }
+.n66.n66-home .n66-tw__tile { display:block; color:inherit; text-decoration:none; min-width:0; }
+.n66.n66-home .n66-tw__tile b { display:block; font-size:18px; font-weight:800; line-height:1.25; color:var(--n-ink); overflow-wrap:anywhere; }
+.n66.n66-home .n66-tw__tile b.n66-red { color:var(--n-red); }
+.n66.n66-home .n66-tw__tile span { font-size:12px; color:var(--n-mut); font-weight:600; white-space:nowrap; }
+.n66.n66-home .n66-short { display:none; }
+
+/* Columns */
+.n66.n66-home .n66-h3x { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) 360px; gap:14px; align-items:start; }
+.n66.n66-home .n66-h2x { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
+.n66.n66-home .n66-col { display:grid; gap:14px; min-width:0; }
+.n66.n66-home .n66-card.hd-card { margin:0; padding:16px; border-radius:16px; background:var(--n-card); border:1px solid var(--n-line); box-shadow:none; }
+.n66.n66-home .hd-card__head.n66-h { display:flex; align-items:center; gap:8px; margin:0 0 12px; }
+.n66.n66-home .hd-card__head.n66-h .hd-card__title { font-size:14.5px; font-weight:800; margin:0; }
+.n66.n66-home .n66-h .n66-h__end { margin-left:auto; font-size:12px; }
+.n66.n66-home .hd-legend { margin-left:auto; }
+
+/* Needs attention and Recent orders: plain rows. */
+.n66.n66-home .n66-at { display:flex; align-items:center; gap:8px; padding:11px 0; border-top:1px solid var(--n-line2); font-size:13.5px; font-weight:600; color:var(--n-ink); text-decoration:none; min-width:0; }
+.n66.n66-home .n66-h + .n66-at, .n66.n66-home .n66-ro .n66-at:first-child { border-top:0; padding-top:2px; }
+.n66.n66-home .n66-at > b { font-weight:800; min-width:30px; color:var(--n-ink); }
+.n66.n66-home .n66-at__text { min-width:0; }
+.n66.n66-home .n66-at__go { margin-left:auto; color:var(--n-mut2); flex:none; }
+.n66.n66-home .n66-ro__main { display:flex; flex-direction:column; min-width:0; }
+.n66.n66-home .n66-ro__name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.n66.n66-home .n66-ro__main .n66-sb { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+.n66.n66-home .n66-ro__total { margin-left:auto; font-weight:800; white-space:nowrap; }
+
+/* Where your money is */
+.n66.n66-home .n66-money .hd-money__total { font-size:26px; font-weight:800; letter-spacing:-.6px; color:var(--n-ink); }
+.n66.n66-home .n66-money .hd-money__line, .n66.n66-home .n66-money .hd-money__row { border-bottom:1px dashed var(--n-on); padding:9px 0; font-size:13px; }
+.n66.n66-home .n66-money__badge { margin-top:10px; }
+
+@media (max-width: 1023px) {
+  .n66.n66-home .n66-row1 { grid-template-columns:minmax(0,1fr) auto; gap:10px 12px; }
+  .n66.n66-home .n66-hi { grid-column:1; grid-row:1; }
+  .n66.n66-home .n66-big1 { grid-column:2; grid-row:1; height:40px; padding:0 14px; font-size:12.5px; }
+  .n66.n66-home .n66-row1__search { grid-column:1; grid-row:2; }
+  .n66.n66-home .n66-row1__add { grid-column:2; grid-row:2; }
+  .n66.n66-home .n66-row1__add .adm-btn, .n66.n66-home .n66-row1__add button { height:42px; padding:0 13px; font-size:13px; }
+  .n66.n66-home .n66-per { display:block; margin-bottom:10px; }
+  .n66.n66-home .n66-segm { display:flex; }
+  .n66.n66-home .n66-segm button { flex:1; padding:7px 2px; }
+  .n66.n66-home .n66-arr { height:37px; justify-content:space-between; margin-top:8px; }
+  .n66.n66-home .n66-arr--label { width:100%; }
+  .n66.n66-home .n66-per__cmp { display:block; margin:6px 0 0; font-size:12px; }
+  .n66.n66-home .n66-cp { position:static; width:auto; margin-top:8px; }
+  .n66.n66-home [data-testid='home-period-now'] { margin-top:8px; }
+  .n66.n66-home .n66-kp { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:9px; margin-bottom:10px; }
+  .n66.n66-home .n66-k { padding:10px 12px; border-radius:14px; }
+  .n66.n66-home .n66-k .hd-kpi__value { font-size:19.5px; margin:1px 0 4px; }
+  .n66.n66-home .n66-k .hd-kpi__foot { font-size:11px; gap:6px; }
+  .n66.n66-home .n66-k .hd-kpi__foot > span:not(.hd-pill):not([data-testid]) { display:none; }
+  .n66.n66-home .n66-tw { grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px 8px; padding:12px; justify-content:stretch; }
+  .n66.n66-home .n66-tw__tile b { font-size:16px; }
+  .n66.n66-home .n66-tw__tile span { font-size:11px; white-space:normal; display:block; line-height:1.25; }
+  .n66.n66-home .n66-long { display:none !important; }
+  .n66.n66-home .n66-short { display:block; }
+  .n66.n66-home .n66-at { padding:9px 0; font-size:13px; }
+  .n66.n66-home .n66-segm button, .n66.n66-home .n66-arr button { min-height:36px; }
+}
+.n66.n66-home .n66-money { display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:16px; }
+.n66.n66-home .n66-money .hd-money__total { position:static; display:block; margin:0; }
+.n66.n66-home .hd-sum { grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); }
+.n66.n66-home .hd-card__head.n66-h { justify-content:flex-start; flex-wrap:wrap; }

@@ -6,11 +6,12 @@ import type { MoneyPosition } from './money/types';
    database calls, so the unit tests can check every one. Dates are Dhaka
    dates as "YYYY-MM-DD"; both ends of a range are included. */
 
-export type HomePeriod = 'week' | 'month' | 'year';
+export type HomePeriod = 'week' | 'month' | 'year' | 'custom';
 
 export interface HomeRanges {
   current: DateRange;
-  previous: DateRange;
+  /** Fix 166: null = nothing to compare with (All time). */
+  previous: DateRange | null;
   /** "December 2026", "29 Nov - 5 Dec 2026", "2026". */
   label: string;
   /** "Compared with the same days of November", "Compared with November", … */
@@ -43,7 +44,7 @@ function dayMonth(date: string): string {
  * fair: this period so far vs the same days of the one before; a whole past
  * period vs the whole one before it.
  */
-export function homeRanges(period: HomePeriod, offset: number, today: string): HomeRanges {
+export function homeRanges(period: Exclude<HomePeriod, 'custom'>, offset: number, today: string): HomeRanges {
   const isCurrent = offset === 0;
   const [y, m, d] = parts(today);
 
@@ -95,8 +96,66 @@ export function homeRanges(period: HomePeriod, offset: number, today: string): H
   };
 }
 
+/* ------------------------------------------- Fix 166: Custom and All time */
+
+export interface HomeCustom {
+  from: string;
+  to: string;
+  allTime: boolean;
+}
+
+export type HomeQuick = 'all' | 'today' | 'yesterday' | 'last7' | 'last30' | 'last90';
+
+export const HOME_QUICKS: readonly { id: HomeQuick; label: string }[] = [
+  { id: 'all', label: 'All time' },
+  { id: 'today', label: 'Today' },
+  { id: 'yesterday', label: 'Yesterday' },
+  { id: 'last7', label: 'Last 7 days' },
+  { id: 'last30', label: 'Last 30 days' },
+  { id: 'last90', label: 'Last 90 days' },
+];
+
+export function quickCustom(id: HomeQuick, today: string): HomeCustom {
+  if (id === 'all') return { from: ALL_TIME_FROM, to: today, allTime: true };
+  if (id === 'yesterday') {
+    const day = addDays(today, -1);
+    return { from: day, to: day, allTime: false };
+  }
+  const days = id === 'today' ? 1 : id === 'last7' ? 7 : id === 'last30' ? 30 : 90;
+  return { from: addDays(today, 1 - days), to: today, allTime: false };
+}
+
+/** Why typed dates can't be used, or null when they are fine. */
+export function customProblem(from: string, to: string, today: string): string | null {
+  if (from === '' || to === '') return 'Pick both dates.';
+  if (from > to) return 'The From date must be before the To date.';
+  if (to > today) return 'The To date can’t be after today.';
+  if (from < ALL_TIME_FROM) return 'The shop has no sales before 2024.';
+  return null;
+}
+
+function fullDay(date: string): string {
+  return `${dayMonth(date)} ${parts(date)[0]}`;
+}
+
+/** Custom dates: compared with the same number of days just before; All
+ *  time has nothing before it. */
+export function customRanges(c: HomeCustom): HomeRanges {
+  const days = daysBetween(c.from, c.to) + 1;
+  const before = { from: addDays(c.from, -days), to: addDays(c.from, -1) };
+  const previous = c.allTime || before.from < ALL_TIME_FROM ? null : before;
+  const sameYear = parts(c.from)[0] === parts(c.to)[0];
+  return {
+    current: { from: c.from, to: c.to },
+    previous,
+    label: c.allTime ? 'All time' : c.from === c.to ? fullDay(c.from) : `${sameYear ? dayMonth(c.from) : fullDay(c.from)} - ${fullDay(c.to)}`,
+    compareText: previous === null ? '' : days === 1 ? 'Compared with the day before' : `Compared with the ${days} days before`,
+    isCurrent: true,
+  };
+}
+
 /** The ‹ arrow stops before the shop's first day (Reports' "All time"). */
-export function canGoBack(period: HomePeriod, offset: number, today: string): boolean {
+export function canGoBack(period: Exclude<HomePeriod, 'custom'>, offset: number, today: string): boolean {
   return homeRanges(period, offset - 1, today).current.to >= ALL_TIME_FROM;
 }
 

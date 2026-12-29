@@ -66,7 +66,7 @@ describe('Batch 75.1 homeRanges', () => {
     const past = homeRanges('year', -1, TODAY);
     expect(past.current).toEqual({ from: '2025-01-01', to: '2025-12-31' });
     expect(past.compareText).toBe('Compared with 2024');
-    expect(homeRanges('year', 0, '2028-02-29').previous.to).toBe('2027-02-28');
+    expect(homeRanges('year', 0, '2028-02-29').previous?.to).toBe('2027-02-28');
   });
 
   it('the back arrow stops before 2024', () => {

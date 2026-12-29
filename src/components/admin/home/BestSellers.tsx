@@ -83,10 +83,11 @@ export function BestSellers({ range, title, onOpen, userId }: Props) {
   const all = { r: 'products', rp: 'custom', rf: range.from, rt: range.to };
 
   return (
-    <div className="adm-ocard hd-card" data-testid="home-best-sellers">
-      <div className="hd-card__head">
-        <h2 className="hd-card__title">Best sellers {title}</h2>
-        <ActionLink className="adm-btn adm-btn--ghost adm-btn--sm" to={sectionPath('reports', all)} onOpen={() => onOpen('reports', all)}>
+    <div className="adm-ocard hd-card n66-card" data-testid="home-best-sellers">
+      <div className="hd-card__head n66-h">
+        <i className="n66-mk n66-gry" aria-hidden="true" />
+        <h2 className="hd-card__title">Best sellers{title}</h2>
+        <ActionLink className="n66-lk n66-h__end" to={sectionPath('reports', all)} onOpen={() => onOpen('reports', all)}>
           View all
         </ActionLink>
       </div>

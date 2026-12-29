@@ -630,7 +630,7 @@ for (const width of [390, 1280]) {
     // Batch 51: "Wednesday, 7 October" in the hero card (lib/homeStats homeDateLabel).
     await expect(page.locator('.adm-hero__date')).toHaveText(/^[A-Z][a-z]+day, \d{1,2} [A-Z][a-z]+$/);
     await expect(page.locator('.adm-home__section-title').filter({ hasText: 'Needs attention' })).toBeVisible();
-    await expect(page.getByTestId('home-year-chart')).toContainText('Month by month');
+    await expect(page.getByTestId('home-year-chart')).toContainText('by month');
 
     const boxes = await Promise.all(cards.map((c) => c.boundingBox()));
     if (width === 390) {

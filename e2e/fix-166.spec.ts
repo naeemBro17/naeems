@@ -617,3 +617,88 @@ test('New order: Create order sends exactly the arguments it sent before (the sa
   delete sent.p_order_date;
   expect(JSON.stringify(sent)).toBe(JSON.stringify(expected));
 });
+
+/* ------------------------------------------------------------- Part C */
+
+/** The dates each money_dashboard read asked for (the read itself goes on, read only). */
+function watchDashboard(page: Page): { p_from: string; p_to: string; p_prev_from: string | null; p_prev_to: string | null }[] {
+  const asked: { p_from: string; p_to: string; p_prev_from: string | null; p_prev_to: string | null }[] = [];
+  page.on('request', (request) => {
+    if (/\/rest\/v1\/rpc\/money_dashboard(\?|$)/.test(request.url()) && request.method() === 'POST') asked.push(request.postDataJSON());
+  });
+  return asked;
+}
+
+test('Home: every width and theme (frames), no sideways scroll, New order the one orange thing', async ({ page }) => {
+  test.setTimeout(600_000);
+  await blockWrites(page);
+  for (const theme of THEMES) {
+    for (const width of WIDTHS) {
+      await openAt(page, '/admin', width, theme);
+      // The very first visit can land before the sign-in is ready: open Home once more.
+      const ready = await page.getByTestId('dashboard').waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      if (!ready) await page.goto('/admin');
+      await expect(page.getByTestId('dash-your-profit')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId('home-period-custom')).toBeVisible();
+      expect(await noSideScroll(page), `no sideways scroll at ${width}`).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: join(FRAMES, `home-${width}-${theme}.png`), fullPage: true });
+    }
+  }
+});
+
+test('Home: Custom, All time and typed dates send the right dates; bad dates show their message; Escape closes', async ({ page }) => {
+  test.setTimeout(180_000);
+  await blockWrites(page);
+  const asked = watchDashboard(page);
+  const today = dhakaDay(0);
+  for (const width of [1366, 390]) {
+    await openAt(page, '/admin', width, 'dark');
+    await expect(page.getByTestId('dash-your-profit')).toBeVisible({ timeout: 60_000 });
+    // Custom opens the panel; Escape closes it without changing anything.
+    await page.getByTestId('home-period-custom').click();
+    await expect(page.getByTestId('home-custom-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('home-custom-panel')).toHaveCount(0);
+    await expect(page.getByTestId('home-period-month')).toHaveAttribute('aria-pressed', 'true');
+    // All time: from the shop's first day to today, nothing to compare with.
+    asked.splice(0);
+    await page.getByTestId('home-period-custom').click();
+    await page.getByTestId('home-quick-all').click();
+    await expect(page.getByTestId('home-custom-panel')).toHaveCount(0);
+    await expect(page.getByTestId('home-period-label')).toHaveText('All time');
+    await expect(page.getByTestId('home-period-back')).toHaveCount(0);
+    await expect.poll(() => asked.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(asked[asked.length - 1]).toMatchObject({ p_from: '2024-01-01', p_to: today, p_prev_from: null, p_prev_to: null });
+    await expect(page.getByTestId('dash-your-profit')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('dash-change')).toHaveCount(0);
+    await expect(page.getByTestId('home-best-sellers')).toContainText('Best sellers of all time');
+    if (width === 1366) await page.screenshot({ path: join(FRAMES, 'home-all-time-1366-dark.png'), fullPage: true });
+    // Last 7 days.
+    asked.splice(0);
+    await page.getByTestId('home-period-label').click();
+    await page.getByTestId('home-quick-last7').click();
+    await expect.poll(() => asked.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(asked[asked.length - 1]).toMatchObject({ p_from: dhakaDay(-6), p_to: today, p_prev_from: dhakaDay(-13), p_prev_to: dhakaDay(-7) });
+    // Typed dates: a bad pair shows its message and changes nothing; a good pair is used.
+    await page.getByTestId('home-period-label').click();
+    await page.getByTestId('home-custom-from').fill(dhakaDay(-3));
+    await page.getByTestId('home-custom-to').fill(dhakaDay(-10));
+    asked.splice(0);
+    await page.getByTestId('home-custom-show').click();
+    await expect(page.getByTestId('home-custom-problem')).toHaveText('The From date must be before the To date.');
+    await page.getByTestId('home-custom-from').fill('2023-12-01');
+    await page.getByTestId('home-custom-to').fill(dhakaDay(-1));
+    await page.getByTestId('home-custom-show').click();
+    await expect(page.getByTestId('home-custom-problem')).toHaveText('The shop has no sales before 2024.');
+    expect(asked).toEqual([]);
+    await page.getByTestId('home-custom-from').fill(dhakaDay(-10));
+    await page.getByTestId('home-custom-to').fill(dhakaDay(-3));
+    await page.getByTestId('home-custom-show').click();
+    await expect(page.getByTestId('home-custom-panel')).toHaveCount(0);
+    await expect.poll(() => asked.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(asked[asked.length - 1]).toMatchObject({ p_from: dhakaDay(-10), p_to: dhakaDay(-3), p_prev_from: dhakaDay(-18), p_prev_to: dhakaDay(-11) });
+    // Back to a normal period: the arrows come back.
+    await page.getByTestId('home-period-month').click();
+    await expect(page.getByTestId('home-period-back')).toBeVisible();
+  }
+});

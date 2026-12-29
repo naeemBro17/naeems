@@ -93,9 +93,10 @@ export function YearChart({ year, highlight, today, userId }: Props) {
   const tipX = shown !== null ? Math.min(Math.max(x(shown) - 80, LEFT), RIGHT - 160) : 0;
 
   return (
-    <div className="adm-ocard hd-card hd-chart" data-testid="home-year-chart">
-      <div className="hd-card__head">
-        <h2 className="hd-card__title">Month by month · {year}</h2>
+    <div className="adm-ocard hd-card hd-chart n66-card" data-testid="home-year-chart">
+      <div className="hd-card__head n66-h">
+        <i className="n66-mk n66-blue" aria-hidden="true" />
+        <h2 className="hd-card__title">{year} by month</h2>
         <div className="hd-legend" aria-hidden="true">
           <span>
             <i className="hd-dot hd-dot--sales" />

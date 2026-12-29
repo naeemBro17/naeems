@@ -15,7 +15,7 @@ import { AdminIcon } from './ui/AdminIcon';
 import { SalesChart } from './SalesChart';
 import { fetchUnpaidOrders, overdueOrders, UNPAID_AFTER_DAYS } from '../../lib/payouts';
 import { fetchDashboard as fetchMoneyDashboard } from '../../lib/reports/api';
-import { homeRanges, type HomePeriod } from '../../lib/homeDash';
+import { customRanges, homeRanges, quickCustom, type HomeCustom, type HomePeriod } from '../../lib/homeDash';
 import type { DashboardData as MoneyDashboard } from '../../lib/reports/types';
 import { dhakaToday, fetchStockGaps } from '../../lib/inventory/api';
 import { OwnerDashboard } from './home/OwnerDashboard';
@@ -51,7 +51,7 @@ interface HomeTabProps {
  * section, and money only with "See sales figures".
  */
 export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
-  const { staff, profile, can, session } = useAuth();
+  const { staff, profile, can, session, isAdmin } = useAuth();
   // Batch 62: the last copy of Home shows at once; fresh replaces it.
   const homeKey = session ? `admin-home:${session.user.id}` : null;
   const [homeCopy] = useState(() => (homeKey ? readSwr<HomeCopy>(homeKey)?.data ?? null : null));
@@ -83,7 +83,9 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
   const [period, setPeriod] = useState<HomePeriod>('month');
   const [offset, setOffset] = useState(0);
   const today = dhakaToday();
-  const ranges = useMemo(() => homeRanges(period, offset, today), [period, offset, today]);
+  // Fix 166: Custom dates (All time, Today, … or From / To).
+  const [custom, setCustom] = useState<HomeCustom>(() => quickCustom('all', dhakaToday()));
+  const ranges = useMemo(() => (period === 'custom' ? customRanges(custom) : homeRanges(period, offset, today)), [period, offset, today, custom]);
   const [money, setMoney] = useState<MoneyDashboard | null>(null);
   const [moneyError, setMoneyError] = useState<string | null>(null);
   // Batch 62: money numbers from the last copy say "Updating…" until fresh.
@@ -357,10 +359,52 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
 
   const hasOrderCards = data?.today_orders !== undefined;
 
+  // Fix 166: the owner's Home leaves out the two rows whose tile Today's
+  // work already shows to this person (customers owing, sold without stock).
+  const ownerAttention = attention.filter(
+    (row) => !(row.key === 'due' && canSeeCustomers && due !== null) && !(row.key === 'shortfalls' && isAdmin && (att?.sold_without_stock ?? 0) > 0)
+  );
+  const ownerAttentionList = (
+    <section className="n66-card n66-att" aria-label="Needs attention">
+      <div className="n66-h">
+        <i className="n66-mk n66-amb" aria-hidden="true" />
+        <h2>Needs attention</h2>
+      </div>
+      {ownerAttention.length === 0 ? (
+        <p className="n66-sb" data-testid="home-nothing">
+          Nothing needs attention
+        </p>
+      ) : (
+        ownerAttention.map((row) => (
+          <ActionLink key={row.key} className="n66-at" to={row.to} onOpen={row.open}>
+            {row.count !== undefined && <b>{row.count}</b>}
+            <span
+              className="n66-at__text"
+              data-testid={
+                row.key === 'due'
+                  ? 'home-due-row'
+                  : row.key === 'payouts'
+                    ? 'home-unpaid-row'
+                    : row.key === 'stockcheck'
+                      ? 'home-stockcheck-row'
+                      : row.key.startsWith('wallet-')
+                        ? 'home-wallet-row'
+                        : undefined
+              }
+            >
+              {row.text}
+            </span>
+            <AdminIcon name="chevron-right" className="adm-icon--sm n66-at__go" />
+          </ActionLink>
+        ))
+      )}
+    </section>
+  );
+
   if (canSeeCosts) {
     return (
       <section aria-label="Home" className="adm-home adm-home--dash">
-        <AdminHomeHero eyebrow={title} greeting={`${greeting()}, ${name}`} date={homeDateLabel()} />
+        <h1 className="visually-hidden">{title}</h1>
         {!isLoading && error && (
           <EmptyState
             icon="alert"
@@ -377,6 +421,14 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
           period={period}
           offset={offset}
           ranges={ranges}
+          greeting={`${greeting()}, ${name}`}
+          dateLabel={homeDateLabel()}
+          custom={custom}
+          onCustom={(next) => {
+            setCustom(next);
+            setPeriod('custom');
+            setOffset(0);
+          }}
           onPeriod={(next) => {
             setPeriod(next);
             setOffset(0);
@@ -388,7 +440,7 @@ export function HomeTab({ title, onOpen, shoppingCount = 0 }: HomeTabProps) {
           counts={data}
           due={canSeeCustomers ? due : null}
           shoppingCount={shoppingCount}
-          attention={attentionList}
+          attention={ownerAttentionList}
           onOpen={onOpen}
         />
       </section>
