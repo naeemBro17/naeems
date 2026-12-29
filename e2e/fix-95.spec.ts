@@ -247,11 +247,13 @@ test('Expiry month + year save exactly what MM/YYYY saved; Part paid saves the s
   await row.getByLabel(/Expiry year of/).selectOption('2027');
   await expect(page.getByTestId('inv-lot-total')).toContainText('৳2,501');
   await expect(row.getByTestId('inv-item-calc')).toContainText('৳1,250.50');
-  // At phone width: Qty | Buying price, then Expiry | Cost per pc (2 × 2).
+  // Fix 166 at phone width: name and cost per pc on top, then Qty | Buying price | Expiry on one line.
   const tops = await row.locator(':scope > div').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  // :scope > div = name, qty, price, expiry, cost (row total is hidden on a phone)
   expect(Math.abs(tops[1] - tops[2])).toBeLessThan(12);
-  expect(Math.abs(tops[3] - tops[4])).toBeLessThan(12);
-  expect(tops[3]).toBeGreaterThan(tops[1] + 30);
+  expect(Math.abs(tops[2] - tops[3])).toBeLessThan(12);
+  expect(tops[1]).toBeGreaterThan(tops[0] + 20);
+  expect(tops[4]).toBeLessThan(tops[1]);
   // Part paid: amount + account + date.
   const paid = page.getByTestId('inv-lot-paid');
   await paid.getByTestId('f95-pay-part').click();
@@ -289,7 +291,8 @@ test('Paid in full pays the landed total; Pay later saves no payment row (Save a
   await page.getByLabel('Other cost amount').fill('150');
   await expect(page.getByTestId('f95-landed')).toHaveText('৳750');
   await page.getByTestId('f95-pay-full').click();
-  await expect(page.getByTestId('f95-pay-full')).toContainText('৳750 now');
+  // Fix 166: the amount shows in the summary ("Paid to"), not under the button.
+  await expect(page.getByTestId('f95-paid')).toHaveText('৳750');
   await expect(page.getByTestId('f95-owed')).toHaveText('৳0');
   await page.getByTestId('inv-save-lot').click();
   await expect.poll(() => payBodies.length, { timeout: 20_000 }).toBe(1);

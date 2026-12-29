@@ -154,8 +154,13 @@ test('Lot view: seven sections in order; Pay now only when owed, and it opens th
     owed = 500;
     await openLot(page, lotPick.lotId, width, theme);
     const titles = await page.locator('[data-f96-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-f96-section') ?? ''));
-    // Fix 102: Other costs and Receipts sit beside "Paid for this lot", before Products.
-    expect(titles.map((t) => t.replace(/\s*\(\d+\)$/, ''))).toEqual(['Lot overview', 'Cost summary', 'Paid for this lot', 'Other costs', 'Receipts', 'Products', 'Stock movements']);
+    // Fix 166: from 1180 px two columns (Products, Stock movements | Paid, Costs,
+    // Lot overview, Receipts); below that one column in the phone's order.
+    expect(titles.map((t) => t.replace(/\s*\(\d+\)$/, ''))).toEqual(
+      width >= 1180
+        ? ['Products', 'Stock movements', 'Paid for this lot', 'Costs', 'Lot overview', 'Receipts']
+        : ['Products', 'Paid for this lot', 'Costs', 'Stock movements', 'Lot overview', 'Receipts']
+    );
     const payNow = page.getByTestId('f96-pay-now');
     await expect(payNow).toBeVisible();
     expect(await orangeCount(page, '[data-testid="f96-lot-view"]'), 'Pay now is the one orange thing').toBe(1);

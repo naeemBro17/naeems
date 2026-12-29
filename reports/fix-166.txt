@@ -1,0 +1,104 @@
+FIX 166 - NEW DESIGN FOR FOUR ADMIN SCREENS (LOTS, NEW ORDER, HOME, EDIT BRAND)
+Version 1.166.0 · branch feature/fix-166-admin-redesign
+Fix 165 was already on main, so this branch starts from main.
+
+====================================================================
+1. WHAT I DID
+====================================================================
+
+LOTS - NEW LOT / EDIT LOT
+The form now looks like the approved picture. On a computer, Products is a
+table on the left (photo, name with "Last bought", quantity, buying price,
+expiry, cost per piece, row total, remove), with Other costs and Payment side
+by side under it and the new Receipt number card at the end. On the right are
+"Where it came from" and the summary card with Save lot, which stays in view
+while you scroll. "Recent" is now a closed box that says Pick; it opens a
+short list of the last 4 suppliers with the date of their newest lot. On a
+phone everything is one column, products are cards, and a bar with the
+landed total and Save lot sits just above the bottom menu (it steps aside
+while the keyboard is open). Two new warnings help catch mistakes but never
+stop you saving: "This receipt number is already in lot L-027" and "This
+looks like lot L-027" (same supplier, dates within 7 days, at least half the
+rows the same). Each has an "Open L-027" link that opens in a new tab, so
+the half-filled form is not lost. Under a product row: "Last time ৳932.
+Please check this price." when the price is less than half or more than
+double the last one. What Save lot sends is exactly what it sent before
+(a test compares it character by character).
+
+LOTS - ONE LOT PAGE
+Four tiles on top (Landed cost, Units left, Paid, Still owed). On a
+computer: Products table and Stock movements on the left; Paid for this lot,
+Costs, Lot overview and Receipts on the right. "Cost summary" and "Other
+costs" are now one card called Costs. The receipt number shows in the
+Receipts title as "No. BKB-10482". Stock movements shows the newest 15 first,
+then a "Show all (N)" button. On a phone, View site and Delete lot moved into
+the three-dots menu; Delete still asks first.
+
+RECEIPT NUMBER (needs the SQL below)
+Each lot can have an optional receipt number. It is saved by its own small
+database function after the lot is saved, and only when it changed. Until
+you run the SQL the box simply does not show and everything else works as
+before. The invoice PDF import fills the box with the invoice number when
+the box is empty.
+
+====================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+====================================================================
+
+(Also in supabase/migration-100-fix166-lot-receipt-number.sql. The undo is
+in supabase/migration-100-fix166-lot-receipt-number-undo.sql.)
+
+-- Fix 166: an optional receipt number on each lot. Changes no stock, cost or profit.
+ALTER TABLE public.lots ADD COLUMN IF NOT EXISTS receipt_no text NOT NULL DEFAULT '';
+
+CREATE OR REPLACE FUNCTION public.inventory_set_lot_receipt_no(p_lot_id uuid, p_receipt_no text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_lot lots%ROWTYPE;
+  v_new text := left(btrim(COALESCE(p_receipt_no, '')), 60);
+BEGIN
+  IF NOT staff_can('view_profit_costs') THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  SELECT * INTO v_lot FROM lots WHERE id = p_lot_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Lot not found.';
+  END IF;
+  IF v_lot.receipt_no = v_new THEN
+    RETURN;
+  END IF;
+  UPDATE lots SET receipt_no = v_new WHERE id = p_lot_id;
+  PERFORM write_activity('inventory.lot_receipt_no', 'lot', p_lot_id::text, v_lot.code,
+    CASE WHEN v_new = '' THEN format('Removed the receipt number of lot %s', v_lot.code)
+         ELSE format('Receipt number of lot %s: %s', v_lot.code, v_new) END,
+    jsonb_build_object('from', v_lot.receipt_no, 'to', v_new));
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.inventory_set_lot_receipt_no(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.inventory_set_lot_receipt_no(uuid, text) TO authenticated;
+NOTIFY pgrst, 'reload schema';
+
+SELECT 'Fix 166 update done' AS result;
+
+Checked first (read only, on the live database, 29 Dec 2026):
+- staff_can(p_perm text) and write_activity(p_action, p_entity_type,
+  p_entity_id, p_entity_label, p_summary, p_details jsonb) exist with exactly
+  these inputs.
+- The two triggers on lots let this update through: lots_country_from_supplier
+  runs only on insert; zz_money_lock (money_lock_lots) refuses only changes to
+  date, kind, source, supplier, currency, rate, costs pending and opening
+  weight of a locked month. receipt_no is none of those.
+- The column did not exist yet.
+Proved in one rolled-back transaction (e2e/sql/fix-166.sql, 11 of 11 checks
+passed): it saves (spaces trimmed), running it twice writes one activity
+line, a long number is cut to 60 characters, an empty box and "no number"
+both clear it, a missing lot is refused, a customer is refused with "Not
+authorized.", and a fingerprint of every lot, lot row, lot cost, stock
+number, order-item-lot and order-item cost is the same before and after.
+Afterwards I checked that nothing stayed on the live database (no column, no
+function).
