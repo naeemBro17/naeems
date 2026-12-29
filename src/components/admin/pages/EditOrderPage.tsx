@@ -12,7 +12,7 @@ interface EditOrderPageProps {
   orderNumber: string;
   onBack: () => void;
   /** After saving (or when nothing changed): back to the order. */
-  onDone: (orderId: string) => void;
+  onDone: (orderId: string, orderNumber: string) => void;
 }
 
 /** Batch 32 Part 3: /admin/orders/:orderNumber/edit. */
@@ -63,8 +63,8 @@ export function EditOrderPage({ orderNumber, onBack, onDone }: EditOrderPageProp
           onState={onState}
           payments={payments}
           canAddPayment={can('change_order_status')}
-          onUnchanged={() => onDone(order.id)}
-          onSaved={() => onDone(order.id)}
+          onUnchanged={() => onDone(order.id, order.order_number)}
+          onSaved={() => onDone(order.id, order.order_number)}
         />
       )}
     </AdminFormPage>

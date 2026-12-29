@@ -1,0 +1,200 @@
+FIX 165 - MAKE "SAVE ORDER CHANGES" FASTER (NO LOGIC CHANGE)
+Version 1.165.0 - branch fix/fix-165-faster-order-edit (from main, after Fix 164)
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+The short version: saving an order edit now takes about a third of the
+time it took before. No database function, stock rule or money rule was
+changed. Only the way the staff screens read data after a save changed.
+
+Measured on this PC with the browser test (the save itself was answered
+by the test with the same 0.25 s delay the real save takes; everything
+else was read from the live shop, read only):
+
+                              BEFORE                 AFTER
+  Remove one line, add one,   2.28 s                 0.76 s
+  then Save                   33 requests            19 requests
+                              3 waiting rounds       2 waiting rounds
+  Change quantity, then Save  1.78 s                 0.66 s
+                              34 requests            20 requests
+                              3 waiting rounds       2 waiting rounds
+
+"Time" = from tapping Save until the order page shows the order again.
+A "waiting round" = a group of requests the screen must wait for before
+the next group can start. One measurement each; on mobile data every
+round costs more, so the saving on the phone should be bigger.
+
+Part A - measured first. The numbers above, "before" column, were taken
+before any change; "after" with the same test at the end.
+
+Part B - no more reloading the whole product list after a save.
+Before: after every save the app downloaded the whole product list,
+all sizes, categories, brands and settings (products_view alone about
+0.75 s), and the order page waited for it. Now it reads again only the
+products that were on the order before the edit and the ones on it
+after (and their sizes). This small read runs in the background: the
+return to the order page does not wait for it. If the save fails,
+nothing is read and nothing changes.
+
+Part C - every read on the order page happens once.
+The real cause of the double reads: after a save the app went first to
+the Orders list ("?tab=orders&order=...") and from there jumped to the
+order page. Each jump rebuilt the whole admin screen, so the order list,
+the shopping list, the team list and the safety lock were each read
+twice, and the Orders list's own reads ran for nothing. Now Save goes
+straight back to the order page (same place in the phone's Back
+history as before). Also the shopping list was read once when a screen
+opened and again when the orders arrived; now it is read once, at the
+same time as the orders.
+  admin_shopping_list   3 -> 1
+  admin_list_profiles   2 -> 1
+  admin_delete_lock_until 2 -> 1
+  orders                5 -> 2 (the order itself, and the list behind
+                                the Orders badge: two different reads)
+  order_payments, order_invoice_prints 2 -> 1
+
+Part D - the order page after a save. See section 3: the save's answer
+is empty, so the order page still loads the order fresh (with a short
+spinner). What I did: Edit order now hands over the order's id, so the
+order page skips its "find the id of NM-xxxxx" lookup and starts loading
+the order at once (one waiting round fewer). If the handed id does not
+match the order number, it looks it up the old way.
+
+Part E - Home's "Stock check" read (Fix 164) now starts only after
+Home's own first load has finished. Nothing else changed on Home. The
+batch-36 test file was run 3 times: 18 of 18 passed each time
+(including "the 7-day unpaid row on Home appears and disappears").
+
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+None needed.
+
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+- Part D, "show the saved order at once from what the save returned":
+  not done, on purpose. The save (admin_edit_order) answers with nothing
+  at all. The Edit page does hold the draft, but the order's total,
+  delivery fee, discount, Steadfast "needs updating" flags and payment
+  summary are worked out by the database. Drawing the order from the
+  draft could show a wrong total for a moment, which the task forbids.
+  So the order is still read fresh after the save; it is just started
+  sooner and no longer waits behind the product list and the double
+  reads.
+- I did not run the older Edit order browser tests (batch-24, batch-30,
+  batch-32) because they create real test orders in the live shop, and
+  this task says tests must not write live data. I checked their code:
+  they expect to land on /admin/orders/NM-... after a save, which is
+  still what happens. They will run in the next full verify.
+- The full npm run verify was NOT run in this batch: CLAUDE.md allows it
+  at most once a day and Fix 164 already used today's run (Supabase
+  bandwidth).
+
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- Two admins on two phones: the other phone's product list is not
+  refreshed by this save (it never was: today it reloads when the app
+  is opened again after 5 minutes, or on a page reload). Nothing changed
+  there, better or worse. Its Products list "sold without stock" numbers
+  and Inventory screens read fresh every time they open.
+- The same "rebuild the whole admin screen on every page change" happens
+  everywhere in the admin (the page animation wrapper is keyed by the
+  address). Every admin page change re-reads the order list, shopping
+  list, team list and safety lock. I only removed the extra jump after
+  Edit order. Fixing it everywhere would speed up the whole admin, but
+  it touches every screen, so I left it (see section 6).
+- The order page's other actions (cancel, return, reopen, delete,
+  status changes) still reload the whole product list after they
+  finish. Not part of this task, left as is.
+- A product that is added to an order but was not in the staff list yet
+  (very rare: created a moment ago on another phone) is put in the list
+  by name order in the browser; the next full read puts it exactly
+  where the database sorts it.
+
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- Part B: I chose option 2 (re-read only the order's products and their
+  sizes), not option 1 ("mark stale, reload when a screen opens").
+  Why: with option 2 the product list on this phone is right at once,
+  for every screen, with nothing to remember. Option 1 needs a hook in
+  every screen that shows stock (Products, New order search, Edit order
+  search, combo editor, campaign editor, Inventory...) and one missed
+  screen would show old stock. Option 2 is also small (two little
+  reads instead of five big ones). Both old and new lines' products are
+  read, because removing a line gives stock back to that product.
+- Part C: rather than adding a sharing layer for requests, I removed the
+  reason for the double reads (the extra jump through the Orders list
+  and the shopping list being read twice). No new caching layer.
+
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+
+1. Stop rebuilding the whole admin screen on every page change (the
+   page animation wrapper). Each admin tap re-reads 4-5 things that did
+   not change. Every staff action would feel quicker. Medium.
+2. Let admin_edit_order return the saved order (totals, status, flags)
+   so the order page can show it the same instant, without a spinner.
+   Needs a database change, so not done here. Small to medium.
+3. Cancel / return / reopen / delete on the order page: re-read only
+   that order's products, the same way as Edit order now. Small.
+4. Move the Supabase project nearer (Singapore): each waiting round is
+   about 0.2 s of distance from Dhaka to Tokyo. Large.
+
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+
+- npm run verify:quick -- e2e/fix-165.spec.ts e2e/fix-164.spec.ts:
+  QUICK GREEN - build OK, vitest 1448/1448, e2e 6 passed, 2 skipped
+  (the 2 skipped are the timing runs, which run only with
+  FIX165_MEASURE=1).
+- New e2e/fix-165.spec.ts (the save is answered by the test, every
+  other write is blocked and fails the test, Steadfast is never called):
+  * change quantity + Save: categories, brands and settings are not read
+    again; products and sizes are read once, only for the order's
+    products; every order page read happens once.
+  * remove one + add one + Save: the same, plus the next Products list
+    and New order product search (opened inside the app, no reload)
+    show the new stock of the added product.
+  * two timing runs (FIX165_MEASURE=1) that produced the numbers in
+    section 1.
+- batch-36 run 3 times: 18/18, 18/18, 18/18.
+- Frame captured of the order page right after a save at 390 px: the
+  order shows normally with the "Order updated" message (not committed).
+- Full npm run verify: not run (see section 3).
+
+
+======================================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+======================================================================
+
+1. Open an order that is Pending or Confirmed. Note the stock of one of
+   its products (Products tab) and of a product you will add.
+2. Tap Edit order. Tap + on one product (quantity up). Save.
+   - It should come back to the order page clearly faster than before.
+   - The total and the items must be right.
+3. Tap Edit order again. Remove one product and add another. Save.
+   - Back on the order page, check total, items and status.
+4. Open Products: the stock of the removed product went up, the added
+   product's stock went down, the changed-quantity product changed by
+   the right amount.
+5. Tap New order, search those products: the stock shown is the same as
+   on the Products list. (You can leave New order without saving.)
+6. Phone Back from the order page goes to the Orders list, as before.
+7. Then put the order back the way it was, if it was a real order.

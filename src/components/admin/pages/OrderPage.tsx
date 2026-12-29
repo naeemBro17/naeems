@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AdminFormPage, type PagePrimaryAction } from '../AdminFormPage';
 import { ConfirmDialog } from '../../shared/ConfirmDialog';
 import { useToast } from '../../../hooks/useToast';
@@ -61,6 +61,7 @@ import { toPaisa } from '../../../../supabase/functions/_shared/steadfastPayouts
 import '../../../styles/adminPayouts.css';
 import { fetchOrderPayout, shortDhakaDate, takaExact, takaWhole, type LoadState, type OrderPayoutInfo } from '../../../lib/payouts';
 import { adminPath } from '../../../lib/adminPages';
+import type { SubPageState } from './subPageBack';
 import { useProducts } from '../../../contexts/ProductContext';
 import { NoteToCustomerCard } from '../NoteToCustomerCard';
 import { fetchOrderProfit } from '../../../lib/inventory/api';
@@ -127,6 +128,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const courierTick = useCourierCostsRefresh();
 
   const [orderId, setOrderId] = useState<string | null>(null);
+  // Fix 165: back from Edit order the id is already known (no lookup).
+  const location = useLocation();
+  const [knownId] = useState(() => (location.state as SubPageState | null)?.orderId ?? null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
   const [order, setOrder] = useState<OrderWithDetails | null>(null);
   const [payments, setPayments] = useState<OrderPayment[] | null>(null);
@@ -162,8 +166,15 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
     let alive = true;
     setStatus('loading');
     void (async () => {
-      const id = await fetchOrderIdByNumber(orderNumber);
-      const [data, pays] = id ? await Promise.all([fetchAdminOrderDetail(id), fetchOrderPayments(id)]) : [null, null];
+      const read = async (id: string | null) =>
+        id ? Promise.all([fetchAdminOrderDetail(id), fetchOrderPayments(id)]) : ([null, null] as const);
+      let id = knownId;
+      let [data, pays] = await read(id);
+      // The known id must be this very order; otherwise look it up as before.
+      if (!data || data.order_number !== orderNumber) {
+        id = await fetchOrderIdByNumber(orderNumber);
+        [data, pays] = await read(id);
+      }
       if (!alive) return;
       setOrderId(id);
       setOrder(data);
@@ -185,7 +196,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
     return () => {
       alive = false;
     };
-  }, [orderNumber, canSeeCosts]);
+  }, [orderNumber, canSeeCosts, knownId]);
 
   useEffect(() => {
     if (!canSeeCosts || !order?.id) return;

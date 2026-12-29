@@ -7,6 +7,9 @@ import type { Location, NavigateFunction } from 'react-router-dom';
 export interface SubPageState {
   fromList?: boolean;
   returnTo?: string;
+  /** Fix 165: the order's id, when the page that opened the order page
+   *  already knew it (Edit order after a save), so it is not looked up again. */
+  orderId?: string;
 }
 
 export function goBackFromSubPage(navigate: NavigateFunction, location: Location, fallback: string): void {
