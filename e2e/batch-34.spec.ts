@@ -550,7 +550,7 @@ const ADMIN_CONTROLS: Control[] = [
   { name: 'Admin: New order → customer search', open: goto('/admin/orders/new', (p) => p.locator('#manual-order-customer')) },
   // Fix 96: on a phone a tap on the product search opens the full-screen
   // search (it covers the form), so it is checked after the customer search.
-  { name: 'Admin: New order → product search', open: goto('/admin/orders/new', (p) => p.getByPlaceholder('Search product name...')) },
+  { name: 'Admin: New order → product search', open: goto('/admin/orders/new', (p) => p.getByPlaceholder('Search product name', { exact: true })) },
   { name: 'Admin: Settings field', open: goto('/admin?tab=settings&sset=order-number', (p) => p.locator('.adm .form-input').first()) },
   { name: 'Admin: Settings → Security Set up button', open: goto('/admin?tab=settings&sset=security', (p) => p.getByTestId('two-step-card').getByRole('button').first()) },
   { name: 'Admin: page menu (kebab) button', open: goto('/admin?tab=orders', (p) => p.locator('.adm-kebab').first()) },
@@ -695,7 +695,7 @@ test('Part 5 screens: each admin search field tapped — 390 + 1280, light + dar
     { name: 'orders', path: '/admin?tab=orders', sel: (p) => p.locator('.adm-search__input').first() },
     { name: 'products', path: '/admin?tab=products', sel: (p) => p.locator('.adm-search__input').first() },
     { name: 'customers', path: '/admin?tab=customers', sel: (p) => p.locator('.adm-search__input').first() },
-    { name: 'new-order-product', path: '/admin/orders/new', sel: (p) => p.getByPlaceholder('Search product name...') },
+    { name: 'new-order-product', path: '/admin/orders/new', sel: (p) => p.getByPlaceholder('Search product name', { exact: true }) },
     { name: 'new-order-customer', path: '/admin/orders/new', sel: (p) => p.locator('#manual-order-customer') },
   ];
   const session = await passwordSession(E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD);

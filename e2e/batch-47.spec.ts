@@ -174,9 +174,9 @@ test('Task 4: Shop/in person sets delivery to hand delivered at ৳0 (still edit
   const sources = page.getByRole('group', { name: 'Order source' });
   await expect(sources).toBeVisible({ timeout: 20_000 });
   const fee = page.getByLabel('Delivery fee');
-  const handDelivered = page.getByRole('button', { name: 'Hand delivered' });
+  const handDelivered = page.getByRole('button', { name: 'By hand' });
   await expect(fee).not.toHaveValue('0');
-  await sources.getByRole('button', { name: 'Shop/in person' }).click();
+  await sources.getByRole('button', { name: 'Shop', exact: true }).click();
   await expect(handDelivered).toHaveClass(/chip-select--on/);
   await expect(fee).toHaveValue('0');
   // A default, not a lock.
@@ -196,7 +196,7 @@ test('Task 4: Shop/in person sets delivery to hand delivered at ৳0 (still edit
   await expect(editSources).toBeVisible({ timeout: 20_000 });
   const editFee = page.locator('#edit-order-fee');
   await expect(editFee).not.toHaveValue('0');
-  await editSources.getByRole('button', { name: 'Shop/in person' }).click();
+  await editSources.getByRole('button', { name: 'Shop', exact: true }).click();
   await expect(editFee).toHaveValue('0');
   await editSources.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: `${SHOTS}/05-edit-order-shop-in-person.png` });
@@ -215,7 +215,7 @@ test('Task 5: a product with sizes is one search row in New order and Edit order
 
   // New order: one row; the picker's first size is the product's own.
   await adminAt(page, '/admin/orders/new');
-  const search = page.getByPlaceholder('Search product name...');
+  const search = page.getByPlaceholder('Search product name', { exact: true });
   await expect(search).toBeVisible({ timeout: 20_000 });
   await search.fill(product!.name);
   await expect(page.getByTestId('manual-product-result').filter({ hasText: product!.name })).toHaveCount(1);

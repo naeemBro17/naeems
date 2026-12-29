@@ -15,7 +15,7 @@ import { timeAgo } from '../../lib/adminData';
 import { isCompressedVideoUrl } from '../../lib/videoCompress';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { Modal } from '../shared/Modal';
-import { BrandEditor } from './BrandEditor';
+import { BrandEditor, brandEditorMeta } from './BrandEditor';
 import { AdminPageHeader, AdminSearch, EmptyState, KebabMenu, SkeletonRows, type MenuItem } from './ui/AdminUi';
 import { AdminIcon } from './ui/AdminIcon';
 import type { Brand } from '../../types';
@@ -337,7 +337,14 @@ export function BrandsTab() {
         </p>
       )}
 
-      <Modal isOpen={editorOpen} onClose={() => setEditorOpen(false)} title={editing ? 'Edit brand' : 'Add brand'} fullScreenOnMobile>
+      <Modal
+        isOpen={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        title={editing ? 'Edit brand' : 'Add brand'}
+        fullScreenOnMobile
+        panelClassName="n66-bmodal"
+        headerAside={brandEditorMeta(editing, editing ? (counts.get(editing.id) ?? 0) : 0)}
+      >
         {editorOpen && (
           <BrandEditor
             key={editing?.id ?? 'new'}

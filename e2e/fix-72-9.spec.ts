@@ -226,13 +226,13 @@ test('New order: Order date (Super Admin) — no future date, a locked month sho
   await input.fill(dhakaDay(-10));
   await expect(page.getByTestId('order-date-error')).toHaveCount(0);
   await expect(page.getByText('The order is saved on this day (12:00 noon).')).toBeVisible();
-  await page.getByPlaceholder('Search product name...').fill(product.name.slice(0, 14));
+  await page.getByPlaceholder('Search product name', { exact: true }).fill(product.name.slice(0, 14));
   await page.getByTestId('manual-product-result').filter({ hasText: product.name }).first().click();
   await page.locator('#manual-order-customer').fill('01700000000');
   await page.getByTestId('customer-new').click();
   await page.locator('#manual-order-name').fill('E2E F729');
   await page.getByRole('button', { name: 'Facebook' }).click();
-  await page.getByRole('button', { name: 'Hand delivered' }).click();
+  await page.getByRole('button', { name: 'By hand' }).click();
   const address = page.locator('#manual-order-address');
   if (await address.count()) await address.fill('Test road');
   const create = page.locator('button:visible', { hasText: /^Create order$/ });
@@ -258,12 +258,12 @@ test('New order → Taken for myself: no customer parts, cost per line, summary,
   await expect(page.getByTestId('order-mode')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('radio', { name: 'For a customer' })).toHaveAttribute('aria-checked', 'true');
 
-  await page.getByRole('radio', { name: 'Taken for myself' }).click();
+  await page.getByRole('radio', { name: 'For myself' }).click();
   for (const gone of ['nord-card-customer', 'nord-card-address', 'nord-card-note', 'nord-card-pay']) {
     await expect(page.getByTestId(gone)).toHaveCount(0);
   }
   await expect(page.getByText('The products are taken on this day.')).toHaveCount(0);
-  await page.getByPlaceholder('Search product name...').fill(product.name.slice(0, 14));
+  await page.getByPlaceholder('Search product name', { exact: true }).fill(product.name.slice(0, 14));
   await page.getByTestId('manual-product-result').filter({ hasText: product.name }).first().click();
   await page.getByRole('button', { name: 'Increase quantity' }).click();
   await expect(page.getByTestId('owner-line-cost')).toHaveText(/^Cost ৳\s?415 each$/);

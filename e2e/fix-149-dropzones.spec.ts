@@ -63,18 +63,20 @@ for (const device of [
       await expect(boxes.first()).toBeVisible({ timeout: 15_000 });
       expect(await boxes.count()).toBeGreaterThanOrEqual(4);
       await expectHint(boxes.first(), device.touch);
-      await expect(boxes.first()).toContainText('No picture yet');
+      await expect(boxes.first()).toContainText('Add logo');
       expect(await opensChooser(page, boxes.first().locator('.adm-media-field__box')), 'a tap / click on the box opens the chooser').toBe(true);
       expect(await opensChooser(page, page.locator('.adm-media-field__actions').first().getByRole('button', { name: 'Upload' })), 'the Upload button still opens it').toBe(true);
 
       if (device.touch) {
-        // A finger resting on a box still scrolls the page.
+        // A finger resting on a box still scrolls the page. Fix 166: the new
+        // brand window fits on a tall phone, so the check uses a short screen.
+        await page.setViewportSize({ width: device.width, height: 560 });
         await page.evaluate(() => window.scrollTo(0, 0));
         const cdp = await page.context().newCDPSession(page);
         const box = await boxes.nth(1).boundingBox();
         expect(box).not.toBeNull();
         const x = (box?.x ?? 0) + 40;
-        const y = Math.min((box?.y ?? 0) + 30, device.height - 60);
+        const y = Math.min((box?.y ?? 0) + 30, 560 - 60);
         const before = await page.evaluate(() => {
           const start = document.querySelectorAll('form.adm-brand-form .file-drop')[1];
           let el = start?.parentElement ?? null;
@@ -94,6 +96,7 @@ for (const device of [
           return (el ?? (document.scrollingElement as HTMLElement)).scrollTop;
         });
         expect(after, 'the page scrolls with a finger on an upload box').toBeGreaterThan(before);
+        await page.setViewportSize({ width: device.width, height: device.height });
       }
 
       await shot(page, `brand-empty-${device.width}`, boxes.first());
@@ -111,7 +114,7 @@ for (const device of [
       await shot(page, `brand-filled-${device.width}`, logoImg);
       await logoField.getByRole('button', { name: 'Remove' }).click();
       await expect(logoImg).toHaveCount(0);
-      await expect(logoField).toContainText('No picture yet');
+      await expect(logoField).toContainText('Add logo');
       // Leave without saving.
       await page.goto('/admin?tab=brands');
 

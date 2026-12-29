@@ -164,6 +164,29 @@ export async function saveLot(payload: LotSavePayload): Promise<Answer<string>> 
   return { ok: true, data: data as string };
 }
 
+/** Fix 166: each lot's receipt number, read on its own (never in
+ *  LOT_COLUMNS) so the screens work before migration-100 is run. null =
+ *  the column is not there yet (or the read failed): the box is hidden. */
+export async function fetchReceiptNos(): Promise<Map<string, string> | null> {
+  const { data, error } = await supabase.from('lots').select('id, receipt_no');
+  if (error) return null;
+  return new Map(((data ?? []) as { id: string; receipt_no: string | null }[]).map((r) => [r.id, r.receipt_no ?? '']));
+}
+
+/** Fix 166: one lot's receipt number (null = not there yet, see above). */
+export async function fetchReceiptNo(lotId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('lots').select('receipt_no').eq('id', lotId).maybeSingle();
+  if (error) return null;
+  return (data as { receipt_no: string | null } | null)?.receipt_no ?? '';
+}
+
+/** Fix 166: saved by its own small function, after the lot itself. */
+export async function saveReceiptNo(lotId: string, receiptNo: string): Promise<Answer<null>> {
+  const { error } = await supabase.rpc('inventory_set_lot_receipt_no', { p_lot_id: lotId, p_receipt_no: receiptNo });
+  if (error) return { ok: false, error: message(error) };
+  return { ok: true, data: null };
+}
+
 /** Batch 45: deletes any lot. Its receipt files go first (Storage files
  *  can't be removed from the database); the orders sold from it stay. */
 export async function deleteLot(id: string): Promise<Answer<null>> {

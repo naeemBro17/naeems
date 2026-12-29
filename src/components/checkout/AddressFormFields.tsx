@@ -53,6 +53,9 @@ interface AddressFormFieldsProps {
    *  checkout has it; Admin → New order shows 'contact' (name, phone) and
    *  'address' (division, district, thana, house / road) on two cards. */
   part?: AddressPart;
+  /** Fix 166: the staff forms' shorter labels ("Thana", "Address");
+   *  checkout and the account sheet keep their words. */
+  staffWords?: boolean;
 }
 
 export type AddressPart = 'all' | 'contact' | 'address';
@@ -68,6 +71,7 @@ export function AddressFormFields({
   onLocationChange,
   idPrefix,
   thanaExtra,
+  staffWords = false,
   part = 'all',
 }: AddressFormFieldsProps) {
   const [openPicker, setOpenPicker] = useState<OpenPicker>(null);
@@ -189,7 +193,7 @@ export function AddressFormFields({
   const thanaField = (
     <div className="form-field">
       <label className="form-label" htmlFor={`${idPrefix}-thana`}>
-        Thana / Upazila <span className="form-required" aria-hidden="true">*</span>
+        {staffWords ? 'Thana' : 'Thana / Upazila'} <span className="form-required" aria-hidden="true">*</span>
       </label>
       <button
         type="button"
@@ -211,7 +215,7 @@ export function AddressFormFields({
   const addressField = (
     <div className="form-field">
       <label className="form-label" htmlFor={`${idPrefix}-address`}>
-        House / road / landmark <span className="form-required" aria-hidden="true">*</span>
+        {staffWords ? 'Address' : 'House / road / landmark'} <span className="form-required" aria-hidden="true">*</span>
       </label>
       <textarea
         id={`${idPrefix}-address`}

@@ -354,7 +354,8 @@ async function orangeBackgrounds(page: Page): Promise<number> {
 
 test('owner dashboard on a computer: the Money page numbers, one orange button', async ({ page }) => {
   await openHome(page, 1440);
-  await expect(page.getByTestId('admin-hero')).toBeVisible();
+  // Fix 166: the big hero card is replaced by the greeting row.
+  await expect(page.getByTestId('dashboard')).toContainText('Good ');
   expect(await orangeBackgrounds(page), 'New order is the one orange element').toBe(1);
   await expect(page.getByTestId('home-new-order')).toHaveCSS('background-color', /rgb\((242, 89, 42|255, 122, 69)\)/);
 
@@ -447,7 +448,7 @@ test('Batch 75.2: best seller photos, "I must pay" tile, no "Updating…", a pla
   const mustPay = page.getByTestId('home-must-pay-tile');
   await expect(mustPay).toContainText('৳2,86,460');
   await expect(mustPay).toContainText('I must pay');
-  await expect(mustPay.locator('.hd-today__value')).toHaveClass(/money-out/);
+  await expect(mustPay.locator('b')).toHaveClass(/n66-red/);
   await expect(mustPay).toHaveAttribute('href', /tab=money&m=people$/);
   await expect(page.getByTestId('home-money-updating')).toHaveCount(0);
 
@@ -467,29 +468,24 @@ for (const width of [1024, 1280, 1440, 1920]) {
   test(`Batch 75.2: at ${width} px every Today's work amount stays inside its own tile`, async ({ page }) => {
     await openHome(page, width);
     await expect(page.getByTestId('home-must-pay-tile')).toBeVisible();
-    if (width === 1440) await page.locator('.hd-today').screenshot({ path: 'reports/fix-94-screens/home-todays-work-1440.png' });
+    if (width === 1440) await page.locator('.n66-tw').screenshot({ path: 'reports/fix-94-screens/home-todays-work-1440.png' });
     // Fix 94: Naeem's PC showed "৳59,9(" (a wider font / zoom than the
     // test's): the amounts are made wider here so the same squeeze shows.
-    await page.addStyleTag({ content: '.hd-today__value { letter-spacing: 4px; }' });
+    await page.addStyleTag({ content: '.n66-tw__tile b { letter-spacing: 4px; }' });
     const spill = await page.evaluate(() =>
-      Array.from(document.querySelectorAll<HTMLElement>('.hd-today__tile'))
+      Array.from(document.querySelectorAll<HTMLElement>('.n66-tw__tile'))
         .filter((tile) => {
+          // Fix 166: tiles are plain text in one row (no box of their own):
+          // the amount must stay inside its tile and never be cut.
           const box = tile.getBoundingClientRect();
-          const text = (tile.querySelector('.hd-today__text') as HTMLElement).getBoundingClientRect();
-          const value = tile.querySelector('.hd-today__value') as HTMLElement;
+          const value = tile.querySelector('b') as HTMLElement;
           const amount = value.getBoundingClientRect();
-          return (
-            text.right > box.right - 8 ||
-            tile.scrollWidth > tile.clientWidth ||
-            amount.right > text.right + 0.5 ||
-            amount.right > box.right - 8 ||
-            value.scrollWidth > value.clientWidth + 0.5
-          );
+          return tile.scrollWidth > tile.clientWidth || amount.right > box.right + 0.5 || value.scrollWidth > value.clientWidth + 0.5;
         })
         .map((tile) => tile.textContent ?? ''),
     );
     expect(spill, 'tiles whose text runs past their edge').toEqual([]);
-    await page.locator('.hd-today').screenshot({ path: `${SHOTS}/batch-75-2-today-${width}.png` });
+    await page.locator('.n66-tw').screenshot({ path: `${SHOTS}/batch-75-2-today-${width}.png` });
   });
 }
 

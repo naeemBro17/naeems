@@ -386,12 +386,12 @@ test('Part 2: edit a booked order — name, phone, thana, address, items, delive
     await sheet.getByLabel('Add a product').fill(product2.name.slice(0, 18));
     await sheet.locator('.edit-order__results').getByTestId('manual-product-result').filter({ hasText: product2.name }).first().click();
     await sheet.getByLabel('Delivery fee (৳)').fill('0');
-    await sheet.getByLabel('Order discount (৳)').fill('50');
+    await sheet.getByLabel('Discount (৳)').fill('50');
     await sheet.getByLabel('Reason for the discount (optional)').fill('Late delivery');
     await sheet.getByLabel('Note for the courier (optional)').fill('Call first');
     await sheet.getByRole('button', { name: 'Save changes' }).click();
     // The made-up products have no stock: the shop asks first (Batch 61).
-    await page.getByRole('dialog', { name: 'Not in stock — sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
+    await page.getByRole('dialog', { name: 'Not in stock. Sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
     await expect(page.getByText('Order updated')).toBeVisible({ timeout: 15_000 });
   });
 
@@ -690,12 +690,12 @@ test('Part 4: New order finds the customer by phone (+880 / spaces), fills name 
     // Save an order for them: it lands under the same customer.
     // Batch 32 Part 3: New order is a page now; its button says Create order.
     const form = page.getByTestId('new-order-page');
-    await form.getByRole('button', { name: 'Phone call', exact: true }).click();
-    await form.getByPlaceholder('Search product name...').fill(product.name.slice(0, 18));
+    await form.getByRole('button', { name: 'Phone', exact: true }).click();
+    await form.getByPlaceholder('Search product name', { exact: true }).fill(product.name.slice(0, 18));
     await form.getByTestId('manual-product-result').filter({ hasText: product.name }).first().click();
     await form.getByRole('button', { name: 'Create order', exact: true }).click();
     // The made-up product has no stock: the shop asks first (Batch 61).
-    await page.getByRole('dialog', { name: 'Not in stock — sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
+    await page.getByRole('dialog', { name: 'Not in stock. Sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
     // Batch 63: the toast itself (the payment card's "Order discount …
     // Nothing is saved" also matches a looser pattern).
     const saved = page.locator('.toast__message', { hasText: /^Order \S+ saved$/ });

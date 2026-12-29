@@ -34,6 +34,8 @@ interface SmartPasteCardProps {
   /** Batch 63: start as one row with a Paste button; tapping it opens the
    *  message box (it never closes again by itself). */
   startCollapsed?: boolean;
+  /** Fix 166: opened from New order's own Smart paste button: the box gets the focus. */
+  focusOnMount?: boolean;
 }
 
 type CardState = 'idle' | 'reading' | 'filled';
@@ -48,12 +50,12 @@ function prefersReducedMotion(): boolean {
  * flower while "reading" (2–3 s), then the fields fill one by one.
  * Nothing is saved until Create order.
  */
-export function SmartPasteCard({ onStart, onPatch, onFilled, onUndo, savedCustomer, onUseSaved, startCollapsed = false }: SmartPasteCardProps) {
+export function SmartPasteCard({ onStart, onPatch, onFilled, onUndo, savedCustomer, onUseSaved, startCollapsed = false, focusOnMount = false }: SmartPasteCardProps) {
   const [text, setText] = useState('');
   const [state, setState] = useState<CardState>('idle');
   const [collapsed, setCollapsed] = useState(startCollapsed);
   const textRef = useRef<HTMLTextAreaElement>(null);
-  const focusOnOpen = useRef(false);
+  const focusOnOpen = useRef(focusOnMount);
   const timers = useRef<number[]>([]);
   const { list } = useThanaList(true);
 

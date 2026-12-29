@@ -270,7 +270,7 @@ test('Below cost on New order: with View profit & costs the cost and the loss; w
     return lines.map((l) => (hideCost ? { below: true, cost: null, loss: null } : { below: true, cost: l.price + 250, loss: 250 * l.quantity }));
   });
   await adminAt(page, '/admin/orders/new');
-  const search = page.getByPlaceholder('Search product name...');
+  const search = page.getByPlaceholder('Search product name', { exact: true });
   await expect(search).toBeVisible({ timeout: 20_000 });
   await search.fill(name);
   await page.getByTestId('manual-product-result').first().click();

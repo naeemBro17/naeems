@@ -9,7 +9,10 @@
 import { formatTaka } from '../../lib/format';
 import { MoneyInput } from '../shared/MoneyInput';
 import { PAID_NOW_METHODS, PAYMENT_METHOD_NAMES, type PaymentMethodId } from '../../lib/payments';
-import { COLLECT_MODE_LABELS, type CollectMode, type PaymentPlan } from '../../lib/paymentPlan';
+import { type CollectMode, type PaymentPlan } from '../../lib/paymentPlan';
+
+/** Fix 166: the staff forms' shorter words (invoices keep COLLECT_MODE_LABELS). */
+const SHORT_MODE_LABELS: Record<CollectMode, string> = { cod: 'On delivery', pay_later: 'Pay later' };
 
 const MODES: CollectMode[] = ['cod', 'pay_later'];
 
@@ -145,7 +148,7 @@ export function PaymentSection({
         <>
           <div className="form-field">
             <span className="form-label">How was it paid?</span>
-            <div className="chip-group" role="group" aria-label="How was it paid">
+            <div className="chip-group" role="group" aria-label="How was it paid" id={`${idPrefix}-method`}>
               {PAID_NOW_METHODS.map((id) => (
                 <button
                   key={id}
@@ -198,7 +201,7 @@ export function PaymentSection({
                   className={`adm-segment__item${mode === m ? ' adm-segment__item--on' : ''}`}
                   onClick={() => onMode(m)}
                 >
-                  {COLLECT_MODE_LABELS[m]}
+                  {SHORT_MODE_LABELS[m]}
                 </button>
               );
             })}

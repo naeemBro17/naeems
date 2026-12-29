@@ -386,6 +386,7 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
             form={address}
             errors={emptyErrors}
             idPrefix="edit-order"
+            staffWords
             onChange={(patch) =>
               update({
                 ...(patch.fullName !== undefined ? { customerName: patch.fullName } : {}),
@@ -589,7 +590,7 @@ export function EditOrderForm({ order, isAdmin, formId, onState, payments, canAd
             {isAdmin && (
               <div className="form-field">
                 <label className="form-label" htmlFor="edit-order-discount">
-                  Order discount (৳)
+                  Discount (৳)
                 </label>
                 <MoneyInput
                   id="edit-order-discount"

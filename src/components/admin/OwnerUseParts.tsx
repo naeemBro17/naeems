@@ -50,7 +50,7 @@ export function OrderModeSwitch({ mode, onMode, onOpenHistory }: OrderModeSwitch
           onClick={() => onMode('owner')}
           data-testid="order-mode-owner"
         >
-          Taken for myself
+          For myself
         </button>
       </div>
       <button type="button" className="own-mode__history" onClick={onOpenHistory} data-testid="owner-use-history-open">

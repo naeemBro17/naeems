@@ -154,8 +154,13 @@ test('Lot view: seven sections in order; Pay now only when owed, and it opens th
     owed = 500;
     await openLot(page, lotPick.lotId, width, theme);
     const titles = await page.locator('[data-f96-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-f96-section') ?? ''));
-    // Fix 102: Other costs and Receipts sit beside "Paid for this lot", before Products.
-    expect(titles.map((t) => t.replace(/\s*\(\d+\)$/, ''))).toEqual(['Lot overview', 'Cost summary', 'Paid for this lot', 'Other costs', 'Receipts', 'Products', 'Stock movements']);
+    // Fix 166: from 1180 px two columns (Products, Stock movements | Paid, Costs,
+    // Lot overview, Receipts); below that one column in the phone's order.
+    expect(titles.map((t) => t.replace(/\s*\(\d+\)$/, ''))).toEqual(
+      width >= 1180
+        ? ['Products', 'Stock movements', 'Paid for this lot', 'Costs', 'Lot overview', 'Receipts']
+        : ['Products', 'Paid for this lot', 'Costs', 'Stock movements', 'Lot overview', 'Receipts']
+    );
     const payNow = page.getByTestId('f96-pay-now');
     await expect(payNow).toBeVisible();
     expect(await orangeCount(page, '[data-testid="f96-lot-view"]'), 'Pay now is the one orange thing').toBe(1);
@@ -299,35 +304,30 @@ async function addByTyping(page: Page, name: string): Promise<void> {
   await page.getByTestId('manual-product-result').filter({ hasText: name }).first().click();
 }
 
-test('New order: numbers 1 to 5; the strip goes idle → missing → ok; the reason line names the first missing thing and Create saves nothing', async ({ page }) => {
+test('New order (Fix 166: no step strip): the reason line names the first missing thing, Create marks that field and saves nothing', async ({ page }) => {
   test.setTimeout(120_000);
   const creates = await openNewOrder(page, 390, 800);
   await clearDraftStorage(page);
-  const nums = await page.locator('.f96-card .f96-num').allInnerTexts();
-  expect(nums).toEqual(['1', '2', '3', '4', '5']);
-  for (const id of ['customer', 'items', 'address', 'payment']) await expect(page.getByTestId(`f96-step-${id}`)).toHaveAttribute('data-state', 'idle');
+  await expect(page.getByTestId('f96-strip')).toHaveCount(0);
   await expect(page.getByTestId('f96-bar-why')).toHaveText('Order source is missing (+3 more)');
   expect(await orangeCount(page, '[data-testid="new-order-form"]'), 'no orange while it cannot be created').toBe(0);
   await page.screenshot({ path: `${SHOTS}/new-order-390-top.png` });
 
-  // A tap on the grey button: nothing sent, the strip turns red, Customer comes into view.
+  // A tap on the grey button: nothing sent, the first missing field is marked and comes into view.
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   // Playwright treats aria-disabled as "not enabled"; a finger can still tap it.
   await page.getByTestId('f96-bar-create').click({ force: true });
-  await expect(page.getByTestId('f96-step-customer')).toHaveAttribute('data-state', 'missing');
-  await expect(page.getByTestId('f96-step-items')).toHaveAttribute('data-state', 'missing');
-  await expect.poll(async () => (await page.locator('#f96-sec-customer').boundingBox())?.y ?? 9999).toBeLessThan(300);
+  await expect(page.locator('#n66-field-source')).toHaveClass(/n66-missing/);
+  await expect.poll(async () => (await page.locator('#n66-field-source').boundingBox())?.y ?? 9999).toBeLessThan(600);
   expect(creates.length).toBe(0);
 
   await page.getByRole('button', { name: 'WhatsApp' }).click();
   await page.locator('#manual-order-name').fill('E2E F96 Buyer');
-  await expect(page.getByTestId('f96-step-customer')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#n66-field-source')).not.toHaveClass(/n66-missing/);
   await expect(page.getByTestId('f96-bar-why')).toHaveText('Add at least 1 item (+1 more)');
   await addByTyping(page, 'F96 Gentle Cleanser');
-  await expect(page.getByTestId('f96-step-items')).toHaveAttribute('data-state', 'ok');
   await expect(page.getByTestId('f96-bar-why')).toHaveText('Address is missing');
   await page.locator('#manual-order-address').fill('House 96, Road 9');
-  for (const id of ['customer', 'items', 'address', 'payment']) await expect(page.getByTestId(`f96-step-${id}`)).toHaveAttribute('data-state', 'ok');
   await expect(page.getByTestId('f96-bar-why')).toHaveCount(0);
   expect(await orangeCount(page, '[data-testid="new-order-form"]'), 'Create order is the one orange thing').toBe(1);
   await page.locator('#f96-sec-payment').scrollIntoViewIfNeeded();

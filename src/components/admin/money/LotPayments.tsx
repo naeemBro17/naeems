@@ -90,7 +90,7 @@ export function LotPaymentRows({
       </button>
       {landed !== null && (
         <p className="inv-muted" data-testid="lot-pay-owed">
-          Paid {moneyText(paid)} of {moneyText(landed)} — {landed - paid > 0.004 ? `${moneyText(landed - paid)} owed to the supplier` : 'fully paid'}
+          Paid {moneyText(paid)} of {moneyText(landed)}: {landed - paid > 0.004 ? `${moneyText(landed - paid)} owed to the supplier` : 'fully paid'}
         </p>
       )}
     </div>
@@ -163,7 +163,7 @@ export function LotPaymentsBody({ pay, isOpening }: { pay: LotPaymentsState; isO
   if (isOpening) {
     return (
       <div data-testid="lot-payments">
-        <p className="f96-empty">The opening stock was paid before the start date — nothing is owed for it.</p>
+        <p className="f96-empty">The opening stock was paid before the start date: nothing is owed for it.</p>
       </div>
     );
   }

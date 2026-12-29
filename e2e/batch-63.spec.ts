@@ -304,10 +304,11 @@ test('Smart paste starts collapsed; Paste opens the box with focus; Fill the for
   test.setTimeout(90_000);
   await openNewOrder(page, 390);
   const card = page.getByTestId('smart-paste');
-  await expect(card).toHaveAttribute('data-state', 'collapsed');
-  await expect(card).toContainText('Paste the customer\'s message and we fill the form for you');
+  // Fix 166: Smart paste is one button beside the customer search until tapped.
+  await expect(card).toHaveCount(0);
   await expect(page.getByTestId('smart-paste-text')).toHaveCount(0);
   await page.getByTestId('smart-paste-open').click();
+  await expect(card).toContainText('Paste the customer\'s message and we fill the form for you');
   await expect(card).toHaveAttribute('data-state', 'idle');
   await expect(page.getByTestId('smart-paste-text')).toBeFocused();
   const fill = page.getByTestId('smart-paste-fill');

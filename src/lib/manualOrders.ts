@@ -16,8 +16,8 @@ export interface SourceOption {
 export const MANUAL_ORDER_SOURCES: SourceOption[] = [
   { id: 'facebook', label: 'Facebook' },
   { id: 'whatsapp', label: 'WhatsApp' },
-  { id: 'phone', label: 'Phone call' },
-  { id: 'shop', label: 'Shop/in person' },
+  { id: 'phone', label: 'Phone' },
+  { id: 'shop', label: 'Shop' },
   { id: 'family', label: 'Family' },
   { id: 'other', label: 'Other' },
 ];

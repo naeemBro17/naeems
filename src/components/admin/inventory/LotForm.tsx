@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useToast } from '../../../hooks/useToast';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useProducts } from '../../../contexts/ProductContext';
@@ -9,10 +10,12 @@ import {
   dhakaToday,
   fetchLot,
   fetchLots,
+  fetchReceiptNos,
   fetchStockUnits,
   fetchSupplierNames,
   fetchSuppliers,
   saveLot,
+  saveReceiptNo,
   saveSupplier,
   unitName,
 } from '../../../lib/inventory/api';
@@ -39,7 +42,7 @@ import {
   type Supplier,
 } from '../../../lib/inventory/types';
 import { AdminPageHeader, EmptyState, SkeletonRows } from '../ui/AdminUi';
-import { AdminIcon, type AdminUiIconName } from '../ui/AdminIcon';
+import { AdminIcon } from '../ui/AdminIcon';
 import { COUNTRIES, OTHER_COUNTRY, matchCountry } from './countries';
 import { LotPdfMatchSheet, type LineChoice } from './LotPdfMatchSheet';
 import { LotReceipts } from './LotReceipts';
@@ -47,8 +50,12 @@ import { RenameSupplierDialog } from './RenameSupplierDialog';
 import { lotTotalText } from '../../../lib/inventory/unitText';
 import { useOwedStock } from '../OwedStock';
 import { pickerMinusText } from '../../../lib/inventory/netStock';
+import { lotWithReceipt, priceLooksWrong, similarLot } from '../../../lib/inventory/lotChecks';
+import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import { formatLotDate } from './invFormat';
 import '../../../styles/fix95-lot.css';
 import '../../../styles/fix102-lot.css';
+import '../../../styles/fix166.css';
 
 interface ItemDraft {
   key: string;
@@ -153,26 +160,10 @@ function draftFromUnit(unit: StockUnit, qty = '1', price = '', expiry = ''): Ite
 
 const unitKey = (productId: string, variantId: string | null) => `${productId}:${variantId ?? ''}`;
 
-function SectionHead({ icon, title, sub, end }: { icon: AdminUiIconName; title: string; sub: string; end?: ReactNode }) {
-  return (
-    <div className="f95-head">
-      <span className="f95-icon" aria-hidden="true">
-        <AdminIcon name={icon} className="adm-icon--sm" />
-      </span>
-      <div>
-        <h2 className="f95-title">
-          <span className="f102-mark" aria-hidden="true" />
-          {title}
-        </h2>
-        <p className="f95-sub">{sub}</p>
-      </div>
-      {end && <div className="f95-head__end">{end}</div>}
-    </div>
-  );
-}
-
 /**
- * New / edit lot (Batch 38; Batch 45: compact layout; Fix 95: redesign).
+ * New / edit lot (Batch 38; Batch 45: compact layout; Fix 95: redesign;
+ * Fix 166: the approved new layout, an optional receipt number and two
+ * warnings that never block Save).
  * Four sections — Where it came from, Products, Other costs, Payment — and
  * a summary card with Save lot (the only orange element). What is saved is
  * exactly as before: the same inventory_save_lot payload and the same
@@ -251,6 +242,16 @@ export function LotForm({
   const [payFollowsTotal, setPayFollowsTotal] = useState(true);
   const [payDrafts, setPayDrafts] = useState<PayDraft[]>([]);
   const [payLoaded, setPayLoaded] = useState('[]');
+  // Fix 166: receipt numbers, read on their own. undefined = still reading,
+  // null = the column is not there yet (the box is hidden).
+  const [receiptNos, setReceiptNos] = useState<Map<string, string> | null | undefined>(undefined);
+  const [receiptNo, setReceiptNo] = useState('');
+  const receiptLoaded = useRef('');
+  const [isRecentOpen, setIsRecentOpen] = useState(false);
+  const [recentIndex, setRecentIndex] = useState(0);
+  // A text box has the focus: the phone keyboard is open, the save bar steps aside.
+  const [isTyping, setIsTyping] = useState(false);
+  const isWide = useMediaQuery('(min-width: 1024px)');
   const loaded = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
@@ -287,7 +288,7 @@ export function LotForm({
     if (loaded.current) return;
     loaded.current = true;
     void (async () => {
-      const [stock, supplierList, names, lotRows] = await Promise.all([fetchStockUnits(), fetchSuppliers(), fetchSupplierNames(), fetchLots()]);
+      const [stock, supplierList, names, lotRows, nos] = await Promise.all([fetchStockUnits(), fetchSuppliers(), fetchSupplierNames(), fetchLots(), fetchReceiptNos()]);
       if (stock.kind !== 'ready') {
         setLoadError(stock.kind === 'error' ? stock.message : 'The inventory database step has not been run.');
         return;
@@ -295,6 +296,11 @@ export function LotForm({
       setSuppliers(supplierList);
       setSupplierNames(names);
       setLotsList(lotRows.kind === 'ready' ? lotRows.data : []);
+      setReceiptNos(nos);
+      if (lotId && nos) {
+        receiptLoaded.current = nos.get(lotId) ?? '';
+        setReceiptNo(receiptLoaded.current);
+      }
       const byKey = new Map(stock.data.map((u) => [unitKey(u.product_id, u.variant_id), u]));
       if (lotId) {
         const lot = await fetchLot(lotId);
@@ -470,12 +476,12 @@ export function LotForm({
   /** Up to 4 suppliers of the newest lots. */
   const recentSuppliers = useMemo(() => {
     const seen = new Set<string>();
-    const out: string[] = [];
+    const out: { name: string; date: string }[] = [];
     for (const lot of lotsList) {
       const name = lot.supplier.trim();
       if (!name || seen.has(name.toLowerCase())) continue;
       seen.add(name.toLowerCase());
-      out.push(name);
+      out.push({ name, date: lot.lot_date });
       if (out.length === 4) break;
     }
     return out;
@@ -571,6 +577,8 @@ export function LotForm({
     const line = `Invoice ${inv.invoiceNo} (${supplierName})`;
     setNotes((old) => (old.includes(line) ? old : old.trim() === '' ? line : `${old.trimEnd()}\n${line}`));
     setIsNotesOpen(true);
+    // Fix 166: the invoice number fills an empty receipt number box.
+    setReceiptNo((old) => (old.trim() === '' ? inv.invoiceNo : old));
     setPdfNote(inv.discountPercent > 0 || inv.shipping > 0 ? 'This invoice has a discount or shipping charge. Add it by hand under Other costs.' : null);
 
     const matched = choices.filter((c): c is { line: LineChoice['line']; unit: StockUnit } => c.unit !== null);
@@ -686,6 +694,11 @@ export function LotForm({
       const paid = await saveLotPayments(answer.data, payments.rows);
       if (!paid.ok) showToast(`The lot was saved, but not its payments: ${paid.error ?? 'try again on the lot page'}`, 'error');
     }
+    // Fix 166: the receipt number has its own small function, only when it changed.
+    if (!isOpening && receiptNos && receiptNo.trim() !== receiptLoaded.current.trim()) {
+      const saved = await saveReceiptNo(answer.data, receiptNo.trim());
+      if (!saved.ok) showToast(`The lot was saved, but not its receipt number: ${saved.error ?? 'try again on Edit lot'}`, 'error');
+    }
     // Stock follows the lots: the admin screens get the new numbers.
     await refetchProducts();
     setIsSaving(false);
@@ -699,10 +712,9 @@ export function LotForm({
     <AdminPageHeader
       title={title}
       onBack={onBack}
-      subtitle="Stock you bought, with what it really cost you"
-      primary={
+      titleAside={
         code ? (
-          <span className="f95-code" data-testid="f95-lot-code">
+          <span className="f95-code n66-code" data-testid="f95-lot-code">
             {code}
           </span>
         ) : undefined
@@ -712,7 +724,7 @@ export function LotForm({
 
   if (loadError) {
     return (
-      <section className="inv f95" aria-label={title}>
+      <section className="inv f95 n66" aria-label={title}>
         {header}
         <EmptyState icon="alert" title="Can’t open this lot" hint={loadError} />
       </section>
@@ -720,7 +732,7 @@ export function LotForm({
   }
   if (!units) {
     return (
-      <section className="inv f95" aria-label={title}>
+      <section className="inv f95 n66" aria-label={title}>
         {header}
         <SkeletonRows rows={5} thumb={false} />
       </section>
@@ -747,7 +759,7 @@ export function LotForm({
     setSupplierIndex(0);
     if (!lotId) fillCountry(name);
   };
-  // Fix 95: picking a supplier from the list (or a Recent chip) fills its country.
+  // Fix 95: picking a supplier from the list (or a Recent row) fills its country.
   const chooseSupplier = (name: string) => {
     setSupplier(name);
     setIsSupplierOpen(false);
@@ -779,6 +791,37 @@ export function LotForm({
       setIsSupplierOpen(false);
     }
   };
+  /** Fix 166: Recent is a closed box ("Pick"); the same keys as Supplier. */
+  const openRecent = () => {
+    setIsRecentOpen(true);
+    setRecentIndex(Math.max(0, recentSuppliers.findIndex((r) => r.name.toLowerCase() === typed.toLowerCase())));
+  };
+  const pickRecent = (name: string) => {
+    chooseSupplier(name);
+    setIsRecentOpen(false);
+  };
+  const onRecentKey = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const count = recentSuppliers.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!isRecentOpen) {
+        openRecent();
+        return;
+      }
+      if (count === 0) return;
+      setRecentIndex((i) => (e.key === 'ArrowDown' ? (i + 1) % count : (i - 1 + count) % count));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!isRecentOpen) {
+        openRecent();
+        return;
+      }
+      const row = recentSuppliers[recentIndex];
+      if (row) pickRecent(row.name);
+    } else if (e.key === 'Escape') {
+      setIsRecentOpen(false);
+    }
+  };
   const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -793,6 +836,13 @@ export function LotForm({
       setIsResultsOpen(false);
     }
   };
+  /** Fix 166: the phone keyboard is open while a text box has the focus. */
+  const isTextBox = (el: EventTarget | null): boolean =>
+    el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'file'].includes(el.type));
+  const onFocusIn = (e: ReactFocusEvent<HTMLElement>) => setIsTyping(isTextBox(e.target));
+  const onFocusOut = (e: ReactFocusEvent<HTMLElement>) => {
+    if (!isTextBox(e.relatedTarget)) setIsTyping(false);
+  };
 
   const chosenCountry = matchCountry(country);
   const currentSupplier = exactSupplier && exactSupplier.id ? exactSupplier : null;
@@ -800,7 +850,6 @@ export function LotForm({
   const productsPaisa = preview && preview.ok ? Number(preview.buyTotalPaisa) : null;
   const otherPaisa = preview && preview.ok ? Number(preview.allocatedOtherPaisa) : null;
   const owedNow = landed !== null ? Math.max(0, Math.round((landed - paidNow) * 100) / 100) : null;
-  const paidShare = landed && landed > 0 ? Math.min(1, Math.max(0, paidNow / landed)) : 0;
   const missingPrices = items.filter((i) => i.price.trim() === '').length;
   const productCount = new Set(items.map((i) => unitKey(i.productId, i.variantId))).size;
   const newestKey = addedOrder.find((k) => items.some((i) => i.key === k)) ?? null;
@@ -810,9 +859,56 @@ export function LotForm({
     ...items.filter((i) => !addedOrder.includes(i.key)),
   ];
   const thisYear = Number(dhakaToday().slice(0, 4));
+  const countLine = `${totalUnits} · ${productCount} product${productCount === 1 ? '' : 's'}`;
+  const missingText = missingPrices > 0 ? `${missingPrices} product${missingPrices === 1 ? ' has' : 's have'} no buying price` : null;
+
+  /** "BKB · 27 Dec 2026" of another lot. */
+  const lotWhere = (other: LotSummary) => [other.supplier.trim(), formatLotDate(other.lot_date)].filter((t) => t !== '').join(' · ');
+  const lotLink = (other: LotSummary) => (
+    <Link to={`/admin?tab=inventory&inv=lot&lot=${other.id}`} target="_blank" rel="noopener" className="n66-lk" data-testid="n66-open-lot">
+      Open {other.code}
+    </Link>
+  );
+  // Fix 166 Part A3: two warnings that never block Save.
+  const receiptTwin = !isOpening && receiptNos ? lotWithReceipt(receiptNo, supplier, lotsList, receiptNos, lotId) : null;
+  const billTwin =
+    !lotId && !isOpening
+      ? similarLot(
+          supplier,
+          lotDate,
+          items.map((i) => ({
+            key: unitKey(i.productId, i.variantId),
+            units: Number.isInteger(Number(i.qty)) && Number(i.qty) > 0 ? rowUnits(Number(i.qty), i.entryUnit, i.packSize) : 0,
+          })),
+          lotsList,
+          lotId
+        )
+      : null;
+  const shownBillTwin = billTwin && billTwin.lot.id !== receiptTwin?.id ? billTwin : null;
+  const twinProducts = (other: LotSummary) => new Set(other.lot_items.map((i) => unitKey(i.product_id, i.variant_id))).size;
+  const twinBuy = (other: LotSummary) =>
+    other.lot_items.reduce((sum, i) => sum + Math.round((Number(i.buy_value_bdt) > 0 ? Number(i.buy_value_bdt) : Number(i.qty) * Number(i.unit_price_bdt)) * 100), 0) / 100;
+  const receiptWarn = receiptTwin && (
+    <div className="n66-warn" role="status" data-testid="n66-receipt-twin">
+      <b>This receipt number is already in lot {receiptTwin.code}.</b>
+      <br />
+      {[lotWhere(receiptTwin), `${twinProducts(receiptTwin)} product${twinProducts(receiptTwin) === 1 ? '' : 's'}`, moneyText(twinBuy(receiptTwin))].filter((t) => t !== '').join(' · ')}
+      {'  '}
+      {lotLink(receiptTwin)}
+    </div>
+  );
+  const billWarn = shownBillTwin && (
+    <div className="n66-warn n66-warn--bill" role="status" data-testid="n66-bill-twin">
+      <b>This looks like lot {shownBillTwin.lot.code}.</b>
+      <br />
+      {[lotWhere(shownBillTwin.lot), `${shownBillTwin.same} of ${shownBillTwin.of} products are the same`].filter((t) => t !== '').join(' · ')}
+      {'  '}
+      {lotLink(shownBillTwin.lot)}
+    </div>
+  );
 
   const accountSeg = (
-    <div className="f95-seg" role="group" aria-label="Paid from" data-testid="f95-pay-account">
+    <div className="f95-seg n66-seg" role="group" aria-label="Paid from" data-testid="f95-pay-account">
       {payAccounts.map((a) => (
         <button key={a.id} type="button" aria-pressed={payAccount === a.id} onClick={() => setPayAccount(a.id)}>
           {a.name}
@@ -822,11 +918,11 @@ export function LotForm({
   );
 
   const notesArea = (
-    <div className="f95-more" data-testid="f95-notes">
+    <div className="n66-more" data-testid="f95-notes">
       {!isOpening && (
         <label>
-          <span className="f95-label">Source</span>
-          <select className="f95-field f95-input" value={source} onChange={(e) => setSource(e.target.value as LotSourceType)} aria-label="Source">
+          <span className="n66-lab">Source</span>
+          <select className="n66-f" value={source} onChange={(e) => setSource(e.target.value as LotSourceType)} aria-label="Source">
             <option value="import">Import (brought from abroad)</option>
             <option value="wholesale">Wholesale (bought here)</option>
             <option value="local">Local</option>
@@ -834,744 +930,864 @@ export function LotForm({
         </label>
       )}
       <label>
-        <span className="f95-label">Notes</span>
-        <textarea className="f95-field f95-input" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
+        <span className="n66-lab">Notes</span>
+        <textarea className="n66-f n66-f--area" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Notes" />
       </label>
     </div>
   );
 
-  return (
-    <section className="inv f95 f95-lotform" aria-label={title}>
-      {header}
-      <div className="f95-grid">
-        <div className="f95-sec__body">
-          {/* ------------------------------------------- 1. Where it came from */}
-          <div className="f95-sec f95-sec--where" data-testid="inv-lot-top">
-            <SectionHead icon="truck" title="Where it came from" sub={isOpening ? 'The stock you had on the start date' : 'Supplier, country and the day you bought it'} />
-            {isOpening ? (
-              <>
-                <p className="f95-sub">Opening stock: what you had on {lotDate}. Edit quantities, buying prices and expiry like any lot.</p>
-                <div className="f95-where f95-gap">
-                  <label>
-                    <span className="f95-label">Date</span>
-                    <input className="f95-field f95-input" type="date" value={lotDate} onChange={(e) => setLotDate(e.target.value)} aria-label="Lot date" />
-                  </label>
-                </div>
-                {notesArea}
-              </>
-            ) : (
-              <>
-                <div className="f95-where">
-                  <div
-                    className="f95-combo"
-                    onBlur={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsSupplierOpen(false);
-                    }}
-                  >
-                    <span className="f95-label" id="inv-supplier-label">
-                      Supplier
-                    </span>
-                    <input
-                      className="f95-field f95-input"
-                      value={supplier}
-                      onChange={(e) => typeSupplier(e.target.value)}
-                      onClick={openSuppliers}
-                      onFocus={openSuppliers}
-                      onKeyDown={onSupplierKey}
-                      role="combobox"
-                      aria-expanded={isSupplierOpen}
-                      aria-controls="f95-supplier-list"
-                      aria-autocomplete="list"
-                      aria-labelledby="inv-supplier-label"
-                      placeholder="Pick or type a supplier"
-                      autoComplete="off"
-                      data-testid="inv-supplier"
-                    />
-                    <span className="f95-combo__chev" aria-hidden="true">
-                      <AdminIcon name="chevron-down" className="adm-icon--sm" />
-                    </span>
-                    {isSupplierOpen && (
-                      <div className="f95-pop" role="listbox" id="f95-supplier-list" aria-label="Suppliers" data-testid="f95-supplier-list">
-                        {filteredSuppliers.map((s, index) => (
-                          <div
-                            key={s.id ?? `name:${s.name}`}
-                            role="option"
-                            aria-selected={index === supplierIndex}
-                            className={`f95-pop__row${index === supplierIndex ? ' f95-pop__row--on' : ''}`}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => chooseSupplier(s.name)}
-                            data-testid="f95-supplier-option"
-                          >
-                            <span className="f95-pop__main">
-                              <span className="f95-pop__name">{s.name}</span>
-                              <span className="f95-pop__sub">{s.country || 'No country set'}</span>
-                            </span>
-                            {s.owed !== null && (
-                              <span className={`f95-pop__end${s.owed > 0 ? ' f95-pop__end--owe' : ' f95-muted'}`}>
-                                {s.owed > 0 ? `you owe ${moneyText(s.owed)}` : 'Paid'}
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                        {offerNewSupplier && (
-                          <div
-                            role="option"
-                            aria-selected={supplierIndex === filteredSuppliers.length}
-                            className={`f95-pop__row${supplierIndex === filteredSuppliers.length ? ' f95-pop__row--on' : ''}`}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => chooseSupplier(typed)}
-                            data-testid="f95-supplier-add"
-                          >
-                            <span className="f95-pop__main">
-                              <span className="f95-pop__name">+ Add new supplier “{typed}”</span>
-                              <span className="f95-pop__sub">Saved with the country below when you save the lot</span>
-                            </span>
-                          </div>
-                        )}
-                        {supplierOptionCount === 0 && <p className="f95-pop__empty">No suppliers yet. Type a name to add one.</p>}
-                      </div>
-                    )}
-                  </div>
+  const chevron = (
+    <span className="n66-cv" aria-hidden="true">
+      <AdminIcon name="chevron-down" className="adm-icon--sm" />
+    </span>
+  );
 
-                  <div
-                    className="f95-combo"
-                    onBlur={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsCountryOpen(false);
-                    }}
-                  >
-                    <span className="f95-label" id="inv-country-label">
-                      Country
-                    </span>
-                    {isOtherCountry ? (
-                      <>
-                        <input
-                          className="f95-field f95-input"
-                          value={country}
-                          onChange={(e) => {
-                            countryByHand.current = true;
-                            setCountry(e.target.value);
-                          }}
-                          aria-labelledby="inv-country-label"
-                          placeholder="Country name"
-                          data-testid="inv-country-other"
-                        />
-                        <button
-                          type="button"
-                          className="f95-x f95-combo__btn"
-                          aria-label="Pick a country from the list"
-                          onClick={() => {
-                            setIsOtherCountry(false);
-                            setIsCountryOpen(true);
-                          }}
-                        >
-                          <AdminIcon name="chevron-down" className="adm-icon--sm" />
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="f95-field f95-input f95-input--btn"
-                        aria-haspopup="listbox"
-                        aria-expanded={isCountryOpen}
-                        aria-labelledby="inv-country-label"
-                        onClick={() => setIsCountryOpen((v) => !v)}
-                        data-testid="inv-country"
-                      >
-                        {chosenCountry ? (
-                          <span className="f95-ctry">
-                            {chosenCountry.flag}
-                            {chosenCountry.name}
-                          </span>
-                        ) : (
-                          <span className="f95-muted">{country || 'Pick'}</span>
-                        )}
-                      </button>
-                    )}
-                    {!isOtherCountry && (
-                      <span className="f95-combo__chev" aria-hidden="true">
-                        <AdminIcon name="chevron-down" className="adm-icon--sm" />
-                      </span>
-                    )}
-                    {isCountryOpen && (
-                      <div className="f95-pop" role="listbox" aria-label="Country" data-testid="inv-country-list">
-                        {COUNTRIES.map((c) => (
-                          <div
-                            key={c.name}
-                            role="option"
-                            aria-selected={chosenCountry?.name === c.name}
-                            className={`f95-pop__row${chosenCountry?.name === c.name ? ' f95-pop__row--on' : ''}`}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                              countryByHand.current = true;
-                              setCountry(c.name);
-                              setIsCountryOpen(false);
-                            }}
-                          >
-                            <span className="f95-ctry">
-                              {c.flag}
-                              {c.name}
-                            </span>
-                          </div>
-                        ))}
-                        <div
-                          role="option"
-                          aria-selected={false}
-                          className="f95-pop__row"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            setIsOtherCountry(true);
-                            setIsCountryOpen(false);
-                            if (matchCountry(country)) setCountry('');
-                          }}
-                        >
-                          {OTHER_COUNTRY} (type a name)
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <label>
-                    <span className="f95-label">Date</span>
-                    <input className="f95-field f95-input" type="date" value={lotDate} onChange={(e) => setLotDate(e.target.value)} aria-label="Lot date" />
-                  </label>
-                </div>
-
-                <div className="f95-recent" data-testid="f95-recent">
-                  {recentSuppliers.length > 0 && <span className="f95-label f95-label--inline">Recent</span>}
-                  {recentSuppliers.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      className={`f95-chip${name.toLowerCase() === typed.toLowerCase() ? ' f95-chip--on' : ''}`}
-                      onClick={() => chooseSupplier(name)}
-                      data-testid="f95-recent-chip"
-                    >
-                      {name}
-                    </button>
-                  ))}
-                  {isAdmin && currentSupplier && (
-                    <button type="button" className="f95-chip" onClick={() => setIsRenameOpen(true)} data-testid="inv-supplier-rename">
-                      <AdminIcon name="edit" className="adm-icon--sm" />
-                      Rename {currentSupplier.name}
-                    </button>
-                  )}
-                  <span className="f95-recent__end">
-                    {currency} · rate {effectiveRate}
-                    <button type="button" className="f95-link f95-link--mut" onClick={() => setIsRateOpen((v) => !v)} aria-expanded={isRateOpen} data-testid="f95-rate-change">
-                      change
-                    </button>
-                  </span>
-                </div>
-                {isRateOpen && (
-                  <div className="f95-rate">
-                    <label>
-                      <span className="f95-label">Currency</span>
-                      <select className="f95-field f95-input" value={currency} onChange={(e) => setCurrency(e.target.value as LotCurrency)} aria-label="Currency">
-                        {LOT_CURRENCIES.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <span className="f95-label">Taka for 1 {currency}</span>
-                      <input
-                        className="f95-field f95-input"
-                        inputMode="decimal"
-                        value={currency === 'BDT' ? '1' : rate}
-                        onChange={(e) => setRate(e.target.value)}
-                        disabled={currency === 'BDT'}
-                        aria-label={`Taka for 1 ${currency}`}
-                      />
-                    </label>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* ------------------------------------------------- 2. Products */}
-          <div className="f95-sec f95-sec--products f102-products" data-testid="inv-products">
-            <div className="f102-phead">
-              <h2 className="f102-ptitle">Products</h2>
-              <div className="f95-head__end">
-                <input ref={fileRef} type="file" accept=".xlsx,.csv,text/csv" hidden onChange={(e) => void handleImport(e.target.files?.[0])} data-testid="inv-import-input" />
-                <button type="button" className="f95-link" onClick={() => fileRef.current?.click()} disabled={isImporting} data-testid="inv-import">
-                  {isImporting ? 'Reading…' : 'Import from Excel'}
-                </button>
-                <span aria-hidden="true">·</span>
-                <button type="button" className="f95-link f95-link--mut" onClick={() => void handleTemplate()} data-testid="inv-template">
-                  template
-                </button>
-                {!lotId && !isOpening && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <input ref={pdfRef} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => void handlePdf(e.target.files?.[0])} data-testid="inv-pdf-input" />
-                    <button type="button" className="f95-link" onClick={() => pdfRef.current?.click()} disabled={isReadingPdf || !units} data-testid="inv-pdf">
-                      {isReadingPdf ? 'Reading…' : 'Import from PDF'}
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-            <p className="f102-pmeta">
-              {items.length === 0
-                ? 'Search to add what you bought'
-                : `${productCount} product${productCount === 1 ? '' : 's'} · ${totalUnits}${productsPaisa !== null ? ` · ${moneyText(productsPaisa / 100)}` : ''}`}
-            </p>
+  /* --------------------------------------------------- Where it came from */
+  const whereCard = (
+    <div className="f95-sec n66-card" data-testid="inv-lot-top">
+      <div className="n66-h">
+        <i className="n66-mk n66-blue" aria-hidden="true" />
+        <h2>Where it came from</h2>
+        {!isOpening && (
+          <span className="n66-h__end">
+            {currency} · rate {effectiveRate}{' '}
+            <button type="button" className="n66-lk" onClick={() => setIsRateOpen((v) => !v)} aria-expanded={isRateOpen} data-testid="f95-rate-change">
+              change
+            </button>
+          </span>
+        )}
+      </div>
+      {isOpening ? (
+        <>
+          <p className="n66-sb">Opening stock: what you had on {lotDate}. Edit quantities, buying prices and expiry like any lot.</p>
+          <label className="n66-gap">
+            <span className="n66-lab">Date</span>
+            <input className="n66-f" type="date" value={lotDate} onChange={(e) => setLotDate(e.target.value)} aria-label="Lot date" />
+          </label>
+          {notesArea}
+        </>
+      ) : (
+        <>
+          <div className="n66-g2">
             <div
-              className="f95-search f102-search"
+              className="n66-combo"
               onBlur={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsResultsOpen(false);
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsSupplierOpen(false);
               }}
             >
-              <span className="f95-search__icon" aria-hidden="true">
-                <AdminIcon name="search" className="adm-icon--sm" />
+              <span className="n66-lab" id="inv-supplier-label">
+                Supplier
               </span>
               <input
-                ref={searchRef}
-                type="search"
-                className="f95-field f95-input"
-                placeholder="Search product to add…"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setResultIndex(0);
-                  setIsResultsOpen(true);
-                }}
-                onFocus={() => setIsResultsOpen(true)}
-                onKeyDown={onSearchKey}
+                className="n66-f n66-f--cv"
+                value={supplier}
+                onChange={(e) => typeSupplier(e.target.value)}
+                onClick={openSuppliers}
+                onFocus={openSuppliers}
+                onKeyDown={onSupplierKey}
                 role="combobox"
-                aria-expanded={isResultsOpen && results.length > 0}
-                aria-controls="f95-results"
+                aria-expanded={isSupplierOpen}
+                aria-controls="f95-supplier-list"
                 aria-autocomplete="list"
+                aria-labelledby="inv-supplier-label"
+                placeholder="Pick or type"
                 autoComplete="off"
-                aria-label="Search product to add"
+                data-testid="inv-supplier"
               />
-              {isResultsOpen && results.length > 0 && (
-                <div className="f95-pop" role="listbox" id="f95-results" aria-label="Products" data-testid="inv-picker">
-                  {results.map((u, index) => {
-                    const last = lastBuyPerUnit.get(unitKey(u.product_id, u.variant_id));
-                    return (
-                      <div
-                        key={unitKey(u.product_id, u.variant_id)}
-                        role="option"
-                        aria-selected={index === resultIndex}
-                        className={`f95-pop__row${index === resultIndex ? ' f95-pop__row--on' : ''}`}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setResultIndex(index)}
-                        onClick={() => addItem(u)}
-                        data-testid="inv-picker-row"
-                      >
-                        <Thumb url={thumbs.get(unitKey(u.product_id, u.variant_id)) ?? null} name={u.product_name} />
-                        <span className="f95-pop__main">
-                          <span className="f95-pop__name">{displayName(u)}</span>
-                          <span className="f95-pop__sub">
-                            {u.sku}
-                            {u.pack_size > 1 ? ` · pack of ${u.pack_size} ${u.stock_unit}` : ''}
-                            {stockText(u) && (
-                              <>
-                                {' · '}
-                                <span className={stockText(u)?.includes('−') ? 'adm-picker-minus' : undefined} data-testid="inv-picker-stock">
-                                  {stockText(u)}
-                                </span>
-                              </>
-                            )}
-                          </span>
-                        </span>
-                        {last !== undefined && <span className="f95-pop__end f95-muted">last bought {moneyText(Math.round(last * u.pack_size * 100) / 100)}</span>}
-                      </div>
-                    );
-                  })}
+              {chevron}
+              {isSupplierOpen && (
+                <div className="n66-pop" role="listbox" id="f95-supplier-list" aria-label="Suppliers" data-testid="f95-supplier-list">
+                  {filteredSuppliers.map((s, index) => (
+                    <div
+                      key={s.id ?? `name:${s.name}`}
+                      role="option"
+                      aria-selected={index === supplierIndex}
+                      className={`n66-pop__row${index === supplierIndex ? ' n66-pop__row--on' : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => chooseSupplier(s.name)}
+                      data-testid="f95-supplier-option"
+                    >
+                      <span className="n66-pop__main">
+                        <span className="n66-pop__name">{s.name}</span>
+                        <span className="n66-pop__sub">{s.country || 'No country set'}</span>
+                      </span>
+                      {s.owed !== null && <span className={`n66-pop__end${s.owed > 0 ? ' n66-red' : ''}`}>{s.owed > 0 ? `you owe ${moneyText(s.owed)}` : 'Paid'}</span>}
+                    </div>
+                  ))}
+                  {offerNewSupplier && (
+                    <div
+                      role="option"
+                      aria-selected={supplierIndex === filteredSuppliers.length}
+                      className={`n66-pop__row${supplierIndex === filteredSuppliers.length ? ' n66-pop__row--on' : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => chooseSupplier(typed)}
+                      data-testid="f95-supplier-add"
+                    >
+                      <span className="n66-pop__main">
+                        <span className="n66-pop__name">+ Add new supplier “{typed}”</span>
+                        <span className="n66-pop__sub">Saved with the country when you save the lot</span>
+                      </span>
+                    </div>
+                  )}
+                  {supplierOptionCount === 0 && <p className="n66-pop__empty">No suppliers yet. Type a name to add one.</p>}
                 </div>
               )}
             </div>
 
-            <div className="f102-tray" data-testid="f102-tray">
-              {shownItems.length === 0 && <p className="f95-empty">No products yet. Search above, or import from Excel.</p>}
-              {shownItems.map((item) => {
-                const inUnits = item.packSize > 1 && item.entryUnit === 'unit';
-                const per = inUnits ? item.stockUnit : item.packSize > 1 ? 'pack' : 'pc';
-                const index = items.indexOf(item);
-                const row = preview?.ok ? preview.rows[index] : null;
-                const noPrice = item.price.trim() === '';
-                const last = lastBuyPerUnit.get(unitKey(item.productId, item.variantId));
-                const lastShown = last !== undefined ? Math.round(last * (inUnits ? 1 : item.packSize) * 100) / 100 : null;
-                const { month, year } = expiryParts(item.expiry);
-                const badExpiry = expiryFromText(item.expiry) === null;
-                const years = Array.from({ length: 7 }, (_, i) => String(thisYear + i));
-                if (year && !years.includes(year)) years.unshift(year);
-                const qtyNumber = Number(item.qty);
-                const isNew = item.key === newestKey;
-                const addedNow = addedOrder.includes(item.key);
-                return (
-                  <div
-                    key={item.key}
-                    className={`f102-pcard${item.key === flashKey ? ' is-flash' : ''}`}
-                    data-testid="inv-item"
-                    data-new={isNew ? 'true' : undefined}
-                    data-f102-key={item.key}
-                  >
-                    <Thumb url={thumbs.get(unitKey(item.productId, item.variantId)) ?? null} name={item.display} />
-                    <div className="f102-pcard__name">
-                      {addedNow && <span className="f102-new">NEW</span>}
-                      <div title={item.display}>{item.display}</div>
-                      <div>
-                        <div className="f102-pcard__sub f95-name__sub">
-                          <span>{noPrice ? 'No price yet' : lastShown !== null ? `Last bought ${moneyText(lastShown)}` : 'First time bought'}</span>
-                          {item.packSize > 1 && (
-                            <select
-                              className="f95-unit"
-                              value={item.entryUnit}
-                              onChange={(e) => patchItem(item.key, { entryUnit: e.target.value as EntryUnit })}
-                              aria-label={`Enter ${item.label} in`}
-                              data-testid="inv-entry-unit"
-                            >
-                              <option value="pack">in packs of {item.packSize} {item.stockUnit}</option>
-                              <option value="unit">in loose {item.stockUnit}</option>
-                            </select>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="f102-pcard__qty">
-                      <span className="f95-cell-label">Qty{inUnits ? ` (${item.stockUnit})` : ''}</span>
-                      <div className="f95-step">
-                        <button
-                          type="button"
-                          aria-label={`One less ${item.label}`}
-                          onClick={() => patchItem(item.key, { qty: String(Number.isFinite(qtyNumber) && qtyNumber > 1 ? Math.floor(qtyNumber) - 1 : 1) })}
-                        >
-                          −
-                        </button>
-                        <input
-                          inputMode="numeric"
-                          value={item.qty}
-                          onChange={(e) => patchItem(item.key, { qty: e.target.value })}
-                          aria-label={`Qty of ${item.label}`}
-                          placeholder="Qty"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`One more ${item.label}`}
-                          onClick={() => patchItem(item.key, { qty: String(Number.isFinite(qtyNumber) && qtyNumber >= 0 ? Math.floor(qtyNumber) + 1 : 1) })}
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-                    <div className="f102-pcard__price">
-                      <span className="f95-cell-label">Buying price / {per}</span>
-                      <div className={`f95-money${money.length > 1 ? ' f95-money--code' : ''}`}>
-                        <span aria-hidden="true">{money}</span>
-                        <input
-                          className={`f95-field f95-input${noPrice ? ' f95-field--bad' : ''}`}
-                          inputMode="decimal"
-                          value={item.price}
-                          onChange={(e) => patchItem(item.key, { price: e.target.value })}
-                          aria-label={`Buying price per ${per} of ${item.label} (${money})`}
-                          placeholder="price?"
-                        />
-                      </div>
-                    </div>
-                    <div className="f102-pcard__exp">
-                      <span className="f95-cell-label">Expiry</span>
-                      <div className="f95-exp">
-                        <select
-                          className={`f95-field f95-input${badExpiry ? ' f95-field--bad' : ''}`}
-                          value={month}
-                          onChange={(e) => patchItem(item.key, { expiry: expiryJoin(e.target.value, year) })}
-                          aria-label={`Expiry month of ${item.label}`}
-                          aria-invalid={badExpiry}
-                        >
-                          <option value="">Mon</option>
-                          {MONTHS.map((m, i) => (
-                            <option key={m} value={String(i + 1).padStart(2, '0')}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          className={`f95-field f95-input${badExpiry ? ' f95-field--bad' : ''}`}
-                          value={year}
-                          onChange={(e) => patchItem(item.key, { expiry: expiryJoin(month, e.target.value) })}
-                          aria-label={`Expiry year of ${item.label}`}
-                          aria-invalid={badExpiry}
-                        >
-                          <option value="">Year</option>
-                          {years.map((y) => (
-                            <option key={y} value={y}>
-                              {y}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                    <div className="f95-per f102-pcard__cost" data-testid="inv-item-calc">
-                      <span className="f95-cell-label">Cost per {item.packSize > 1 ? item.stockUnit : 'pc'}</span>
-                      {row && !noPrice ? (
-                        <>
-                          {moneyText(Math.round(row.landedUnitBdt * 100) / 100)}
-                          <small>
-                            {moneyText(Math.round(row.buyUnitBdt * 100) / 100).replace('৳', '')} + {moneyText(Math.round(row.otherUnitBdt * 100) / 100).replace('৳', '')} other
-                          </small>
-                        </>
-                      ) : (
-                        <span className="f95-muted">—</span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      className="f95-x"
-                      aria-label={`Remove ${item.label}`}
-                      onClick={() => {
-                        setItems((l) => l.filter((x) => x.key !== item.key));
-                        setAddedOrder((order) => order.filter((k) => k !== item.key));
-                      }}
-                    >
-                      <AdminIcon name="close" className="adm-icon--sm" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="f102-foot">
-              <span className="f95-muted">Products total</span>
-              <b data-testid="f95-products-total">{productsPaisa !== null ? moneyText(productsPaisa / 100) : '—'}</b>
-            </div>
-            {pdfError && (
-              <p className="f95-error" role="alert" data-testid="inv-pdf-error">
-                {pdfError}
-              </p>
-            )}
-            {pdfNote && (
-              <p className="lpm-note" data-testid="inv-pdf-note">
-                {pdfNote}
-              </p>
-            )}
-            {importProblems.length > 0 && (
-              <div className="inv-issues inv-issues--bad f95-issues" data-testid="inv-import-problems" role="alert">
-                <p>
-                  <b>
-                    {importProblems.length} row{importProblems.length === 1 ? '' : 's'} not added
-                  </b>
-                </p>
-                <ul>
-                  {importProblems.map((p) => (
-                    <li key={`${p.row}-${p.name}`}>
-                      Row {p.row} · {p.name}: {p.reason}
-                    </li>
-                  ))}
-                </ul>
-                <button type="button" className="inv-link" onClick={() => setImportProblems([])}>
-                  Hide
-                </button>
-              </div>
-            )}
-            {preview && !preview.ok && (
-              <p className="f95-error" role="alert">
-                {preview.error}
-              </p>
-            )}
-          </div>
-
-          {/* ---------------------------------------------- 3. Other costs */}
-          {!isOpening && (
-            <div className="f95-sec f95-sec--costs" data-testid="f95-costs">
-              <SectionHead icon="briefcase" title="Other costs" sub="Shared across the products by their price" />
-              <div className="f95-chips">
-                {COST_CHIPS.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    className="f95-chip"
-                    onClick={() => setCosts((l) => [...l, { key: nextKey(), amount: '', date: lotDate || dhakaToday(), note: chip === 'Other' ? '' : chip }])}
-                    data-testid={chip === 'Other' ? 'inv-add-other-cost' : undefined}
-                  >
-                    + {chip}
-                  </button>
-                ))}
-              </div>
-              {costs.map((c) => (
-                <div key={c.key} className="f95-cost" data-testid="inv-cost-other">
-                  <input className="f95-field f95-input" value={c.note} onChange={(e) => patchCost(c.key, { note: e.target.value })} placeholder="What (customs…)" aria-label="Cost note" />
-                  <div className="f95-money">
-                    <span aria-hidden="true">৳</span>
-                    <input className="f95-field f95-input" inputMode="decimal" value={c.amount} onChange={(e) => patchCost(c.key, { amount: e.target.value })} aria-label="Other cost amount" placeholder="amount" />
-                  </div>
-                  <input className="f95-field f95-input" type="date" value={c.date} onChange={(e) => patchCost(c.key, { date: e.target.value })} aria-label="Cost date" />
-                  <button type="button" className="f95-x" aria-label="Remove cost" onClick={() => setCosts((l) => l.filter((x) => x.key !== c.key))}>
-                    <AdminIcon name="close" className="adm-icon--sm" />
-                  </button>
-                </div>
-              ))}
-              <label className="f95-check">
-                <input type="checkbox" checked={costsPending} onChange={(e) => setCostsPending(e.target.checked)} />
-                Costs pending (some bills have not arrived yet)
-              </label>
-              <p className="f95-label f95-gap">
-                Receipts
-              </p>
-              {lotId ? <LotReceipts lotId={lotId} /> : <p className="f95-sub">Add receipts after the lot is saved (on the lot page).</p>}
-            </div>
-          )}
-
-          {/* --------------------------------------------------- 4. Payment */}
-          {!isOpening && (
-            <div className="f95-sec f95-sec--pay" data-testid="inv-lot-paid">
-              <SectionHead
-                icon="card"
-                title={`Payment to ${supplierLabel}`}
-                sub="What you paid for this lot today"
-                end={
-                  <button type="button" className="f95-link f95-link--mut" onClick={() => setIsNotesOpen((v) => !v)} aria-expanded={isNotesOpen} data-testid="f95-notes-toggle">
-                    Notes · {isNotesOpen ? 'hide' : notes.trim() !== '' || source !== 'import' ? 'show' : 'add'}
-                  </button>
-                }
-              />
-              {payMode === 'multi' ? (
+            <div
+              className="n66-combo"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsCountryOpen(false);
+              }}
+            >
+              <span className="n66-lab" id="inv-country-label">
+                Country
+              </span>
+              {isOtherCountry ? (
                 <>
-                  <p className="f95-sub f95-gap-under">
-                    This lot was paid in more than one payment. Change them here.
-                  </p>
-                  <LotPaymentRows drafts={payDrafts} accounts={payAccounts} onChange={setPayDrafts} landed={landed} />
+                  <input
+                    className="n66-f n66-f--cv"
+                    value={country}
+                    onChange={(e) => {
+                      countryByHand.current = true;
+                      setCountry(e.target.value);
+                    }}
+                    aria-labelledby="inv-country-label"
+                    placeholder="Country name"
+                    data-testid="inv-country-other"
+                  />
+                  <button
+                    type="button"
+                    className="n66-x n66-combo__btn"
+                    aria-label="Pick a country from the list"
+                    onClick={() => {
+                      setIsOtherCountry(false);
+                      setIsCountryOpen(true);
+                    }}
+                  >
+                    <AdminIcon name="chevron-down" className="adm-icon--sm" />
+                  </button>
                 </>
               ) : (
                 <>
-                  <div className="f95-pay" role="group" aria-label="How you paid">
-                    <button
-                      type="button"
-                      className="f95-opt"
-                      aria-pressed={payMode === 'full'}
-                      onClick={() => {
-                        setPayMode('full');
-                        setPayFollowsTotal(true);
-                      }}
-                      data-testid="f95-pay-full"
-                    >
-                      <b>Paid in full</b>
-                      <small>{landed !== null ? `${moneyText(payMode === 'full' && !payFollowsTotal ? parseAmount(payAmount) ?? 0 : landed)} now` : 'The lot total now'}</small>
-                    </button>
-                    <button type="button" className="f95-opt" aria-pressed={payMode === 'later'} onClick={() => setPayMode('later')} data-testid="f95-pay-later">
-                      <b>Pay later</b>
-                      <small>Added to what you owe</small>
-                    </button>
-                    <button
-                      type="button"
-                      className="f95-opt"
-                      aria-pressed={payMode === 'part'}
-                      onClick={() => {
-                        if (payMode === 'full' && !payFollowsTotal) setPayFollowsTotal(true);
-                        setPayMode('part');
-                      }}
-                      data-testid="f95-pay-part"
-                    >
-                      <b>Part paid</b>
-                      <small>Enter the amount</small>
-                    </button>
-                  </div>
-                  {(payMode === 'full' || payMode === 'part') && (
-                    <div className="f95-paid">
-                      {payMode === 'part' && (
-                        <div className="f95-paid__amt">
-                          <span className="f95-label">Amount paid</span>
-                          <div className="f95-money">
-                            <span aria-hidden="true">৳</span>
-                            <input className="f95-field f95-input" inputMode="decimal" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} aria-label="Amount paid" placeholder="amount" />
-                          </div>
-                        </div>
-                      )}
-                      <div>
-                        <span className="f95-label">Paid from</span>
-                        {accountSeg}
-                      </div>
-                      <div className="f95-paid__date">
-                        <span className="f95-label">Paid on</span>
-                        <input className="f95-field f95-input" type="date" value={payDate} max={dhakaToday()} onChange={(e) => setPayDate(e.target.value)} aria-label="Date paid" />
-                      </div>
-                    </div>
-                  )}
-                  {payMode !== 'later' && (
-                    <button
-                      type="button"
-                      className="f95-link f95-link--mut f95-split"
-                      onClick={() => {
-                        setPayDrafts(currentPayDrafts());
-                        setPayMode('multi');
-                      }}
-                      data-testid="f95-pay-split"
-                    >
-                      Paid in more than one payment?
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="n66-f n66-f--cv n66-f--btn"
+                    aria-haspopup="listbox"
+                    aria-expanded={isCountryOpen}
+                    aria-labelledby="inv-country-label"
+                    onClick={() => setIsCountryOpen((v) => !v)}
+                    data-testid="inv-country"
+                  >
+                    {chosenCountry ? (
+                      <span className="f95-ctry">
+                        {chosenCountry.flag}
+                        {chosenCountry.name}
+                      </span>
+                    ) : (
+                      <span className="n66-dim">{country || 'Pick'}</span>
+                    )}
+                  </button>
+                  {chevron}
                 </>
               )}
-              {isNotesOpen && notesArea}
+              {isCountryOpen && (
+                <div className="n66-pop" role="listbox" aria-label="Country" data-testid="inv-country-list">
+                  {COUNTRIES.map((c) => (
+                    <div
+                      key={c.name}
+                      role="option"
+                      aria-selected={chosenCountry?.name === c.name}
+                      className={`n66-pop__row${chosenCountry?.name === c.name ? ' n66-pop__row--on' : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        countryByHand.current = true;
+                        setCountry(c.name);
+                        setIsCountryOpen(false);
+                      }}
+                    >
+                      <span className="f95-ctry">
+                        {c.flag}
+                        {c.name}
+                      </span>
+                    </div>
+                  ))}
+                  <div
+                    role="option"
+                    aria-selected={false}
+                    className="n66-pop__row"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setIsOtherCountry(true);
+                      setIsCountryOpen(false);
+                      if (matchCountry(country)) setCountry('');
+                    }}
+                  >
+                    {OTHER_COUNTRY} (type a name)
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="n66-g2">
+            <label>
+              <span className="n66-lab">Date</span>
+              <input className="n66-f" type="date" value={lotDate} onChange={(e) => setLotDate(e.target.value)} aria-label="Lot date" />
+            </label>
+            <div
+              className="n66-combo"
+              data-testid="f95-recent"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsRecentOpen(false);
+              }}
+            >
+              <span className="n66-lab" id="n66-recent-label">
+                Recent
+              </span>
+              <button
+                type="button"
+                className="n66-f n66-f--cv n66-f--btn"
+                aria-haspopup="listbox"
+                aria-expanded={isRecentOpen}
+                aria-controls="n66-recent-list"
+                aria-labelledby="n66-recent-label"
+                onClick={() => (isRecentOpen ? setIsRecentOpen(false) : openRecent())}
+                onKeyDown={onRecentKey}
+                disabled={recentSuppliers.length === 0}
+                data-testid="n66-recent-box"
+              >
+                <span className={recentSuppliers.length === 0 ? 'n66-dim' : undefined}>{recentSuppliers.length === 0 ? 'None yet' : 'Pick'}</span>
+              </button>
+              {chevron}
+              {isRecentOpen && (
+                <div className="n66-pop" role="listbox" id="n66-recent-list" aria-label="Recent suppliers" data-testid="n66-recent-list">
+                  {recentSuppliers.map((r, index) => (
+                    <div
+                      key={r.name}
+                      role="option"
+                      aria-selected={index === recentIndex}
+                      className={`n66-pop__row${index === recentIndex ? ' n66-pop__row--on' : ''}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => pickRecent(r.name)}
+                      data-testid="f95-recent-chip"
+                    >
+                      <span className="n66-pop__name">{r.name}</span>
+                      <span className="n66-pop__end n66-dim">{formatLotDate(r.date).slice(0, -5)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          {isAdmin && currentSupplier && (
+            <button type="button" className="n66-lk n66-gap-s" onClick={() => setIsRenameOpen(true)} data-testid="inv-supplier-rename">
+              Rename {currentSupplier.name}
+            </button>
+          )}
+          {isRateOpen && (
+            <div className="n66-g2 n66-gap-s">
+              <label>
+                <span className="n66-lab">Currency</span>
+                <select className="n66-f" value={currency} onChange={(e) => setCurrency(e.target.value as LotCurrency)} aria-label="Currency">
+                  {LOT_CURRENCIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="n66-lab">Taka for 1 {currency}</span>
+                <input
+                  className="n66-f"
+                  inputMode="decimal"
+                  value={currency === 'BDT' ? '1' : rate}
+                  onChange={(e) => setRate(e.target.value)}
+                  disabled={currency === 'BDT'}
+                  aria-label={`Taka for 1 ${currency}`}
+                />
+              </label>
             </div>
           )}
-        </div>
+        </>
+      )}
+    </div>
+  );
 
-        {/* ---------------------------------------------------- summary */}
-        <aside className="f95-sum" aria-label="Lot summary" data-testid="f95-summary">
-          <div data-testid="inv-lot-total">
-            <div className="f95-sum__label">Landed total</div>
-            <div className="f95-sum__big" data-testid="f95-landed">
-              {landed !== null ? moneyText(landed) : '—'}
-            </div>
-            <div className="f95-sub">
-              {totalUnits} · {productCount} product{productCount === 1 ? '' : 's'}
-            </div>
-          </div>
-          <div className="f95-gap">
-            <div className="f95-sum__line">
-              <span className="f95-muted">Products</span>
-              <b>{productsPaisa !== null ? moneyText(productsPaisa / 100) : '—'}</b>
-            </div>
-            {!isOpening && (
-              <div className="f95-sum__line">
-                <span className="f95-muted">Other costs</span>
-                <b>{otherPaisa !== null ? moneyText(otherPaisa / 100) : '—'}</b>
-              </div>
-            )}
-            {!isOpening && (
-              <div className="f95-sum__line">
-                <span className="f95-muted">Paid to {supplierLabel}</span>
-                <b data-testid="f95-paid">{moneyText(paidNow)}</b>
-              </div>
-            )}
-          </div>
-          {!isOpening && (
+  /* ------------------------------------------------------------- Products */
+  const productsBlock = (
+    <div className="f95-sec f102-products n66-products" data-testid="inv-products">
+      <div className="n66-ptitle">
+        <h2>Products</h2>
+        <span className="n66-ptitle__m">{items.length === 0 ? 'Search to add what you bought' : countLine}</span>
+        <span className="n66-ptitle__e">
+          <input ref={fileRef} type="file" accept=".xlsx,.csv,text/csv" hidden onChange={(e) => void handleImport(e.target.files?.[0])} data-testid="inv-import-input" />
+          <button type="button" className="n66-lk" onClick={() => fileRef.current?.click()} disabled={isImporting} aria-label="Import from Excel" data-testid="inv-import">
+            {isImporting ? 'Reading…' : isWide ? 'Import from Excel' : 'Excel'}
+          </button>
+          <span aria-hidden="true"> · </span>
+          <button type="button" className="n66-lk n66-lk--mut" onClick={() => void handleTemplate()} data-testid="inv-template">
+            template
+          </button>
+          {!lotId && !isOpening && (
             <>
-              <div className="f95-bar" aria-hidden="true">
-                <i style={{ transform: `scaleX(${paidShare})` }} />
-              </div>
-              <div className={owedNow ? 'f102-owed' : 'f95-sum__owed'}>
-                <span>Still owed to {supplierLabel}</span>
-                <b className={owedNow ? undefined : 'f95-sum__zero'} data-testid="f95-owed">
-                  {moneyText(owedNow ?? 0)}
-                </b>
-              </div>
+              <span aria-hidden="true"> · </span>
+              <input ref={pdfRef} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => void handlePdf(e.target.files?.[0])} data-testid="inv-pdf-input" />
+              <button type="button" className="n66-lk" onClick={() => pdfRef.current?.click()} disabled={isReadingPdf || !units} aria-label="Import from PDF" data-testid="inv-pdf">
+                {isReadingPdf ? 'Reading…' : isWide ? 'Import from PDF' : 'PDF'}
+              </button>
             </>
           )}
-          {missingPrices > 0 && (
-            <p className="f95-warn" data-testid="f95-missing-price">
-              {missingPrices} product{missingPrices === 1 ? ' has' : 's have'} no buying price
-            </p>
-          )}
-          {saveError && (
-            <p className="f95-error" role="alert" data-testid="inv-save-error">
-              {saveError}
-            </p>
-          )}
-          <button type="button" className="f95-save" onClick={() => void handleSave()} disabled={isSaving} data-testid="inv-save-lot">
-            {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save lot'}
-          </button>
-          <button type="button" className="f95-cancel" onClick={onBack}>
-            Cancel
-          </button>
-        </aside>
+        </span>
       </div>
+      <div
+        className="n66-search"
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsResultsOpen(false);
+        }}
+      >
+        <span className="n66-search__icon" aria-hidden="true">
+          <AdminIcon name="search" className="adm-icon--sm" />
+        </span>
+        <input
+          ref={searchRef}
+          type="search"
+          className="n66-f n66-f--search"
+          placeholder="Search product to add"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setResultIndex(0);
+            setIsResultsOpen(true);
+          }}
+          onFocus={() => setIsResultsOpen(true)}
+          onKeyDown={onSearchKey}
+          role="combobox"
+          aria-expanded={isResultsOpen && results.length > 0}
+          aria-controls="f95-results"
+          aria-autocomplete="list"
+          autoComplete="off"
+          aria-label="Search product to add"
+        />
+        {isResultsOpen && results.length > 0 && (
+          <div className="n66-pop" role="listbox" id="f95-results" aria-label="Products" data-testid="inv-picker">
+            {results.map((u, index) => {
+              const last = lastBuyPerUnit.get(unitKey(u.product_id, u.variant_id));
+              return (
+                <div
+                  key={unitKey(u.product_id, u.variant_id)}
+                  role="option"
+                  aria-selected={index === resultIndex}
+                  className={`n66-pop__row${index === resultIndex ? ' n66-pop__row--on' : ''}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setResultIndex(index)}
+                  onClick={() => addItem(u)}
+                  data-testid="inv-picker-row"
+                >
+                  <Thumb url={thumbs.get(unitKey(u.product_id, u.variant_id)) ?? null} name={u.product_name} />
+                  <span className="n66-pop__main">
+                    <span className="n66-pop__name">{displayName(u)}</span>
+                    <span className="n66-pop__sub">
+                      {u.sku}
+                      {u.pack_size > 1 ? ` · pack of ${u.pack_size} ${u.stock_unit}` : ''}
+                      {stockText(u) && (
+                        <>
+                          {' · '}
+                          <span className={stockText(u)?.includes('−') ? 'adm-picker-minus' : undefined} data-testid="inv-picker-stock">
+                            {stockText(u)}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  {last !== undefined && <span className="n66-pop__end n66-dim">last bought {moneyText(Math.round(last * u.pack_size * 100) / 100)}</span>}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="f102-tray n66-tbl" data-testid="f102-tray">
+        {shownItems.length > 0 && (
+          <div className="n66-r n66-r--hd" aria-hidden="true">
+            <span />
+            <span>Product</span>
+            <span>Qty</span>
+            <span>Buying price / pc</span>
+            <span>Expiry</span>
+            <span className="n66-rt">Cost per pc</span>
+            <span className="n66-rt">Row total</span>
+            <span />
+          </div>
+        )}
+        {shownItems.length === 0 && <p className="n66-empty">No products yet. Search above, or import from Excel.</p>}
+        {shownItems.map((item) => {
+          const inUnits = item.packSize > 1 && item.entryUnit === 'unit';
+          const per = inUnits ? item.stockUnit : item.packSize > 1 ? 'pack' : 'pc';
+          const index = items.indexOf(item);
+          const row = preview?.ok ? preview.rows[index] : null;
+          const noPrice = item.price.trim() === '';
+          const last = lastBuyPerUnit.get(unitKey(item.productId, item.variantId));
+          const lastShown = last !== undefined ? Math.round(last * (inUnits ? 1 : item.packSize) * 100) / 100 : null;
+          const { month, year } = expiryParts(item.expiry);
+          const badExpiry = expiryFromText(item.expiry) === null;
+          const years = Array.from({ length: 7 }, (_, i) => String(thisYear + i));
+          if (year && !years.includes(year)) years.unshift(year);
+          const qtyNumber = Number(item.qty);
+          const isNew = item.key === newestKey;
+          const addedNow = addedOrder.includes(item.key);
+          const priceNumber = Number(item.price.replace(/,/g, '').trim());
+          const rowTotal = Number.isFinite(qtyNumber) && Number.isFinite(priceNumber) && !noPrice ? Math.round(qtyNumber * priceNumber * 100) / 100 : null;
+          const checkPrice = !noPrice && lastShown !== null && row !== null && priceLooksWrong(row.buyUnitBdt, last);
+          const unitWord = item.packSize > 1 ? item.stockUnit : 'pc';
+          return (
+            <div
+              key={item.key}
+              className={`f102-pcard n66-r${item.key === flashKey ? ' is-flash' : ''}`}
+              data-testid="inv-item"
+              data-new={isNew ? 'true' : undefined}
+              data-f102-key={item.key}
+            >
+              <Thumb url={thumbs.get(unitKey(item.productId, item.variantId)) ?? null} name={item.display} />
+              <div className="f102-pcard__name n66-r__nm">
+                {addedNow && <span className="f102-new">NEW</span>}
+                <div className="n66-nm" title={item.display}>
+                  {item.display}
+                </div>
+                <div className="n66-sb n66-r__sub">
+                  <span>{noPrice ? 'No price yet' : lastShown !== null ? `Last bought ${moneyText(lastShown)}` : 'First time bought'}</span>
+                  {item.packSize > 1 && (
+                    <select
+                      className="n66-unit"
+                      value={item.entryUnit}
+                      onChange={(e) => patchItem(item.key, { entryUnit: e.target.value as EntryUnit })}
+                      aria-label={`Enter ${item.label} in`}
+                      data-testid="inv-entry-unit"
+                    >
+                      <option value="pack">in packs of {item.packSize} {item.stockUnit}</option>
+                      <option value="unit">in loose {item.stockUnit}</option>
+                    </select>
+                  )}
+                  {per !== 'pc' && <span>price per {per}</span>}
+                </div>
+              </div>
+              <div className="n66-r__qty">
+                <div className="n66-st">
+                  <button
+                    type="button"
+                    aria-label={`One less ${item.label}`}
+                    onClick={() => patchItem(item.key, { qty: String(Number.isFinite(qtyNumber) && qtyNumber > 1 ? Math.floor(qtyNumber) - 1 : 1) })}
+                  >
+                    −
+                  </button>
+                  <input inputMode="numeric" value={item.qty} onChange={(e) => patchItem(item.key, { qty: e.target.value })} aria-label={`Qty of ${item.label}`} placeholder="Qty" />
+                  <button
+                    type="button"
+                    aria-label={`One more ${item.label}`}
+                    onClick={() => patchItem(item.key, { qty: String(Number.isFinite(qtyNumber) && qtyNumber >= 0 ? Math.floor(qtyNumber) + 1 : 1) })}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <div className="n66-r__price">
+                <div className={`n66-money${money.length > 1 ? ' n66-money--code' : ''}`}>
+                  <span aria-hidden="true">{money}</span>
+                  <input
+                    className={`n66-f${noPrice ? ' n66-f--bad' : ''}`}
+                    inputMode="decimal"
+                    value={item.price}
+                    onChange={(e) => patchItem(item.key, { price: e.target.value })}
+                    aria-label={`Buying price per ${per} of ${item.label} (${money})`}
+                    placeholder="price?"
+                  />
+                </div>
+              </div>
+              <div className="n66-r__exp n66-ex">
+                <select
+                  className={`n66-f n66-f--sel${badExpiry ? ' n66-f--bad' : ''}`}
+                  value={month}
+                  onChange={(e) => patchItem(item.key, { expiry: expiryJoin(e.target.value, year) })}
+                  aria-label={`Expiry month of ${item.label}`}
+                  aria-invalid={badExpiry}
+                >
+                  <option value="">Mon</option>
+                  {MONTHS.map((m, i) => (
+                    <option key={m} value={String(i + 1).padStart(2, '0')}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className={`n66-f n66-f--sel${badExpiry ? ' n66-f--bad' : ''}`}
+                  value={year}
+                  onChange={(e) => patchItem(item.key, { expiry: expiryJoin(month, e.target.value) })}
+                  aria-label={`Expiry year of ${item.label}`}
+                  aria-invalid={badExpiry}
+                >
+                  <option value="">Year</option>
+                  {years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="n66-r__cost n66-rt" data-testid="inv-item-calc">
+                {row && !noPrice ? (
+                  <>
+                    {moneyText(Math.round(row.landedUnitBdt * 100) / 100)}
+                    {row.otherUnitBdt > 0 && (
+                      <small className="n66-r__split">
+                        {moneyText(Math.round(row.buyUnitBdt * 100) / 100).replace('৳', '')} + {moneyText(Math.round(row.otherUnitBdt * 100) / 100).replace('৳', '')} other
+                      </small>
+                    )}
+                    <small className="n66-r__per">cost per {unitWord}</small>
+                  </>
+                ) : (
+                  <span className="n66-dim">-</span>
+                )}
+              </div>
+              <div className="n66-r__tot n66-rt">{rowTotal === null ? <span className="n66-dim">-</span> : money === '৳' ? moneyText(rowTotal) : `${money} ${rowTotal}`}</div>
+              <button
+                type="button"
+                className="n66-x"
+                aria-label={`Remove ${item.label}`}
+                onClick={() => {
+                  setItems((l) => l.filter((x) => x.key !== item.key));
+                  setAddedOrder((order) => order.filter((k) => k !== item.key));
+                }}
+              >
+                <AdminIcon name="close" className="adm-icon--sm" />
+              </button>
+              {checkPrice && lastShown !== null && (
+                <p className="n66-pwarn" data-testid="n66-price-check">
+                  Last time {moneyText(lastShown)}. Please check this price.
+                </p>
+              )}
+            </div>
+          );
+        })}
+        {shownItems.length > 0 && (
+          <div className="n66-foot">
+            Products total
+            <b data-testid="f95-products-total">{productsPaisa !== null ? moneyText(productsPaisa / 100) : '-'}</b>
+          </div>
+        )}
+      </div>
+      {pdfError && (
+        <p className="n66-error" role="alert" data-testid="inv-pdf-error">
+          {pdfError}
+        </p>
+      )}
+      {pdfNote && (
+        <p className="lpm-note" data-testid="inv-pdf-note">
+          {pdfNote}
+        </p>
+      )}
+      {importProblems.length > 0 && (
+        <div className="inv-issues inv-issues--bad n66-issues" data-testid="inv-import-problems" role="alert">
+          <p>
+            <b>
+              {importProblems.length} row{importProblems.length === 1 ? '' : 's'} not added
+            </b>
+          </p>
+          <ul>
+            {importProblems.map((p) => (
+              <li key={`${p.row}-${p.name}`}>
+                Row {p.row} · {p.name}: {p.reason}
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="inv-link" onClick={() => setImportProblems([])}>
+            Hide
+          </button>
+        </div>
+      )}
+      {preview && !preview.ok && (
+        <p className="n66-error" role="alert">
+          {preview.error}
+        </p>
+      )}
+      {!isWide && billWarn}
+    </div>
+  );
+
+  /* ---------------------------------------------------------- Other costs */
+  const costsCard = !isOpening && (
+    <div className="f95-sec n66-card" data-testid="f95-costs">
+      <div className="n66-h">
+        <i className="n66-mk n66-amb" aria-hidden="true" />
+        <h2>Other costs</h2>
+        <span className="n66-h__end">Shared by price</span>
+      </div>
+      <div className="n66-chips">
+        {COST_CHIPS.map((chip) => (
+          <button
+            key={chip}
+            type="button"
+            className="n66-chip"
+            onClick={() => setCosts((l) => [...l, { key: nextKey(), amount: '', date: lotDate || dhakaToday(), note: chip === 'Other' ? '' : chip }])}
+            data-testid={chip === 'Other' ? 'inv-add-other-cost' : undefined}
+          >
+            + {chip}
+          </button>
+        ))}
+      </div>
+      {costs.map((c) => (
+        <div key={c.key} className="n66-cost" data-testid="inv-cost-other">
+          <input className="n66-f" value={c.note} onChange={(e) => patchCost(c.key, { note: e.target.value })} placeholder="What (customs…)" aria-label="Cost note" />
+          <div className="n66-money">
+            <span aria-hidden="true">৳</span>
+            <input className="n66-f" inputMode="decimal" value={c.amount} onChange={(e) => patchCost(c.key, { amount: e.target.value })} aria-label="Other cost amount" placeholder="amount" />
+          </div>
+          <input className="n66-f n66-cost__date" type="date" value={c.date} onChange={(e) => patchCost(c.key, { date: e.target.value })} aria-label="Cost date" />
+          <button type="button" className="n66-x" aria-label="Remove cost" onClick={() => setCosts((l) => l.filter((x) => x.key !== c.key))}>
+            <AdminIcon name="close" className="adm-icon--sm" />
+          </button>
+        </div>
+      ))}
+      <label className="n66-ck">
+        <input type="checkbox" checked={costsPending} onChange={(e) => setCostsPending(e.target.checked)} />
+        Costs pending (some bills have not arrived yet)
+      </label>
+    </div>
+  );
+
+  /* -------------------------------------------------------------- Payment */
+  const payCard = !isOpening && (
+    <div className="f95-sec n66-card" data-testid="inv-lot-paid">
+      <div className="n66-h">
+        <i className="n66-mk n66-grn" aria-hidden="true" />
+        <h2>Payment to {supplierLabel}</h2>
+        <span className="n66-h__end">
+          <button type="button" className="n66-lk" onClick={() => setIsNotesOpen((v) => !v)} aria-expanded={isNotesOpen} data-testid="f95-notes-toggle">
+            Notes · {isNotesOpen ? 'hide' : notes.trim() !== '' || source !== 'import' ? 'show' : 'add'}
+          </button>
+        </span>
+      </div>
+      {payMode === 'multi' ? (
+        <>
+          <p className="n66-sb n66-gap-under">This lot was paid in more than one payment. Change them here.</p>
+          <LotPaymentRows drafts={payDrafts} accounts={payAccounts} onChange={setPayDrafts} landed={landed} />
+        </>
+      ) : (
+        <>
+          <div className="n66-opt" role="group" aria-label="How you paid">
+            <button
+              type="button"
+              aria-pressed={payMode === 'full'}
+              onClick={() => {
+                setPayMode('full');
+                setPayFollowsTotal(true);
+              }}
+              data-testid="f95-pay-full"
+            >
+              Paid in full
+            </button>
+            <button type="button" aria-pressed={payMode === 'later'} onClick={() => setPayMode('later')} data-testid="f95-pay-later">
+              Pay later
+            </button>
+            <button
+              type="button"
+              aria-pressed={payMode === 'part'}
+              onClick={() => {
+                if (payMode === 'full' && !payFollowsTotal) setPayFollowsTotal(true);
+                setPayMode('part');
+              }}
+              data-testid="f95-pay-part"
+            >
+              Part paid
+            </button>
+          </div>
+          {(payMode === 'full' || payMode === 'part') && (
+            <div className={`n66-pay${payMode === 'part' ? ' n66-pay--part' : ''}`}>
+              {payMode === 'part' && (
+                <div className="n66-pay__amt">
+                  <span className="n66-lab">Amount paid</span>
+                  <div className="n66-money">
+                    <span aria-hidden="true">৳</span>
+                    <input className="n66-f" inputMode="decimal" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} aria-label="Amount paid" placeholder="amount" />
+                  </div>
+                </div>
+              )}
+              <div className="n66-pay__from">
+                <span className="n66-lab">Paid from</span>
+                {accountSeg}
+              </div>
+              <div className="n66-pay__date">
+                <span className="n66-lab">Paid on</span>
+                <input className="n66-f" type="date" value={payDate} max={dhakaToday()} onChange={(e) => setPayDate(e.target.value)} aria-label="Date paid" />
+              </div>
+            </div>
+          )}
+          {payMode !== 'later' && (
+            <button
+              type="button"
+              className="n66-lk n66-lk--mut n66-split"
+              onClick={() => {
+                setPayDrafts(currentPayDrafts());
+                setPayMode('multi');
+              }}
+              data-testid="f95-pay-split"
+            >
+              Paid in more than one payment?
+            </button>
+          )}
+        </>
+      )}
+      {isNotesOpen && notesArea}
+    </div>
+  );
+
+  /* ------------------------------------------------------- Receipt number */
+  const receiptCard = isOpening ? null : receiptNos ? (
+    <div className="f95-sec n66-card" data-testid="n66-receipt">
+      <div className="n66-rec">
+        <label>
+          <span className="n66-lab">Receipt number (optional)</span>
+          <input className="n66-f" value={receiptNo} onChange={(e) => setReceiptNo(e.target.value)} maxLength={60} autoComplete="off" data-testid="n66-receipt-no" />
+        </label>
+        {receiptWarn}
+      </div>
+      {lotId ? (
+        <div className="n66-gap">
+          <span className="n66-lab">Receipts</span>
+          <LotReceipts lotId={lotId} />
+        </div>
+      ) : (
+        <p className="n66-sb n66-gap-s">Add receipt files after the lot is saved (on the lot page).</p>
+      )}
+    </div>
+  ) : lotId && receiptNos === null ? (
+    <div className="f95-sec n66-card">
+      <div className="n66-h">
+        <i className="n66-mk n66-gry" aria-hidden="true" />
+        <h2>Receipts</h2>
+      </div>
+      <LotReceipts lotId={lotId} />
+    </div>
+  ) : null;
+
+  /* -------------------------------------------------------------- Summary */
+  const saveButton = (
+    <button type="button" className="n66-save" onClick={() => void handleSave()} disabled={isSaving} data-testid="inv-save-lot">
+      {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save lot'}
+    </button>
+  );
+  const summaryCard = (
+    <aside className="f95-sum n66-card n66-sum" aria-label="Lot summary" data-testid="f95-summary">
+      <div data-testid="inv-lot-total">
+        <div className="n66-lab n66-lab--caps">Landed total</div>
+        <div className="n66-big" data-testid="f95-landed">
+          {landed !== null ? moneyText(landed) : '-'}
+        </div>
+        <div className="n66-sb n66-sum__count">{countLine}</div>
+      </div>
+      <div className="n66-ln">
+        Products
+        <b>{productsPaisa !== null ? moneyText(productsPaisa / 100) : '-'}</b>
+      </div>
+      {!isOpening && (
+        <div className="n66-ln">
+          Other costs
+          <b>{otherPaisa !== null ? moneyText(otherPaisa / 100) : '-'}</b>
+        </div>
+      )}
+      {!isOpening && (
+        <div className="n66-ln">
+          Paid to {supplierLabel}
+          <b data-testid="f95-paid">{moneyText(paidNow)}</b>
+        </div>
+      )}
+      {!isOpening &&
+        (owedNow ? (
+          <div className="n66-owe">
+            Still owed to {supplierLabel}
+            <b data-testid="f95-owed">{moneyText(owedNow)}</b>
+          </div>
+        ) : (
+          <div className="n66-ln">
+            Still owed to {supplierLabel}
+            <b className="n66-dim" data-testid="f95-owed">
+              {moneyText(owedNow ?? 0)}
+            </b>
+          </div>
+        ))}
+      {isWide && billWarn}
+      {isWide && missingText && (
+        <p className="n66-bad" data-testid="f95-missing-price">
+          {missingText}
+        </p>
+      )}
+      {isWide && saveError && (
+        <p className="n66-error" role="alert" data-testid="inv-save-error">
+          {saveError}
+        </p>
+      )}
+      {isWide && saveButton}
+      <button type="button" className="n66-cancel" onClick={onBack}>
+        Cancel
+      </button>
+    </aside>
+  );
+
+  /* ----------------------------------------------- phone: the save bar */
+  const saveBar = (
+    <div className={`n66-lbar${isTyping ? ' n66-lbar--away' : ''}`} data-testid="n66-lot-bar">
+      <div className="n66-lbar__lead">
+        <small>{countLine}</small>
+        <b>{landed !== null ? moneyText(landed) : '-'}</b>
+        {saveError ? (
+          <small className="n66-red" role="alert" data-testid="inv-save-error">
+            {saveError}
+          </small>
+        ) : (
+          missingText && (
+            <small className="n66-red" data-testid="f95-missing-price">
+              {missingText}
+            </small>
+          )
+        )}
+      </div>
+      {saveButton}
+    </div>
+  );
+
+  return (
+    <section className="inv f95 f95-lotform n66 n66-lot" aria-label={title} onFocus={onFocusIn} onBlur={onFocusOut}>
+      {header}
+      {isWide ? (
+        <div className="n66-new">
+          <div className="n66-col">
+            {productsBlock}
+            {(costsCard || payCard) && (
+              <div className="n66-two">
+                {costsCard}
+                {payCard}
+              </div>
+            )}
+            {receiptCard}
+          </div>
+          <div className="n66-col n66-side">
+            {whereCard}
+            {summaryCard}
+          </div>
+        </div>
+      ) : (
+        <div className="n66-col">
+          {whereCard}
+          {productsBlock}
+          {costsCard}
+          {payCard}
+          {receiptCard}
+          {summaryCard}
+          <div className="n66-lbar-space" aria-hidden="true" />
+        </div>
+      )}
+      {!isWide && saveBar}
 
       {isRenameOpen && currentSupplier?.id && (
         <RenameSupplierDialog
