@@ -393,10 +393,10 @@ test('Part 3: Smart paste — reading 2–3 s (orb and flower never together), t
   await useSessionInPage(page, admin);
   await page.goto('/admin/orders/new');
   const card = page.getByTestId('smart-paste');
+  // Batch 63 / Fix 166: Smart paste starts as one button; it opens the message box.
+  await page.getByTestId('smart-paste-open').click();
   await expect(card).toContainText('Smart paste');
   await expect(card).toContainText("Paste the customer's message and we fill the form for you");
-  // Batch 63: Smart paste starts as one row; Paste opens the message box.
-  await page.getByTestId('smart-paste-open').click();
   await expect(page.getByText(/\bAI\b/)).toHaveCount(0);
 
   await page.getByTestId('smart-paste-text').fill(MESSAGE);

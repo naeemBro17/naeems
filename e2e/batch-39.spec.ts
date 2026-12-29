@@ -364,7 +364,7 @@ test('Part 0.6: manual order — a product with a pack size can be sold in loose
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ product_id: product.id, variant_id: null, stock_unit: 'pcs', pack_size: 400 }]) })
   );
   await adminAt(page, '/admin/orders/new');
-  const search = page.getByPlaceholder('Search product name...');
+  const search = page.getByPlaceholder('Search product name', { exact: true });
   await expect(search).toBeVisible({ timeout: 20_000 });
   await search.fill(product.name);
   await page.getByTestId('manual-product-result').first().click();

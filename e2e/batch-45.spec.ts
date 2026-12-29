@@ -179,7 +179,7 @@ test('New order: a product with options shows once; the picker adds the chosen s
   const product = found.data?.[0];
   test.skip(!product, 'No active product with options in the shop.');
   await adminAt(page, '/admin/orders/new');
-  const search = page.getByPlaceholder('Search product name...');
+  const search = page.getByPlaceholder('Search product name', { exact: true });
   await expect(search).toBeVisible({ timeout: 20_000 });
   await search.fill(product!.name);
   const results = page.getByTestId('manual-product-result').filter({ hasText: product!.name });

@@ -3,6 +3,8 @@ import { fetchFraudCheck, fraudCheckPhone, fraudTone, type FraudAnswer } from '.
 
 interface FraudCheckCardProps {
   phone: string;
+  /** Fix 166: New order's one-line version (the order page keeps the card). */
+  compact?: boolean;
 }
 
 /**
@@ -12,7 +14,7 @@ interface FraudCheckCardProps {
  * else). Renders nothing until there is an answer, and nothing at all if
  * the check fails or isn't deployed.
  */
-export function FraudCheckCard({ phone }: FraudCheckCardProps) {
+export function FraudCheckCard({ phone, compact = false }: FraudCheckCardProps) {
   const normalized = fraudCheckPhone(phone);
   const [answer, setAnswer] = useState<FraudAnswer | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -47,6 +49,40 @@ export function FraudCheckCard({ phone }: FraudCheckCardProps) {
     hour: '2-digit',
     minute: '2-digit',
   });
+
+  if (compact) {
+    return (
+      <section className={`n66-cour n66-cour--${tone}`} data-testid="fraud-card" data-tone={tone} aria-label="Courier history" title={`All Steadfast merchants · checked ${checkedAt}`}>
+        <div className="n66-cour__line">
+          <b className="n66-cour__title">Courier history</b>
+          {tone === 'none' ? (
+            <span>No courier history yet</span>
+          ) : (
+            <>
+              <span>
+                Parcels <b data-testid="fraud-parcels">{result.volumeRange ?? '-'}</b>
+              </span>
+              <span>
+                Delivered <b data-testid="fraud-success">{result.deliveryRatio}%</b>
+              </span>
+              <span>
+                Returned <b data-testid="fraud-returned">{result.cancellationRatio ?? 0}%</b>
+              </span>
+            </>
+          )}
+          <button type="button" className="n66-lk n66-cour__refresh" onClick={refresh} disabled={isRefreshing} aria-label="Refresh courier history">
+            {isRefreshing ? <span className="spinner" aria-hidden="true" /> : 'Refresh'}
+          </button>
+        </div>
+        {tone === 'risk' && <p className="n66-cour__hint">High return risk: consider an advance payment</p>}
+        {result.totalReports > 0 && (
+          <p className="n66-cour__note">
+            Reported {result.totalReports} {result.totalReports === 1 ? 'time' : 'times'} by other merchants
+          </p>
+        )}
+      </section>
+    );
+  }
 
   return (
     <section className={`fraud-card fraud-card--${tone}`} data-testid="fraud-card" data-tone={tone} aria-label="Courier history">

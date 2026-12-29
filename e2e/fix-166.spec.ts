@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL } from './helpers/env';
-import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
+import { passwordSession, select, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
 
 // Fix 166: new design of four admin screens (Lots, New order, Home, Edit
@@ -79,7 +79,7 @@ async function blockWrites(page: Page): Promise<void> {
     const path = new URL(route.request().url()).pathname;
     const name = path.replace('/rest/v1/rpc/', '');
     // Reads whose names only look like writes.
-    if (!writes.test(name) || /^(admin_delete_lock_until|money_lot_payments)$/.test(name)) return route.fallback();
+    if (!writes.test(name) || /^(admin_delete_lock_until|money_lot_payments|owner_use_can)$/.test(name)) return route.fallback();
     realWrites.push(path);
     return reply(route, { message: 'blocked by the test' }, 500);
   });
@@ -487,4 +487,133 @@ test('Lots: the lot page at every width and theme (frames): tiles, Costs card, r
   }
   await page.getByTestId('n66-moves-all').click();
   await expect(page.getByTestId('f96-move')).toHaveCount(18);
+});
+
+/* ------------------------------------------------------------- Part B */
+
+/** An active product without options and with stock (read only). */
+async function orderProduct(): Promise<{ id: string; name: string } | null> {
+  const token = (admin as TestSession).accessToken;
+  const products = await select<{ id: string; name: string; stock_quantity: number | null }[]>(
+    token,
+    'products_view?select=id,name,stock_quantity&is_active=eq.true&stock_quantity=gt.3&order=updated_at.desc&limit=60'
+  );
+  const options = await select<{ product_id: string }[]>(token, 'product_variants_view?select=product_id');
+  const withOptions = new Set((options.data ?? []).map((o) => o.product_id));
+  return (products.data ?? []).find((p) => !withOptions.has(p.id) && p.name.length >= 8 && !/E2E/.test(p.name)) ?? null;
+}
+
+async function openNewOrder(page: Page, width: number, theme: 'dark' | 'light'): Promise<void> {
+  await page.addInitScript(() => {
+    try {
+      for (const key of Object.keys(localStorage)) if (key.includes('newOrderDraft') || key.includes('new-order-draft')) localStorage.removeItem(key);
+    } catch {
+      /* nothing to clear */
+    }
+  });
+  await openAt(page, '/admin/orders/new', width, theme);
+  await expect(page.getByTestId('new-order-form')).toBeVisible({ timeout: 30_000 });
+}
+
+async function addOrderProduct(page: Page, name: string, width: number): Promise<void> {
+  if (width < 768) {
+    await page.getByTestId('nord-card-items').getByLabel('Search products').click();
+    const sheet = page.getByTestId('f96-search-sheet');
+    await sheet.locator('input').first().fill(name.slice(0, 18));
+    await sheet.getByTestId('manual-product-result').filter({ hasText: name.slice(0, 18) }).first().click();
+    await sheet.getByTestId('f96-sheet-done').click();
+  } else {
+    await page.getByLabel('Search products').fill(name.slice(0, 18));
+    await page.getByTestId('manual-product-result').filter({ hasText: name.slice(0, 18) }).first().click();
+  }
+  await expect(page.getByTestId('new-order-line')).toHaveCount(1);
+}
+
+async function fillOrderCustomer(page: Page): Promise<void> {
+  await page.getByRole('group', { name: 'Order source' }).getByRole('button', { name: 'Facebook' }).click();
+  await page.locator('#manual-order-name').fill('E2E F166 Sample Customer');
+  await page.locator('#manual-order-phone').fill('01799991660');
+  await page.locator('#manual-order-address').fill('E2E F166 House 12, Road 5');
+}
+
+test('New order: every width and theme (frames), no step strip, no sideways scroll, Create order the one orange thing', async ({ page }) => {
+  test.setTimeout(600_000);
+  const product = await orderProduct();
+  test.skip(!product, 'No product without options in stock.');
+  await blockWrites(page);
+  for (const theme of THEMES) {
+    for (const width of WIDTHS) {
+      await openNewOrder(page, width, theme);
+      await expect(page.getByTestId('f96-strip')).toHaveCount(0);
+      await page.screenshot({ path: join(FRAMES, `order-new-${width}-${theme}-empty.png`) });
+      await fillOrderCustomer(page);
+      await addOrderProduct(page, product!.name, width);
+      expect(await noSideScroll(page), `no sideways scroll at ${width}`).toBeLessThanOrEqual(0);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: join(FRAMES, `order-new-${width}-${theme}.png`), fullPage: true });
+    }
+  }
+});
+
+test('New order: Create order with something missing scrolls to and marks the first missing field; nothing is saved', async ({ page }) => {
+  test.setTimeout(120_000);
+  await blockWrites(page);
+  for (const width of [1366, 390]) {
+    await openNewOrder(page, width, 'dark');
+    await page.getByTestId(width >= 1024 ? 'nord-create' : 'f96-bar-create').click({ force: true });
+    await expect(page.locator('#n66-field-source')).toHaveClass(/n66-missing/);
+    await expect(page.getByTestId(width >= 1024 ? 'f96-why' : 'f96-bar-why')).toHaveText('Order source is missing (+3 more)');
+    // Picking a source clears the mark; the next tap marks the name.
+    await page.getByRole('group', { name: 'Order source' }).getByRole('button', { name: 'WhatsApp' }).click();
+    await expect(page.locator('#n66-field-source')).not.toHaveClass(/n66-missing/);
+    await page.getByTestId(width >= 1024 ? 'nord-create' : 'f96-bar-create').click({ force: true });
+    await expect(page.locator('#manual-order-name')).toHaveClass(/n66-missing/);
+  }
+});
+
+test('New order: Create order sends exactly the arguments it sent before (the save is answered by the test)', async ({ page }) => {
+  test.setTimeout(180_000);
+  const product = await orderProduct();
+  test.skip(!product, 'No product without options in stock.');
+  const bodies: string[] = [];
+  await blockWrites(page);
+  await page.route(/\/rest\/v1\/rpc\/admin_create_order_v[23](\?|$)/, (route) => {
+    bodies.push(route.request().postData() ?? '');
+    return reply(route, { order_id: '00000000-0000-4000-8000-0000001660aa', order_number: 'NM-F166' });
+  });
+  await openNewOrder(page, 1366, 'dark');
+  await fillOrderCustomer(page);
+  await addOrderProduct(page, product!.name, 1366);
+  await page.getByRole('button', { name: 'Inside Dhaka' }).click();
+  const fee = Number(await page.locator('#manual-order-fee').inputValue());
+  const price = Number(await page.locator('.manual-order-line__price-input').inputValue());
+  await page.getByTestId('nord-create').click();
+  await expect.poll(() => bodies.length, { timeout: 20_000 }).toBe(1);
+  const expected = {
+    p_source: 'facebook',
+    p_items: [{ product_id: product!.id, variant_id: null, quantity: 1, sold_price: price, sold_unit: null, reason: null, reason_note: null }],
+    p_full_name: 'E2E F166 Sample Customer',
+    p_phone: '01799991660',
+    p_division: '',
+    p_district: '',
+    p_thana: '',
+    p_address_line: 'E2E F166 House 12, Road 5',
+    p_delivery_zone: 'inside_dhaka',
+    p_delivery_fee: fee,
+    p_order_discount: 0,
+    p_discount_reason: null,
+    p_discount_note: null,
+    p_linked_customer_id: null,
+    p_mark_delivered: false,
+    p_admin_note: null,
+    p_allow_negative_stock: false,
+    p_paid_amount: 0,
+    p_paid_method: null,
+    p_paid_trx_id: null,
+    p_collect_mode: 'cod',
+    p_alt_phone: null,
+  };
+  const sent = JSON.parse(bodies[0]) as Record<string, unknown>;
+  delete sent.p_order_date;
+  expect(JSON.stringify(sent)).toBe(JSON.stringify(expected));
 });

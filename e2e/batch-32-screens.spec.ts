@@ -69,11 +69,11 @@ async function showOrderAsPayLater(page: Page): Promise<void> {
 }
 
 async function fillNewOrder(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Phone call', exact: true }).click();
+  await page.getByRole('button', { name: 'Phone', exact: true }).click();
   await page.locator('#manual-order-name').fill('Nusrat Jahan');
   await page.locator('#manual-order-phone').fill('01712345678');
   await page.locator('#manual-order-address').fill('House 12, Road 3, Mirpur');
-  await page.getByPlaceholder('Search product name...').fill(product.name.slice(0, 18));
+  await page.getByPlaceholder('Search product name', { exact: true }).fill(product.name.slice(0, 18));
   await page.getByTestId('manual-product-result').filter({ hasText: product.name }).first().click();
 }
 
@@ -101,7 +101,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByTestId('paid-now-input').fill('500');
       await section.getByRole('button', { name: 'bKash' }).click();
       await shot('advance-rest-cod');
-      await section.getByRole('radio', { name: 'Customer pays later' }).click();
+      await section.getByRole('radio', { name: 'Pay later' }).click();
       await shot('advance-pay-later');
       await page.getByTestId('paid-now-input').fill('0');
       await shot('pay-later');

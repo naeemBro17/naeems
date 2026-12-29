@@ -24,6 +24,11 @@ interface CustomerDetailsFieldsProps {
   /** Fix 96, 'contact' only: the alternative phone hides behind
    *  "+ Add alternative phone" until tapped (shown open when it has a value). */
   altPhoneLink?: boolean;
+  /** Fix 166, 'contact' only: New order draws the alternative phone itself
+   *  (as "+ Another phone" at the end of the Customer card). */
+  noAltPhone?: boolean;
+  /** Fix 166: the staff forms' shorter address labels. */
+  staffWords?: boolean;
 }
 
 const noErrors: AddressFieldErrors = {};
@@ -48,6 +53,8 @@ export function CustomerDetailsFields({
   part = 'all',
   afterPhone,
   altPhoneLink = false,
+  noAltPhone = false,
+  staffWords = false,
 }: CustomerDetailsFieldsProps) {
   const [altOpen, setAltOpen] = useState(false);
   if (part === 'address') {
@@ -60,6 +67,7 @@ export function CustomerDetailsFields({
         idPrefix={idPrefix}
         thanaExtra={thanaExtra}
         part="address"
+        staffWords={staffWords}
       />
     );
   }
@@ -69,7 +77,7 @@ export function CustomerDetailsFields({
       <>
         <AddressFormFields form={address} errors={errors} onChange={onAddressChange} idPrefix={idPrefix} part="contact" />
         {afterPhone}
-        {altPhoneLink && !altOpen && altPhone.trim() === '' ? (
+        {noAltPhone ? null : altPhoneLink && !altOpen && altPhone.trim() === '' ? (
           <button type="button" className="f96-link-btn" onClick={() => setAltOpen(true)} data-testid="f96-add-alt-phone">
             + Add alternative phone
           </button>

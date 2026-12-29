@@ -46,10 +46,11 @@ import { useLeaveGuard } from './LeaveGuard';
 import { clearDraft, loadDraft, restorableLines, restoredNote, saveDraft, type DraftLine, type NewOrderDraftData } from '../../lib/newOrderDraft';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePersistedState } from '../../hooks/useRememberPlace';
-import { StepStrip, jumpToSection, type StepItem, type StepState } from './newOrder/StepStrip';
 import { SearchSheet } from './newOrder/SearchSheet';
 import '../../styles/fix95-lot.css';
 import '../../styles/fix96-admin.css';
+import '../../styles/fix166.css';
+import { AdminIcon } from './ui/AdminIcon';
 import type { ParsedOrderMessage, ThanaOption } from '../../lib/smartPaste';
 import { bdPhoneKey } from '../../lib/phone';
 import { isTestCustomer, isTestViewer } from '../../lib/testData';
@@ -1021,54 +1022,40 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
   // on a phone, a full-screen product search.
   const isWide = useMediaQuery('(min-width: 1024px)');
   const isPhone = useMediaQuery('(max-width: 767px)');
-  const [attempted, setAttempted] = useState(false);
+  const isWide3 = useMediaQuery('(min-width: 1360px)');
   const formRef = useRef<HTMLFormElement>(null);
 
-  // What stops Create order today (the same checks as canSave), in page order.
-  const missing: { id: string; text: string }[] = [];
+  // What stops Create order today (the same checks as canSave), in page
+  // order. Fix 166: each names the field that is scrolled to and marked.
+  const missing: { id: string; field: string; text: string }[] = [];
   if (!ownerMode) {
-    if (source === null) missing.push({ id: 'customer', text: 'Order source is missing' });
-    if (address.fullName.trim() === '') missing.push({ id: 'customer', text: 'Customer name is missing' });
+    if (source === null) missing.push({ id: 'customer', field: 'n66-field-source', text: 'Order source is missing' });
+    if (address.fullName.trim() === '') missing.push({ id: 'customer', field: 'manual-order-name', text: 'Customer name is missing' });
   }
-  if (lines.length === 0) missing.push({ id: 'items', text: 'Add at least 1 item' });
+  if (lines.length === 0) missing.push({ id: 'items', field: 'n66-field-items', text: 'Add at least 1 item' });
   if (!ownerMode) {
-    if (address.fullAddress.trim() === '') missing.push({ id: 'address', text: 'Address is missing' });
-    if (methodMissing) missing.push({ id: 'payment', text: 'Payment method is missing' });
-    else if (plan.error !== null) missing.push({ id: 'payment', text: plan.error });
+    if (address.fullAddress.trim() === '') missing.push({ id: 'address', field: 'manual-order-address', text: 'Address is missing' });
+    if (methodMissing) missing.push({ id: 'payment', field: 'manual-order-method', text: 'Payment method is missing' });
+    else if (plan.error !== null) missing.push({ id: 'payment', field: 'manual-order-paid-now', text: plan.error });
   }
-  if (dateProblem) missing.push({ id: 'date', text: dateProblem });
+  if (dateProblem) missing.push({ id: 'date', field: 'manual-order-date', text: dateProblem });
   const reason = shownCanSave || isSaving || missing.length === 0 ? null : `${missing[0].text}${missing.length > 1 ? ` (+${missing.length - 1} more)` : ''}`;
 
-  const stepState = (ok: boolean, touched: boolean): StepState => (ok ? 'ok' : touched || attempted ? 'missing' : 'idle');
-  const paymentOk = plan.error === null && !methodMissing;
-  const steps: StepItem[] = [
-    {
-      id: 'customer',
-      label: 'Customer',
-      state: stepState(
-        source !== null && address.fullName.trim() !== '',
-        source !== null || address.fullName.trim() !== '' || address.phone.trim() !== '' || altPhone.trim() !== '' || pickedCustomer !== null
-      ),
-    },
-    { id: 'items', label: 'Items', state: stepState(lines.length > 0, false) },
-    {
-      id: 'address',
-      label: 'Address',
-      state: stepState(address.fullAddress.trim() !== '', Boolean(address.division || address.district || address.thana || address.fullAddress.trim())),
-    },
-    {
-      id: 'payment',
-      label: 'Payment',
-      state: !paymentOk
-        ? 'missing'
-        : lines.length > 0 || attempted || paidNowInput.trim() !== '' || paidMethod !== null || paidTrxId.trim() !== ''
-          ? 'ok'
-          : 'idle',
-    },
-  ];
+  // Fix 166: the field Create order pointed at stays marked until it is filled.
+  const [marked, setMarked] = useState<string | null>(null);
+  const missingFields = missing.map((m) => m.field).join('|');
+  useEffect(() => {
+    if (marked && !missingFields.split('|').includes(marked)) setMarked(null);
+  }, [marked, missingFields]);
+  useEffect(() => {
+    if (!marked) return undefined;
+    const el = document.getElementById(marked);
+    el?.classList.add('n66-missing');
+    return () => el?.classList.remove('n66-missing');
+  }, [marked]);
 
   /** Create order (and the phone bar's button): saves when ready; else
-   *  saves nothing, goes to the first missing part and marks the strip. */
+   *  saves nothing, scrolls to the first missing field and marks it. */
   const tapCreate = () => {
     if (isSaving) return;
     if (ownerMode) {
@@ -1079,9 +1066,21 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
       void handleSave(false);
       return;
     }
-    setAttempted(true);
-    if (missing[0]) jumpToSection(missing[0].id);
+    const first = missing[0];
+    if (!first) return;
+    const el = document.getElementById(first.field) ?? document.getElementById(`f96-sec-${first.id}`);
+    if (el) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    }
+    setMarked(first.field);
   };
+
+  // Fix 166: Smart paste opens from its button beside the customer search;
+  // the "+ Another phone" and "+ Staff note" boxes open from their links.
+  const [smartOpen, setSmartOpen] = useState(false);
+  const [altOpen, setAltOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
 
   // The sticky strip sits under the page's own top bar.
   useLayoutEffect(() => {
@@ -1117,11 +1116,9 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
   };
   const addedCount = (group: SellableProduct) => lines.filter((l) => l.productId === group.productId).reduce((n, l) => n + l.quantity, 0);
 
-  const head = (n: number, title: ReactNode, titleId: string, hint?: ReactNode) => (
-    <div className="f96-card-head">
-      <span className="f96-num" aria-hidden="true">
-        {n}
-      </span>
+  const head = (mark: string, title: ReactNode, titleId: string, hint?: ReactNode) => (
+    <div className="f96-card-head n66-h">
+      <i className={`n66-mk ${mark}`} aria-hidden="true" />
       <h2 id={titleId}>{title}</h2>
       {hint}
     </div>
@@ -1129,7 +1126,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
 
   const topSection =
     canOwnerUse || showOrderDate ? (
-      <div className="f96-modes" data-testid="nord-card-top" id="f96-sec-date">
+      <div className="f96-modes n66-otop" data-testid="nord-card-top" id="f96-sec-date">
         {canOwnerUse && <OrderModeSwitch mode={mode} onMode={setMode} onOpenHistory={() => setHistoryOpen(true)} />}
         {showOrderDate && (
           <div className="f96-modeline">
@@ -1148,36 +1145,8 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
       </div>
     ) : null;
 
-  const customerSection = ownerMode ? null : (
-    <section
-      className="f96-card"
-      id="f96-sec-customer"
-      data-testid="nord-card-customer"
-    >
-      {head(1, 'Customer', 'nord-card-customer')}
-              <SmartPasteCard
-                startCollapsed
-                onStart={handleSmartStart}
-                onPatch={handleSmartPatch}
-                onFilled={handleSmartFilled}
-                onUndo={handleSmartUndo}
-                savedCustomer={
-                  savedMatch
-                    ? { name: savedMatch.fullName || savedMatch.phone, place: [savedMatch.thana, savedMatch.district].filter(Boolean).join(', ') }
-                    : null
-                }
-                onUseSaved={handleUseSaved}
-              />
-              {smart && (smart.codHint || smart.productHint) && (
-                <p className="smart-paste__hints" data-testid="smart-paste-hints">
-                  In the message (not added):{' '}
-                  {[smart.codHint ? `COD ${smart.codHint}` : null, smart.productHint ? `Product: ${smart.productHint}` : null]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
-
-              <div className="form-field customer-pick">
+  const customerPick = (
+              <div className="form-field customer-pick n66-srch__main">
                 <label className="form-label visually-hidden" htmlFor="manual-order-customer">
                   Customer
                 </label>
@@ -1215,7 +1184,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                         id="manual-order-customer"
                         type="search"
                         className="search-bar__input"
-                        placeholder="Type a phone number or name"
+                        placeholder="Phone number or name"
                         value={customerQuery}
                         onChange={(e) => {
                           setCustomerQuery(e.target.value);
@@ -1299,12 +1268,50 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                   </div>
                 )}
               </div>
+  );
 
-              <div className="form-field">
+  const customerSection = ownerMode ? null : (
+    <section
+      className="f96-card n66-card"
+      id="f96-sec-customer"
+      data-testid="nord-card-customer"
+    >
+      {head('n66-blue', 'Customer', 'nord-card-customer')}
+              <div className="n66-srch">
+                {customerPick}
+                <button type="button" className="n66-paste" onClick={() => setSmartOpen(true)} aria-expanded={smartOpen} data-testid="smart-paste-open">
+                  Smart paste
+                </button>
+              </div>
+              {smartOpen && (
+              <SmartPasteCard
+                focusOnMount
+                onStart={handleSmartStart}
+                onPatch={handleSmartPatch}
+                onFilled={handleSmartFilled}
+                onUndo={handleSmartUndo}
+                savedCustomer={
+                  savedMatch
+                    ? { name: savedMatch.fullName || savedMatch.phone, place: [savedMatch.thana, savedMatch.district].filter(Boolean).join(', ') }
+                    : null
+                }
+                onUseSaved={handleUseSaved}
+              />
+              )}
+              {smart && (smart.codHint || smart.productHint) && (
+                <p className="smart-paste__hints" data-testid="smart-paste-hints">
+                  In the message (not added):{' '}
+                  {[smart.codHint ? `COD ${smart.codHint}` : null, smart.productHint ? `Product: ${smart.productHint}` : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+
+              <div className="form-field n66-src">
                 <span className="form-label">
-                  Where did this order come from? <span className="form-required" aria-hidden="true">*</span>
+                  Order from <span className="form-required" aria-hidden="true">*</span>
                 </span>
-                <div className="chip-group" role="group" aria-label="Order source">
+                <div className="chip-group" role="group" aria-label="Order source" id="n66-field-source">
                   {MANUAL_ORDER_SOURCES.map((opt) => (
                     <button
                       key={opt.id}
@@ -1322,10 +1329,10 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
               <CustomerDetailsFields
                 {...customerFieldProps}
                 part="contact"
-                altPhoneLink
+                noAltPhone
                 afterPhone={
                   <>
-                    <FraudCheckCard phone={address.phone} />
+                    <FraudCheckCard phone={address.phone} compact />
                     {matches && (
                       <div className="admin-panel manual-order-suggestion">
                         {matches.fromProfile && (
@@ -1353,24 +1360,64 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                   </>
                 }
               />
-    </section>
-  );
-
-  const addressSection = ownerMode ? null : (
-    <section
-      className="f96-card"
-      id="f96-sec-address"
-      data-testid="nord-card-address"
-    >
-      {head(3, 'Delivery address', 'nord-card-address')}
-      <CustomerDetailsFields {...customerFieldProps} part="address" thanaExtra={thanaChips} />
+              <div className="n66-addr" id="f96-sec-address" data-testid="nord-card-address">
+                <CustomerDetailsFields {...customerFieldProps} part="address" thanaExtra={thanaChips} staffWords />
+              </div>
+              {(altOpen || altPhone.trim() !== '') && (
+                <div className="form-field">
+                  <label className="form-label" htmlFor="manual-order-alt-phone">
+                    Another phone (optional)
+                  </label>
+                  <input
+                    id="manual-order-alt-phone"
+                    type="tel"
+                    inputMode="tel"
+                    className="form-input"
+                    value={altPhone}
+                    onChange={(e) => setAltPhone(e.target.value)}
+                    placeholder="Another number to call"
+                    autoComplete="off"
+                    autoFocus={altOpen && altPhone === ''}
+                  />
+                </div>
+              )}
+              {(noteOpen || adminNote.trim() !== '') && (
+                <div className="form-field" data-testid="nord-card-note">
+                  <label className="form-label" htmlFor="manual-order-note">
+                    Staff note (only staff see this)
+                  </label>
+                  <input
+                    id="manual-order-note"
+                    type="text"
+                    className="form-input"
+                    value={adminNote}
+                    onChange={(e) => setAdminNote(e.target.value)}
+                    placeholder="Anything to remember about this order"
+                    autoFocus={noteOpen && adminNote === ''}
+                  />
+                </div>
+              )}
+              {(!(altOpen || altPhone.trim() !== '') || !(noteOpen || adminNote.trim() !== '')) && (
+                <div className="n66-lks">
+                  {!(altOpen || altPhone.trim() !== '') && (
+                    <button type="button" className="n66-lk" onClick={() => setAltOpen(true)} data-testid="f96-add-alt-phone">
+                      + Another phone
+                    </button>
+                  )}
+                  {!(noteOpen || adminNote.trim() !== '') && (
+                    <button type="button" className="n66-lk" onClick={() => setNoteOpen(true)} data-testid="n66-add-note">
+                      + Staff note
+                    </button>
+                  )}
+                </div>
+              )}
     </section>
   );
 
   const itemsSection = (
-    <section className="f96-card" id="f96-sec-items" data-testid="nord-card-items">
+    <section className="f96-card n66-card n66-items" id="f96-sec-items" data-testid="nord-card-items">
       {head(
-        ownerMode ? 1 : 2,
+        'n66-gry',
         'Items',
         'nord-card-items',
         lines.length > 0 ? (
@@ -1387,8 +1434,9 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
           </svg>
           <input
             type="search"
+            id="n66-field-items"
             className="search-bar__input"
-            placeholder={sheetOpen ? undefined : 'Search product name...'}
+            placeholder={sheetOpen ? undefined : 'Search product name'}
             aria-label="Search products"
             value={sheetOpen ? '' : query}
             onChange={(e) => {
@@ -1424,12 +1472,12 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
       </div>
 
               {lines.length > 0 && (
-                <ul className="nord-lines manual-order-lines">
+                <ul className="nord-lines manual-order-lines n66-its">
                   {lines.map((line, lineIndex) => {
                     const lineQuote = ownerMode ? quote.lines?.[lineIndex] : undefined;
                     const lineProblem = ownerMode ? ownerUseLineProblem(lineQuote) : null;
                     return (
-                    <li key={line.key} className="nord-line" data-testid="new-order-line">
+                    <li key={line.key} className="nord-line n66-it" data-testid="new-order-line">
                       <span className="nord-thumb nord-thumb--sm">
                         {line.thumbUrl ? (
                           <img loading="lazy" src={line.thumbUrl} alt={line.productName} width={44} height={44} decoding="async" />
@@ -1498,19 +1546,11 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                             {formatTaka(line.listPrice)} {line.soldUnit ? `per ${line.soldUnit}` : 'each'}
                           </span>
                         ) : (
-                          <div className="manual-order-line__price-row">
+                          <div className="n66-it__under">
                             {line.soldPrice !== line.listPrice && (
                               <span className="manual-order-line__list-price">{formatTaka(line.listPrice)}</span>
                             )}
-                            <MoneyInput
-                              min="0"
-                              className="manual-order-line__price-input"
-                              value={line.soldPriceInput}
-                              onChange={(e) => setLineSoldPrice(line.key, e.target.value)}
-                              aria-label={line.soldUnit ? `Price per ${line.soldUnit}` : undefined}
-                            />
-                            {line.soldUnit && <span className="checkout-cart__variant">per {line.soldUnit}</span>}
-                            <button type="button" className="account-card__edit" onClick={() => setLineFree(line.key)}>
+                            <button type="button" className="n66-lk n66-it__free" onClick={() => setLineFree(line.key)}>
                               Free
                             </button>
                           </div>
@@ -1537,10 +1577,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                           </>
                         )}
                       </div>
-                      <div className="nord-line__end">
-                        <span className="nord-line__total" data-testid="new-order-line-total">
-                          {ownerMode ? (lineQuote ? formatTaka(lineQuote.cost) : '…') : formatTaka(line.soldPrice * line.quantity)}
-                        </span>
+                      <div className="n66-it__qty">
                         {line.soldUnit ? (
                           <label className="manual-order-line__units">
                             <input
@@ -1567,10 +1604,27 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                             </button>
                           </div>
                         )}
-                        <button type="button" className="nord-line__remove" onClick={() => removeLine(line.key)}>
-                          Remove
-                        </button>
                       </div>
+                      <div className="n66-it__price">
+                        {isAdmin && !ownerMode && (
+                          <>
+                            <MoneyInput
+                              min="0"
+                              className="manual-order-line__price-input"
+                              value={line.soldPriceInput}
+                              onChange={(e) => setLineSoldPrice(line.key, e.target.value)}
+                              aria-label={line.soldUnit ? `Price per ${line.soldUnit}` : `Price of ${line.productName}`}
+                            />
+                            {line.soldUnit && <span className="checkout-cart__variant">per {line.soldUnit}</span>}
+                          </>
+                        )}
+                      </div>
+                      <span className="nord-line__total" data-testid="new-order-line-total">
+                        {ownerMode ? (lineQuote ? formatTaka(lineQuote.cost) : '…') : formatTaka(line.soldPrice * line.quantity)}
+                      </span>
+                      <button type="button" className="nord-line__remove n66-x" onClick={() => removeLine(line.key)} aria-label="Remove">
+                        <AdminIcon name="close" className="adm-icon--sm" />
+                      </button>
                     </li>
                     );
                   })}
@@ -1580,7 +1634,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
   );
 
   const ownerSection = (
-    <section className="f96-card" data-testid="nord-card-owner">
+    <section className="f96-card n66-card" data-testid="nord-card-owner">
       <div className="f96-card-head">
         <h2 id="nord-card-owner">
           <label htmlFor="owner-use-note">Note (optional)</label>
@@ -1620,6 +1674,19 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                 <p className="nord-fine">It is not a sale: no customer, no order, no money moves.</p>
               </div>
     </section>
+  );
+
+  const createButton = (testId: string) => (
+    <button
+      type="button"
+      className="f96-go"
+      aria-disabled={!(ownerMode ? ownerCanSave : shownCanSave) || isSaving ? true : undefined}
+      aria-busy={isSaving || undefined}
+      onClick={tapCreate}
+      data-testid={testId}
+    >
+      {isSaving ? <span className="spinner" aria-hidden="true" /> : ownerMode ? 'Save' : 'Create order'}
+    </button>
   );
 
   const totalsBlock = (
@@ -1665,8 +1732,8 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
   );
 
   const paymentSection = ownerMode ? null : (
-    <section className="f96-card" id="f96-sec-payment" data-testid="nord-card-pay">
-      {head(4, 'Delivery and payment', 'nord-card-pay')}
+    <section className="f96-card n66-card n66-paycard" id="f96-sec-payment" data-testid="nord-card-pay">
+      {head('n66-grn', 'Delivery and payment', 'nord-card-pay')}
               <div className="form-field">
                 <span className="form-label">Delivery</span>
                 <div className="chip-group" role="group" aria-label="Delivery zone">
@@ -1674,10 +1741,10 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                     Inside Dhaka
                   </button>
                   <button type="button" className={`chip-select${zone === 'outside_dhaka' ? ' chip-select--on' : ''}`} onClick={() => handlePickZone('outside_dhaka')}>
-                    Outside Dhaka
+                    Outside
                   </button>
                   <button type="button" className={`chip-select${zone === 'hand_delivered' ? ' chip-select--on' : ''}`} onClick={() => handlePickZone('hand_delivered')}>
-                    Hand delivered
+                    By hand
                   </button>
                 </div>
               </div>
@@ -1708,7 +1775,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                 {isAdmin && (
                   <div className="form-field">
                     <label className="form-label" htmlFor="manual-order-discount">
-                      Order discount
+                      Discount
                     </label>
                     <MoneyInput id="manual-order-discount" min="0" value={orderDiscountInput} onChange={(e) => setOrderDiscountInput(e.target.value)} />
                   </div>
@@ -1788,63 +1855,24 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                 </div>
               )}
 
-      {!isWide && (
+      <div className="nord-div" />
+      {isWide ? (
+        <div className="n66-paysum" data-testid="f96-summary">
+          {totalsBlock}
+          <div className="f96-cta">
+            <span className="f96-why" role="status" data-testid="f96-why">
+              {reason}
+            </span>
+            {createButton('nord-create')}
+          </div>
+          <p className="nord-fine">Nothing is saved until you tap Create order</p>
+        </div>
+      ) : (
         <>
-          <div className="nord-div" />
           {totalsBlock}
           <p className="nord-fine">Nothing is saved until you tap Create order</p>
         </>
       )}
-    </section>
-  );
-
-  const noteSection = ownerMode ? null : (
-    <section className="f96-card" data-testid="nord-card-note">
-      {head(
-        5,
-        <label htmlFor="manual-order-note">Admin note</label>,
-        'nord-card-note',
-        <span className="f96-hint">Only you see this</span>
-      )}
-      <div className="form-field">
-        <input
-          id="manual-order-note"
-          type="text"
-          className="form-input"
-          value={adminNote}
-          onChange={(e) => setAdminNote(e.target.value)}
-          placeholder="Anything to remember about this order"
-        />
-      </div>
-    </section>
-  );
-
-  const createButton = (testId: string) => (
-    <button
-      type="button"
-      className="f96-go"
-      aria-disabled={!(ownerMode ? ownerCanSave : shownCanSave) || isSaving ? true : undefined}
-      aria-busy={isSaving || undefined}
-      onClick={tapCreate}
-      data-testid={testId}
-    >
-      {isSaving ? <span className="spinner" aria-hidden="true" /> : ownerMode ? 'Save' : 'Create order'}
-    </button>
-  );
-
-  const summaryCard = ownerMode ? null : (
-    <section className="f96-card f96-sum" data-testid="f96-summary">
-      <div className="f96-card-head">
-        <h2>Summary</h2>
-      </div>
-      {totalsBlock}
-      <div className="f96-cta">
-        <span className="f96-why" role="status" data-testid="f96-why">
-          {reason}
-        </span>
-        {createButton('nord-create')}
-      </div>
-      <p className="nord-fine">Nothing is saved until you tap Create order</p>
     </section>
   );
 
@@ -1879,7 +1907,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
       <form
         id={formId}
         ref={formRef}
-        className="form manual-order-form f95 f96-no smart-guess"
+        className="form manual-order-form f95 f96-no smart-guess n66 n66-order"
         data-testid="new-order-form"
         data-guess-name={guesses.name ? '' : undefined}
         data-guess-address={guesses.address ? '' : undefined}
@@ -1890,29 +1918,33 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
         }}
       >
         {topSection}
-        {!ownerMode && <StepStrip steps={steps} onJump={jumpToSection} />}
         {draftBanner}
         {isWide ? (
-          <div className="f96-no-grid">
-            <div className="f96-no-col">
-              {customerSection}
-              {addressSection}
-              {noteSection}
-              {ownerMode && itemsSection}
+          ownerMode ? (
+            <div className="n66-ogrid n66-ogrid--2">
+              <div className="n66-col">{itemsSection}</div>
+              <div className="n66-col n66-oside">{ownerSection}</div>
             </div>
-            <div className="f96-no-col">
-              {!ownerMode && itemsSection}
-              {ownerMode ? ownerSection : paymentSection}
-              {summaryCard}
+          ) : isWide3 ? (
+            <div className="n66-ogrid n66-ogrid--3">
+              <div className="n66-col">{customerSection}</div>
+              <div className="n66-col">{itemsSection}</div>
+              <div className="n66-col n66-oside">{paymentSection}</div>
             </div>
-          </div>
+          ) : (
+            <div className="n66-ogrid n66-ogrid--2">
+              <div className="n66-col">
+                {customerSection}
+                {itemsSection}
+              </div>
+              <div className="n66-col n66-oside">{paymentSection}</div>
+            </div>
+          )
         ) : (
-          <div className="f96-no-col">
+          <div className="n66-col">
             {customerSection}
             {itemsSection}
-            {addressSection}
             {ownerMode ? ownerSection : paymentSection}
-            {noteSection}
           </div>
         )}
         {!isWide && phoneBar}

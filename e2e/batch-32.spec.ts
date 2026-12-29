@@ -74,7 +74,7 @@ async function pickDhakaDhaka(page: Page, prefix: string): Promise<void> {
 }
 
 async function addItem(page: Page): Promise<void> {
-  await page.getByPlaceholder('Search product name...').fill(product.name.slice(0, 18));
+  await page.getByPlaceholder('Search product name', { exact: true }).fill(product.name.slice(0, 18));
   await page.getByTestId('manual-product-result').filter({ hasText: product.name }).first().click();
 }
 
@@ -185,7 +185,7 @@ test('Part 1: payment section — summary, Full amount, method chips, inline err
     await expect(summary.getByTestId('summary-paid-now')).toHaveText(taka(100));
     await expect(summary.getByTestId('summary-courier')).toHaveText(taka(total - 100));
     await expect(section.getByText(`The rest ${taka(total - 100)}`)).toBeVisible();
-    await expect(section.getByRole('radio', { name: 'Collect on delivery' })).toHaveAttribute('aria-checked', 'true');
+    await expect(section.getByRole('radio', { name: 'On delivery' })).toHaveAttribute('aria-checked', 'true');
 
     // Full amount: nothing remains, the courier collects ৳0.
     await section.getByRole('button', { name: 'Full amount' }).click();
@@ -195,7 +195,7 @@ test('Part 1: payment section — summary, Full amount, method chips, inline err
 
     await page.getByTestId('paid-now-input').fill('100');
     if (ready) {
-      await section.getByRole('radio', { name: 'Customer pays later' }).click();
+      await section.getByRole('radio', { name: 'Pay later' }).click();
       await expect(summary.getByTestId('summary-courier')).toHaveText(taka(0));
       await expect(summary.getByTestId('summary-due')).toHaveText(taka(total - 100));
     } else {
@@ -215,7 +215,7 @@ test('Part 1: pay later + bKash advance — one step, a real payment row, ৳0 t
     await page.getByRole('button', { name: 'New order' }).click();
     await expect(page).toHaveURL(/\/admin\/orders\/new$/);
     const form = page.getByTestId('new-order-page');
-    await form.getByRole('button', { name: 'Phone call', exact: true }).click();
+    await form.getByRole('button', { name: 'Phone', exact: true }).click();
     await page.locator('#manual-order-name').fill('E2E B32 Pay Later');
     await page.locator('#manual-order-phone').fill(PAY_LATER_PHONE);
     await pickDhakaDhaka(page, 'manual-order');
@@ -224,7 +224,7 @@ test('Part 1: pay later + bKash advance — one step, a real payment row, ৳0 t
     await page.getByTestId('paid-now-input').fill('100');
     await form.getByRole('button', { name: 'bKash' }).click();
     await page.getByLabel('TrxID (optional)').fill('E2EB32TRX');
-    await form.getByRole('radio', { name: 'Customer pays later' }).click();
+    await form.getByRole('radio', { name: 'Pay later' }).click();
     await form.getByRole('button', { name: 'Create order' }).click();
     // The made-up product has no stock: the shop asks first (Batch 61).
     await page.getByRole('dialog', { name: 'Not in stock — sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
@@ -316,7 +316,7 @@ test('Part 1: existing and website orders stay "collect on delivery"; Edit order
   await page.getByTestId('edit-order').click();
   await expect(page).toHaveURL(new RegExp(`/admin/orders/${web.orderNumber}/edit$`));
   const edit = page.getByTestId('edit-order-page');
-  await edit.getByRole('radio', { name: 'Customer pays later' }).click();
+  await edit.getByRole('radio', { name: 'Pay later' }).click();
   await expect(edit.getByTestId('summary-courier')).toHaveText(taka(0));
   await edit.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Order updated')).toBeVisible({ timeout: 15_000 });

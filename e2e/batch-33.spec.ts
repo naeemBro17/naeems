@@ -577,7 +577,7 @@ test('Part 3: admin New order — the line itself says it sold out', async ({ pa
   await page.goto('/admin/orders/new');
   const form = page.getByTestId('new-order-page');
   await expect(form).toBeVisible({ timeout: 20_000 });
-  await form.getByRole('button', { name: 'Phone call', exact: true }).click();
+  await form.getByRole('button', { name: 'Phone', exact: true }).click();
   await page.locator('#manual-order-name').fill('E2E B33 Stock Race');
   await page.locator('#manual-order-phone').fill('01799990033');
   await page.locator('#manual-order-division').click();
@@ -587,7 +587,7 @@ test('Part 3: admin New order — the line itself says it sold out', async ({ pa
   await page.getByPlaceholder('Search district...').fill('Dhaka');
   await page.locator('.picker-sheet__row', { hasText: /^Dhaka$/ }).first().click();
   await page.locator('#manual-order-address').fill('House 33, Road 3 (e2e)');
-  await page.getByPlaceholder('Search product name...').fill(one.name);
+  await page.getByPlaceholder('Search product name', { exact: true }).fill(one.name);
   await page.getByTestId('manual-product-result').filter({ hasText: one.name }).first().click();
   await expect(page.getByTestId('line-stock-error')).toHaveCount(0);
 

@@ -591,7 +591,7 @@ test('Admin New order: a product in packs shows "Stock: N bottles (… unit)" (n
   await page.setViewportSize({ width: 390, height: 844 });
   await useSessionInPage(page, admin);
   await page.goto('/admin/orders/new');
-  const search = page.getByPlaceholder('Search product name...');
+  const search = page.getByPlaceholder('Search product name', { exact: true });
   await expect(search).toBeVisible({ timeout: 30_000 });
   await search.fill(pick?.name.slice(0, 18) ?? '');
   await page.getByTestId('manual-product-result').filter({ hasText: pick?.name ?? '' }).first().click();
