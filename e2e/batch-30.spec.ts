@@ -391,7 +391,7 @@ test('Part 2: edit a booked order — name, phone, thana, address, items, delive
     await sheet.getByLabel('Note for the courier (optional)').fill('Call first');
     await sheet.getByRole('button', { name: 'Save changes' }).click();
     // The made-up products have no stock: the shop asks first (Batch 61).
-    await page.getByRole('dialog', { name: 'Not in stock — sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
+    await page.getByRole('dialog', { name: 'Not in stock. Sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
     await expect(page.getByText('Order updated')).toBeVisible({ timeout: 15_000 });
   });
 
@@ -695,7 +695,7 @@ test('Part 4: New order finds the customer by phone (+880 / spaces), fills name 
     await form.getByTestId('manual-product-result').filter({ hasText: product.name }).first().click();
     await form.getByRole('button', { name: 'Create order', exact: true }).click();
     // The made-up product has no stock: the shop asks first (Batch 61).
-    await page.getByRole('dialog', { name: 'Not in stock — sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
+    await page.getByRole('dialog', { name: 'Not in stock. Sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
     // Batch 63: the toast itself (the payment card's "Order discount …
     // Nothing is saved" also matches a looser pattern).
     const saved = page.locator('.toast__message', { hasText: /^Order \S+ saved$/ });

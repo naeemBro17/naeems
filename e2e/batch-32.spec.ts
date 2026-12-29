@@ -227,7 +227,7 @@ test('Part 1: pay later + bKash advance — one step, a real payment row, ৳0 t
     await form.getByRole('radio', { name: 'Pay later' }).click();
     await form.getByRole('button', { name: 'Create order' }).click();
     // The made-up product has no stock: the shop asks first (Batch 61).
-    await page.getByRole('dialog', { name: 'Not in stock — sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
+    await page.getByRole('dialog', { name: 'Not in stock. Sell anyway?' }).getByRole('button', { name: 'Sell anyway' }).click();
     // Batch 63: the toast itself (the payment card's "Order discount …
     // Nothing is saved" also matches a looser pattern).
     await expect(page.locator('.toast__message', { hasText: /^Order \S+ saved$/ })).toBeVisible({ timeout: 15_000 });

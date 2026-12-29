@@ -41,6 +41,50 @@ you run the SQL the box simply does not show and everything else works as
 before. The invoice PDF import fills the box with the invoice number when
 the box is empty.
 
+NEW ORDER
+On a wide computer screen there are three columns: Customer, Items, and
+"Delivery and payment" (which now also holds the totals and Create order and
+stays in view). On a normal laptop it is two columns, on a phone one column
+with the same bottom bar as before. The address moved inside the Customer
+card, Smart paste is one button beside the customer search, and "+ Another
+phone" and "+ Staff note" are small links that open their box. Courier
+history is one line (the order page keeps the full card). Items are a table
+on a computer and cards on a phone. The strip of four buttons (Customer,
+Items, Address, Payment) is gone; instead, tapping Create order while
+something is missing scrolls to that field and outlines it in red until it
+is filled. The words are shorter (For myself, Order from, Phone, Shop,
+Outside, By hand, Discount, On delivery, Pay later, Address, Thana, Phone
+number or name) on New order and Edit order only; checkout, invoices,
+WhatsApp text and history keep their words. What Create order sends is
+exactly what it sent before (a test compares it).
+
+HOME (only your own Home; team members' Home is unchanged)
+The big orange card is replaced by "Good evening, Naeem" with the date, the
+search, Add entry and New order (the only orange thing). The theme button and
+View site sit at the right end of the period line on a computer (on a phone
+they are already in More: View site in the list, the theme button at its
+top). Four softly tinted cards, Today's work in one row ("19 customers owe
+you"; on a phone "19 owe you"), then Needs attention and Recent orders | the
+year chart ("2026 by month") and Best sellers | Where your money is. Needs
+attention leaves out "sold without stock" and "due from N customers" when
+their tile is already shown. New: Custom dates. The period switch is Week,
+Month, Year, Custom; Custom opens a small panel with All time, Today,
+Yesterday, Last 7 / 30 / 90 days, or From / To with "Show these dates". A
+quick button applies at once; Escape or a tap outside closes it. Wrong dates
+get a plain message ("The From date must be before the To date." and so on).
+
+EDIT BRAND / ADD BRAND
+The window is 1040px wide on a computer and full screen on a phone, with
+"5 products · Updated by naeem, …" beside the title. Name, Link (the shop
+address is shown in front of the box) and Show on Home are one row. The
+preview is now the upload box itself: Light and Dark use the shop's own brand
+card, so you see exactly what customers see; when there is no dark logo the
+Dark box shows the real result with "Using the light logo". Picture and
+Video sit side by side with a File / YouTube switch. Cancel and Save stay at
+the bottom. Two notes appear only when they matter: "Links people already
+shared will stop working." and "The new name shows on all 5 products."
+What Save sends is exactly what it sent before.
+
 ====================================================================
 2. SQL NAEEM MUST RUN IN SUPABASE
 ====================================================================
@@ -102,3 +146,165 @@ authorized.", and a fingerprint of every lot, lot row, lot cost, stock
 number, order-item-lot and order-item cost is the same before and after.
 Afterwards I checked that nothing stayed on the live database (no column, no
 function).
+
+====================================================================
+3. WHAT I COULD NOT FINISH
+====================================================================
+
+- The full "npm run verify" was NOT run: the date in Dhaka is still
+  29 December 2026 and today's full run was already used by Fix 164 (as the
+  prompt says). Please run it once on 30 December or later.
+- Older browser tests that create real test orders or real brands
+  (batch-26, batch-30, batch-32, batch-33 order parts, fix-72-9 "For myself"
+  save) were updated for the new words but NOT run, because this batch must
+  not write live data. They will run in the full verify.
+- New order: the top line (switch, Past entries, order date) sits under the
+  page's own title bar, not on the same line as "New order" (see section 4).
+- I looked by eye at the 1366 and 390 px frames of all four screens and at
+  1920 px for the lot screens. The other widths (1920, 1536, 1024, 360) were
+  taken and checked by the tests for sideways scroll, but not every one was
+  looked at by eye.
+
+====================================================================
+4. WHERE THE REAL SCREEN DIFFERS FROM THE APPROVED PICTURE, AND WHY
+====================================================================
+
+Lots
+- The New lot header keeps the theme button (it was there before) next to
+  View site.
+- "Paid in full / Pay later / Part paid" lost their small second lines
+  ("৳750 now", "Added to what you owe") to match the picture; the amount
+  paid is in the summary card ("Paid to BKB").
+- Products show as a table only when the Products area is at least about
+  860px wide (screens from about 1536px). At 1366 and 1024 px they show as
+  the phone cards, because the eight columns do not fit beside the right
+  column.
+- On a phone the Other cost row keeps its date box (on a second line); the
+  picture leaves it out, but the date is a saved field.
+- Cost per piece keeps its small "buy + other" line on a computer when there
+  are other costs (it was there before).
+- On the lot page the paid card keeps its own words ("Still owed to the
+  supplier", "Change payments"); they come from the shared payments part.
+New order
+- The page title bar ("Back · New order", theme button) is the existing one
+  of every big form page; the switch, Past entries and the date are on the
+  line under it.
+- The "Payment" and "Paid now (৳)" labels above the paid box stay (they come
+  from the shared payment part also used by Edit order).
+- The small "Remove" text of each item is now a × button (its name for
+  screen readers is still "Remove").
+- Courier history keeps a small "Refresh" link at the end of its line.
+Home
+- The money card keeps its coloured bar and percentages (they were there
+  before) and shows "All figures match" at the bottom.
+- Recent orders also show the order number and item count after the status.
+Edit brand
+- The small "Tap to upload" / "Drag a file here" hint from Fix 149 stays, as
+  small text at the bottom of each box (the drop feature and its test use it).
+
+====================================================================
+5. WHAT I FOUND ALONG THE WAY (not fixed), AND DESIGN DECISIONS
+====================================================================
+
+Found:
+- Add brand: in the test the new brand was sent with display order 1 while
+  the highest display order in the database is 65. The code that works this
+  out is unchanged by Fix 166 (Brands page: highest in its list + 1), so it
+  is an older behaviour. Worth a look: new brands may land first in "Shop
+  by Brand" instead of last.
+- receiptKey() (given in the prompt) drops Bengali vowel signs, so two
+  receipt numbers that differ only in a vowel sign count as the same. Both
+  sides are cleaned the same way, so it only makes the check a little
+  looser; I kept it exactly as given.
+- "Where your money is" shows percentages over 100% when Cash is negative
+  (for example "bKash 423%"). Older behaviour of the money card.
+
+Design decisions:
+- Phone save bar on New lot: New order's bar has no keyboard handling to
+  reuse, so the bar steps aside (fades and slides down 24px, 280ms, none with
+  reduced motion) while a text box has the focus.
+- Recent (New lot) opens on the supplier already chosen; arrows move, Enter
+  picks, Escape closes. With no lots yet it says "None yet".
+- Receipt card: when editing a lot it also lists the lot's receipt files
+  (they used to be inside Other costs); on a new lot one small line says
+  files are added after saving.
+- Stock movements on the lot page are now newest first (as in the picture),
+  15 at a time.
+- Home Custom starts on All time when first picked; From / To start on the
+  last 30 days.
+- New order: Create order with something missing outlines the first missing
+  field (Order from, name, address, payment method or paid now, order date)
+  in red; the outline goes as soon as it is filled.
+- No em dash on these screens: the few left (New order stock messages,
+  "Not in stock. Sell anyway?", the lot payments line, the year chart) were
+  changed to plain punctuation, and the tests that read them were updated.
+
+====================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+====================================================================
+
+1. Show the receipt number in the lot list and let the lot search find it
+   (medium). Now you can only see it inside one lot.
+2. A supplier statement page (lots, receipts, payments) you can send to the
+   supplier (medium): fewer disputes about what is owed.
+3. New order on a phone uses two lines for the title bar and the top line
+   (small). Putting the date in the title bar would show more of the form.
+4. Home Custom dates are forgotten after a reload (small). Remembering the
+   last choice would save taps.
+5. Check the brand display order (small, see section 5).
+
+====================================================================
+7. TESTS AND BUILD
+====================================================================
+
+- npm run build: passes with zero errors.
+- Unit tests: lib/inventory/lotChecks.test.ts (15) and
+  lib/homeDash.fix166.test.ts (8) are new; the batch75-1 unit test was
+  updated for "no previous dates". All unit tests pass.
+- e2e/fix-166.spec.ts (every write blocked or answered by the test; lots and
+  suppliers made up; Home, brands and New order products are read from the
+  live shop, read only): the receipt number database proof in one
+  rolled-back transaction (11 of 11); New lot frames at 1920, 1366, 1024,
+  390 and 360 px in dark and light; the exact Save lot payload; the receipt
+  box hides when its column is missing; Recent, the two warnings and the
+  price check; the lot page frames; New order frames, the missing field
+  marked, the exact Create order arguments; Home frames, Custom / All time /
+  typed dates send the right dates, bad dates show their message; Edit / Add
+  brand frames, the exact Save fields, the two notes, the YouTube / File
+  switch.
+- Older tests run and passing: fix-95, fix-96, fix-102-screens (lots);
+  fix-96, batch-63, batch-36, batch-47 (New order parts); batch-75-1 (Home,
+  14 of 14); fix-149-dropzones (brand boxes).
+- Full npm run verify: not run (see section 3).
+- Frames are in the computer's temp folder (fix-166-frames), not committed.
+
+Numbers (read only, live database): Home with All time and Reports with All
+time gave the same Expenses and the same Your profit, to the paisa. Home's
+Sales equals sales_billed for the same dates. Reports' Sales is lower by
+exactly the delivery charges, because since Fix 91 Home's Sales includes
+delivery and the Reports profit page shows delivery on its own line. All
+time took about 1.2 seconds to load.
+
+====================================================================
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+====================================================================
+
+1. Run the SQL in section 2 in the Supabase SQL Editor (it says "Fix 166
+   update done").
+2. Computer: Inventory, New lot. Pick a supplier from Recent, add two
+   products, type a receipt number, Save. Open the lot: the number shows in
+   the Receipts title.
+3. Start another New lot for the same supplier and products: "This looks
+   like lot L-..." shows; "Open L-..." opens a new tab. Cancel.
+4. Type a buying price far below last time: "Please check this price" shows.
+5. Phone: New lot. Tap into a box: the Save bar steps aside; tap outside:
+   it comes back.
+6. Phone: open a lot. View site and Delete lot are under the three dots.
+7. Computer: New order. Tap Create order on an empty form: Order from gets a
+   red outline and the page scrolls to it.
+8. New order: tap Smart paste, paste a message, Fill the form.
+9. Home: tap Custom, then All time. The label says All time and the arrows
+   are gone. Tap the label, pick From / To, Show these dates.
+10. Home: compare All time with Reports, All time (Expenses, Your profit).
+11. Brands: open a brand, change the link: the warning shows. Cancel.
+12. Phone: Add brand: full screen; Cancel and Add brand stay at the bottom.

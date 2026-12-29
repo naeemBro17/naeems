@@ -206,11 +206,11 @@ export function YearChart({ year, highlight, today, userId }: Props) {
               </div>
               <div>
                 <span>Expenses vs sales</span>
-                <b>{ratio === null ? '—' : `${ratio}%`}</b>
+                <b>{ratio === null ? '-' : `${ratio}%`}</b>
               </div>
               <div>
                 <span>Best month</span>
-                <b>{best ? best.short : '—'}</b>
+                <b>{best ? best.short : '-'}</b>
               </div>
             </div>
           )}

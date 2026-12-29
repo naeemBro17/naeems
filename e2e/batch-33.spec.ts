@@ -596,10 +596,10 @@ test('Part 3: admin New order — the line itself says it sold out', async ({ pa
 
   await form.getByRole('button', { name: 'Create order' }).click();
   // Batch 39: the question is "Not in stock — sell anyway?" now.
-  const ask = page.getByRole('dialog', { name: 'Not in stock — sell anyway?' });
+  const ask = page.getByRole('dialog', { name: 'Not in stock. Sell anyway?' });
   await expect(ask).toBeVisible({ timeout: 15_000 });
   await ask.getByRole('button', { name: 'Go back' }).click();
-  await expect(page.getByTestId('line-stock-error')).toHaveText('Sold out — none left in stock');
+  await expect(page.getByTestId('line-stock-error')).toHaveText('Sold out: none left in stock');
 });
 
 /* ----------------------------------------------------------- Screenshots */

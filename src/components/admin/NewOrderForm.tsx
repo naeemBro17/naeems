@@ -1538,7 +1538,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                             role="alert"
                             data-testid="line-stock-error"
                           >
-                            {line.stockQuantity <= 0 ? 'Sold out — none left in stock' : `Only ${line.stockQuantity} in stock`}
+                            {line.stockQuantity <= 0 ? 'Sold out: none left in stock' : `Only ${line.stockQuantity} in stock`}
                           </span>
                         )}
                         {!isAdmin ? (
@@ -1966,11 +1966,11 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
 
       <ConfirmDialog
         isOpen={pendingWarnings !== null}
-        title={warningInUnits ? 'Not in stock — sell anyway?' : 'Low stock'}
+        title={warningInUnits ? 'Not in stock. Sell anyway?' : 'Low stock'}
         message={
           warningInUnits
             ? `${warningMessage}. Sell anyway? The units that are there are taken; the missing ones are listed in Inventory → Sold without stock until the next lot arrives.`
-            : `${warningMessage} — continue anyway? Stock may go negative.`
+            : `${warningMessage}. Continue anyway? Stock may go negative.`
         }
         confirmLabel={warningInUnits ? 'Sell anyway' : 'Continue anyway'}
         cancelLabel="Go back"
