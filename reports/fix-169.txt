@@ -1,0 +1,354 @@
+FIX 169 - EDIT ORDER IN THE NEW DESIGN, TIDIER "CAREFUL ACTIONS", AND A MAP OF BANGLADESH ON HOME
+Version 1.169.0 · branch feature/fix-169-edit-order-map · 30 Dec 2026
+Pull request: https://github.com/naeemBro17/naeems/pull/165 (not merged)
+
+Fix 168 was already merged into main (1.168.0), so this branch starts
+from main with both Fix 167 and Fix 168 in it.
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+All the code came from your file, taken out with the script (nothing was
+typed again). The changes went in cleanly. Migration number 102 was free,
+so the file is supabase/migration-102-fix169-order-map.sql (plus an
+"-undo" file that takes it out again).
+
+A. Edit order looks like New order. On a computer: Customer, Items, and
+Delivery and payment side by side in three columns, the order date in
+the top bar, and Save changes under the totals. On a phone: one column,
+with the new total and Save changes always at the bottom. "Another
+phone" and "Courier note" open from small links, and are already open
+when the order has something in them. The totals appear once. Only the
+look changed. The part that saves (save()) is word for word the same as
+before: I compared it line by line with main (75 lines, no difference).
+The test also checks the exact information sent when you change a
+quantity, add a courier note and record a payment.
+
+B. Careful actions on the order page: the pink box is gone, the buttons
+are real buttons of one size, only Cancel, Returned and Delete are red,
+and there is no "..." after the words. Each still opens the same
+confirmation as before.
+
+C. "Where your orders go" on your Home: a map of the 64 districts. Every
+district with an order has one calm colour, the one with the most orders
+another. Tap a district to see its number. Under the map: "N orders have
+no address. See the list". The list shows the customers behind those
+orders, and you pick a district once per customer. That choice is kept
+in its own small table (order_map_places) and never changes an order.
+Until you run the SQL in section 2, the map card simply does not appear,
+and everything else works.
+
+D. New order (and now Edit order) use the full width on a wide computer
+again. An older style rule had kept New order at 1180px since Fix 166.
+
+Checked on the live database (reading only, nothing kept):
+- The orders table has all 8 columns the map reads (district, status,
+  customer_phone, customer_name, customer_id, admin_customer_id,
+  order_number, created_at), and staff_can(text) exists. Nothing from
+  Fix 169 was there yet.
+- Migration-102 ran TWICE in one transaction that ended with ROLLBACK
+  (undo), then 23 checks. All 23 passed:
+  * the map answers for the Super Admin;
+  * it adds up: 117 orders with a district + 304 with none = 421, exactly
+    the number of orders that are not cancelled or returned;
+  * the "no address" list holds 110 customers with exactly those 304
+    orders;
+  * refused: a team member without "View profit & costs", a customer,
+    and a visitor who is not signed in (all three functions, each);
+  * choosing a district for one customer moved exactly that customer's
+    13 orders out of "no address" and into the chosen district; every
+    other customer stayed in the list; choosing again changed the same
+    row; an empty choice took it away again;
+  * no row of orders changed (fingerprint of the whole table before and
+    after);
+  * the new table has row security on and nobody but the map's own
+    functions can read or write it.
+  Afterwards I checked that nothing stayed: no table, no function, no
+  test team member. This test is now part of the test suite
+  (e2e/fix-169.spec.ts with e2e/sql/fix-169.sql).
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+Paste ALL of this into the Supabase SQL Editor and press Run. It is safe
+to run more than once (it was tested twice in a row). It reads orders
+only and never changes an order, stock, cost, profit or payment. At the
+end it says "Fix 169 update done". Until you run it, everything works;
+only the map stays hidden.
+
+-- Fix 169: the map of Bangladesh on the admin Home. Reads orders only; no
+-- order, stock, cost, profit or payment row is ever changed by it.
+-- A district chosen for a customer whose old orders have no address is kept
+-- in its own small table, used by the map alone.
+CREATE TABLE IF NOT EXISTS public.order_map_places (
+  place_key  text PRIMARY KEY,
+  district   text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid
+);
+ALTER TABLE public.order_map_places ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.order_map_places FROM PUBLIC, anon, authenticated;
+COMMENT ON TABLE public.order_map_places IS
+  'Fix 169: district per customer for orders saved without an address. Only the map on admin Home reads it, through admin_order_map*().';
+
+-- One customer = one phone number (its last 10 digits, so 017.., +88017..
+-- and 88017.. are the same), else the customer record, else the name.
+CREATE OR REPLACE FUNCTION public.order_map_key(p_phone text, p_admin_customer uuid, p_customer uuid, p_name text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path TO 'public'
+AS $function$
+  SELECT CASE
+    WHEN length(regexp_replace(COALESCE(p_phone, ''), '\D', '', 'g')) >= 10
+      THEN 'p:' || right(regexp_replace(p_phone, '\D', '', 'g'), 10)
+    WHEN p_admin_customer IS NOT NULL THEN 'a:' || p_admin_customer::text
+    WHEN p_customer IS NOT NULL THEN 'u:' || p_customer::text
+    ELSE 'n:' || lower(btrim(COALESCE(p_name, '')))
+  END;
+$function$;
+
+-- Orders per district (all time, without cancelled and returned ones), and
+-- how many orders still have none.
+CREATE OR REPLACE FUNCTION public.admin_order_map()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF NOT staff_can('view_profit_costs') THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  RETURN (
+    WITH o AS (
+      SELECT COALESCE(NULLIF(btrim(ord.district), ''), m.district, '') AS district
+      FROM orders ord
+      LEFT JOIN order_map_places m
+        ON btrim(COALESCE(ord.district, '')) = ''
+       AND m.place_key = order_map_key(ord.customer_phone, ord.admin_customer_id, ord.customer_id, ord.customer_name)
+      WHERE ord.status NOT IN ('cancelled', 'returned')
+    ), g AS (
+      SELECT district, count(*) AS n FROM o GROUP BY district
+    )
+    SELECT jsonb_build_object(
+      'districts', COALESCE((SELECT jsonb_agg(jsonb_build_object('district', district, 'orders', n) ORDER BY n DESC, district) FROM g WHERE district <> ''), '[]'::jsonb),
+      'missing', COALESCE((SELECT n FROM g WHERE district = ''), 0)
+    )
+  );
+END;
+$function$;
+
+-- The customers behind "orders with no address". "guess" is the district of
+-- the same customer's newest order that has one.
+CREATE OR REPLACE FUNCTION public.admin_order_map_missing()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF NOT staff_can('view_profit_costs') THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  RETURN (
+    WITH o AS (
+      SELECT ord.order_number, ord.customer_name, ord.customer_phone, ord.created_at,
+             btrim(COALESCE(ord.district, '')) AS district,
+             order_map_key(ord.customer_phone, ord.admin_customer_id, ord.customer_id, ord.customer_name) AS k
+      FROM orders ord
+      WHERE ord.status NOT IN ('cancelled', 'returned')
+    ), miss AS (
+      SELECT o.k, count(*) AS n,
+             (array_agg(o.customer_name ORDER BY o.created_at DESC))[1] AS name,
+             (array_agg(o.customer_phone ORDER BY o.created_at DESC))[1] AS phone,
+             (array_agg(o.order_number ORDER BY o.created_at DESC))[1:3] AS numbers,
+             max(o.created_at) AS last_at
+      FROM o
+      WHERE o.district = '' AND NOT EXISTS (SELECT 1 FROM order_map_places m WHERE m.place_key = o.k)
+      GROUP BY o.k
+    )
+    SELECT COALESCE(jsonb_agg(jsonb_build_object(
+      'key', miss.k, 'name', COALESCE(miss.name, ''), 'phone', COALESCE(miss.phone, ''),
+      'orders', miss.n, 'numbers', to_jsonb(miss.numbers),
+      'guess', (SELECT x.district FROM o x WHERE x.k = miss.k AND x.district <> '' ORDER BY x.created_at DESC LIMIT 1)
+    ) ORDER BY miss.n DESC, miss.last_at DESC), '[]'::jsonb)
+    FROM miss
+  );
+END;
+$function$;
+
+-- Keeps (or, with an empty district, takes away) a customer's district.
+CREATE OR REPLACE FUNCTION public.admin_set_order_map_place(p_key text, p_district text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_key text := left(btrim(COALESCE(p_key, '')), 200);
+  v_district text := left(btrim(COALESCE(p_district, '')), 60);
+BEGIN
+  IF NOT staff_can('view_profit_costs') THEN
+    RAISE EXCEPTION 'Not authorized.';
+  END IF;
+  IF v_key = '' THEN
+    RAISE EXCEPTION 'Customer is missing.';
+  END IF;
+  IF v_district = '' THEN
+    DELETE FROM order_map_places WHERE place_key = v_key;
+    RETURN;
+  END IF;
+  INSERT INTO order_map_places (place_key, district, updated_at, updated_by)
+  VALUES (v_key, v_district, now(), auth.uid())
+  ON CONFLICT (place_key) DO UPDATE
+    SET district = EXCLUDED.district, updated_at = now(), updated_by = auth.uid();
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.order_map_key(text, uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.admin_order_map() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.admin_order_map_missing() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.admin_set_order_map_place(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_order_map() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_order_map_missing() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_set_order_map_place(text, text) TO authenticated;
+NOTIFY pgrst, 'reload schema';
+
+SELECT 'Fix 169 update done' AS result;
+
+(If you ever want it gone again: supabase/migration-102-fix169-order-map-undo.sql.
+It removes only the map's table and functions. Orders were never changed.)
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+- Not tried on a real phone. The phone screens were checked in the test
+  browser at 390 and 360px.
+- The map has not been seen with your real numbers: Home pictures can
+  show real money, so the tests use made-up counts. You will see the
+  real map after step 1 of section 8.
+- The batch-30 test "Part 2: edit a booked order" was not passed (see
+  section 4). I updated its selectors for the new screen but did not run
+  it again, because it saves test orders on the live shop, and this fix's
+  rules say never to save anything there.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- 304 of your 421 orders (not counting cancelled and returned) have no
+  district: mostly old Kaarbar bills and orders typed without an
+  address. That is 110 customers. The "See the list" sheet is how you
+  fill them in, once per customer. It is worth doing, otherwise the map
+  shows only about a quarter of your orders.
+- batch-30 "Part 2" had been broken since Fix 166, not by this fix: it
+  looked for a box called "House / road / landmark", but since Fix 166
+  the staff form calls it just "Address". By mistake it ran once in this
+  session. My quick check picked it up because I had just changed the
+  file. It stopped before saving anything. Its own clean-up ran, and I
+  checked the live database afterwards: no order was created in that
+  time and no test order was left. Its selectors are now updated
+  ("Address", "Another phone", "Delivery fee", "Discount", and the two
+  small links). It will run in the next full test run.
+- batch-47 Task 1 would have failed after this fix: the Careful actions
+  button is now called "Cancel" (no "..."), the same name as the
+  dialog's own Cancel button. The test now taps the dialog's button.
+  The meaning is unchanged. It passed.
+- In the "no address" list, an order number can break across two lines
+  on a narrow phone ("NM-" at the end of one line, "10049" on the next).
+  It is cosmetic only, so I left the approved design alone.
+- On an old Kaarbar bill, Save changes stays grey because the bill has
+  no address. That rule was there before Fix 169 too: fill in the
+  address and it can be saved.
+- The batch-47 test still takes a picture of the newest real order
+  (reports/batch-47-screens/01-delete-field-typed.png). batch-47's
+  pictures changed on disk during the test run, as they do after every
+  run. I did NOT commit them, because one can show a real customer.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+The designs were approved and the code came ready. I did not redesign
+anything. Choices I made myself:
+- The test for "same calls as before" checks the exact information sent
+  (the quantity change, the courier note "Call before delivery" with its
+  spaces trimmed, and a ৳500 bKash payment with its TrxID). save() is
+  word for word the same as on main, so these are the same calls as
+  before.
+- The Careful actions test uses a sample order that is already sent
+  (shipped), because that is where Returned and Delete appear. A sent
+  order has no Cancel, so the test opens "Returned" to check that the
+  confirmation still opens.
+- Pictures in reports/fix-169-screens use made-up names and numbers
+  only. From Home, only the map card is pictured, never the money.
+- I also opened three real orders in Edit order on the phone and
+  computer widths, reading only (9 lines, a loose-ml line, a discount).
+  None scrolled sideways and each had exactly one Save changes. Those
+  pictures stayed on this computer's temporary folder and are not
+  committed. Nothing needed a CSS fix.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+
+1. Make the address required for every new order, or at least the
+   district (medium). Most orders without one are older, but each new
+   one makes the map, delivery planning and any future area-based ads
+   weaker. A "district" choice on New order costs one tap.
+2. Use the map for decisions (small, later): e.g. a filter on Orders by
+   district, or the delivery fee per area, so the map is more than a
+   picture.
+3. The batch-47 test pictures a real order (see section 4). Better to
+   give it a made-up order like the newer tests (small), so no real
+   customer can ever end up in a committed picture.
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+
+- Type check and build: passed, zero errors.
+- Unit tests (vitest): 1502 of 1502 passed (4 new for the map).
+- Browser tests run (npm run verify:quick, then fixes, then the single
+  file again):
+  * e2e/fix-169.spec.ts: 7 of 7 passed. They cover Edit order at 1920,
+    1366, 1100, 768, 390 and 360px in light and dark (no sideways scroll,
+    exactly one visible Save changes, totals shown once); the exact calls
+    for a quantity, a courier note and a payment; an order with a second
+    phone and a courier note opening both boxes; Careful actions in light
+    and dark; the map with made-up counts (a tap shows the number,
+    "Comilla" and "Cumilla" count as one district, saving a district
+    sends the right customer key); no map card at all before the SQL
+    (PGRST202); and the database test (23 checks, rolled back).
+  * The first quick run failed 3 of my own tests because of mistakes in
+    the test, not the page: the money is written "৳ 3,130" with a space,
+    and the long sample order adds up to ৳12,630, not the number I had
+    typed. Also, a sent order has no Cancel button. I fixed the test and
+    re-ran the file: 7 of 7 passed.
+  * batch-47: passed.
+  * batch-30 Part 2: failed (an old break since Fix 166, see section 4).
+    I updated its selectors but did not run it again.
+- No full npm run verify (the task said so).
+- Every write in the browser tests was answered by the test or blocked.
+  Nothing was saved, booked or deleted on the live shop.
+
+======================================================================
+8. WHAT NAEEM MUST DO
+======================================================================
+
+1. Run the SQL of section 2 in Supabase (SQL Editor, paste all of it,
+   Run). Until then everything works; only the map stays hidden.
+2. Merge the pull request:
+   https://github.com/naeemBro17/naeems/pull/165
+3. Next time you need to edit an order anyway, open Edit order and check
+   that the new total and Save changes look right, then save as usual.
+4. Home: tap a few districts on the map, then tap "See the list" and
+   choose a district for one customer. The map should update at once.
+
+Pictures of Home may show real money: do not commit those.
