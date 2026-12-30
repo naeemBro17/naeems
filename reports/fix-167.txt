@@ -1,0 +1,220 @@
+FIX 167 - ORDERS LIST, ORDER PAGE, COURIER NOTE, HOME, PHOTO UPLOAD, TIDIER SHOP
+Version 1.167.0   Branch: feature/fix-167-orders-home-shop
+
+1. WHAT I DID
+
+Part A - Admin Home tiles. Every number on Home is now its own small card
+with a "›" at the right, and the four big cards (Sales, Expenses, Your
+profit, Money now) have a small "›" in the top corner. On a phone the three
+counts stand in the first row, the money tiles two in a row, and a last
+single tile takes the whole row. The phone now shows the full words
+("21 customers owe you"). The phone bug from Fix 166 is fixed: the search
+list is as wide as the page and the "Add entry" menu ends at the right
+margin. On a phone the search box now says "Search anything".
+
+Part B - Orders list. New look as approved: title row, month row with the
+arrows in boxes, three tiles (Orders, Sales, Unpaid), search, and chips
+(All, To confirm, Confirmed is new, With courier, Due). Orders are grouped
+by day ("Today", "Yesterday", "28 Dec"). Each row shows the round status
+icon, name, status word, order number, source and a small printer when the
+invoice was printed; on the right the total and the money mark. Only money
+the customer owes is red (Unpaid, "৳749 due", Pays later). On a phone the
+three selects are replaced by one filter button that opens a bottom sheet;
+a small number on the button says how many filters are on. On a computer
+the three selects stay. Filters still live in the address, so Back and
+reload keep them. The delete tick boxes are gone from the rows: the ⋮ menu
+has "Select to delete", which shows the boxes only on orders you may
+delete, with "Tick the orders to delete." and Cancel. The ⋮ menu also has
+"View site" on every screen.
+
+Part C - The order page. A summary card at the top (status icon, date,
+source, total, money mark, and the Invoice line with three icon-only
+buttons: Print, Download, Share). Then the items, the money (each payment
+listed once, with Edit and Delete as small links), the customer card with
+the courier history inside it, the Steadfast card in its own green with the
+logo, Track and Check status. Profit is closed every time the page opens and
+says nothing at all, only a "⌄"; one tap opens the same profit box as
+before. The notes are lines that open on a tap: Note to customer, Note for
+the courier, Private note, Tracking number. History and Careful actions are
+two closed lines; Careful actions names what is inside ("Return, move or
+delete"). On a computer the page uses up to 1760px in three columns.
+
+Part D - Note for the courier. New order has a small "+ Courier note" link
+next to "+ Another phone" and "+ Staff note". The order is created exactly
+as before; the note is saved right after it, by the same save Edit order
+uses. If only the note fails, the order stays and a message says so. The
+order page has the same note as a line in the Notes card. When the parcel
+is already booked, the line says "Steadfast already has this parcel. Change
+it there too." I checked the booking code: Steadfast gets the courier
+note, or the customer's note when there is no courier note
+(supabase/functions/steadfast/index.ts, line 236). Nothing was booked.
+
+Part E - Shop Home and Shop page. Smaller skin tip, Best sellers right under
+the banner (empty cards keep its place while products load), "Picked for
+you" after it. Skin type cards all the same width. "Hyperpigmentation" is
+shown as "Dark spots" (only the word; links and filters unchanged). Clearer
+sand colour. Shop: "Shop", the number of products and the sort on one line,
+the filter button beside the search, the "..." menu on cards only in Edit
+Mode, and sold out products always last. The bottom menu and the floating
+cart were not touched. The product page still has its Share button.
+
+Part F - The dark strip on the right edge of every shop page is gone. It was
+the shadow of the closed side cart. The shadow now shows only while the
+cart is open.
+
+Part G - Product photos. A new photo is soft and pale and becomes clear from
+the bottom up as it really goes up, with a very light sweep so a slow
+connection does not look stuck. Done: a small green tick. Failed: "Upload
+failed", the reason, Try again and the ×.
+
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+None needed.
+
+
+3. WHAT I COULD NOT FINISH
+
+- Pictures not committed. The commit of reports/fix-167-screens was stopped
+  by the safety check of my tools, probably because the Home pictures show
+  the live shop's real money figures (the order and list pictures use sample
+  customers only). The pictures are on your computer in
+  reports/fix-167-screens. Decide yourself whether to commit them.
+- At 320px (very small phones) the Home tiles still cut long words
+  ("To confi…", "Sold without sto…"). The approved styles keep each tile on
+  one line; at 390px all words show in full, as in the mock-up. I did not
+  change the approved sizes.
+- The filter sheet's Payment chips say "Cash paid" and "Due (pay later)"
+  (the same words as the computer's select, as the prompt asked), not
+  "Cash" and "Pay later" as drawn in the mock-up.
+- The real share of a photo upload was tried only with a mocked upload (the
+  tile states: waiting, going up, done, failed, Try again). Not tried: the
+  real Supabase and a real phone.
+- The mock-up's phone pictures had to be taken in a plain browser window:
+  the test browser acts like a phone, and the mock-up file has no
+  "phone width" tag, so it was drawn 980px wide at first.
+- With "Unpaid" when payments could not be read, the tile shows "—" as
+  today (the prompt asked to keep today's text for that case).
+
+
+4. WHAT I FOUND ALONG THE WAY
+
+- e2e/batch-53.spec.ts "admin home hero" fails: since Fix 166 the owner sees
+  the new Home, which has no old "hero" greeting. That old test was never
+  updated for Fix 166. Not caused by this fix; I left it.
+- e2e/fix-155.spec.ts (database check of merged money categories) fails on
+  the live data: a category "Salaries & bonus" already exists, so undoing a
+  merge hits a duplicate name. The test runs in a transaction that is always
+  undone, so nothing changed. It is about the live data, not this fix.
+- e2e/fix-96.spec.ts (lot movements) expects order NM-10559 among a lot's
+  "Order" chips but the page does not show it. The lot screens were not
+  touched in this fix; it looks like live data changed (a sale moved to
+  another lot). Worth a look.
+- The Fix 166 test "New order: Create order sends exactly the arguments" answers the save
+  in the wrong shape (an object instead of a list), so the app thinks the
+  save failed. The test still passes because it only checks the arguments.
+  The new Fix 167 test answers correctly.
+- A general admin rule adds space between any two sections. It made big gaps
+  between the day groups and the order page's cards; I switched it off only
+  inside the new screens.
+
+
+5. DESIGN DECISIONS
+
+- Changes to the approved css files, all small and only where the real
+  screen needed it (all at the end of src/styles/fix167.css or inside the
+  phone block): the phone's Home tiles show the long words (Fix 166 hid
+  them with "!important"); the printer mark lines up in a row; the order
+  page may use 1760px; a note line's letter count and "Sent" line; no extra
+  gap between sections inside the new screens.
+- Careful actions' small text uses: mark in transit, mark delivered,
+  return, cancel, move, delete (for example "Mark delivered, return, move
+  or delete").
+- The phone money mark keeps its old test id only while money is owed, so
+  "Paid" rows behave as before for old tests.
+- The order page keeps hidden words "Payment Partly paid, due ৳..." for
+  screen readers (and old tests), since the old Total / Paid / Due figures
+  are gone.
+- Notes: each line keeps its own typed text; opening another line never
+  loses it. Cancel puts back the saved text.
+- The courier note can be changed by someone with "Edit orders" on orders
+  that go by courier and are not cancelled, returned or delivered; otherwise
+  an existing note is only shown.
+- "Confirm received" keeps its old name for a waiting bKash / Nagad payment.
+
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+
+- Very small phones (320px): Home tiles could wrap to two lines instead of
+  cutting words. Small.
+- Order page on a phone: the customer card shows first but comes last for
+  the Tab key (the layout puts it in the third column). Fine for touch, a
+  little odd for a keyboard. Small.
+- Tests read the live database; a small separate test project in Supabase
+  would stop live data changes (like the fix-96 and fix-155 failures) from
+  breaking tests, and protect the Free plan's bandwidth. Medium.
+- The photo upload progress is real only for the browser's upload; a very
+  slow phone also spends time making the photo smaller first, which the
+  tile shows as "waiting". A short "Preparing" state could explain that.
+  Small.
+
+
+7. TESTS AND BUILD
+
+Build: PASSED (npm run build, no errors).
+Unit tests: PASSED, 1491 of 1491 (new: src/lib/fix167.test.ts and
+src/lib/fix167.upload.test.ts).
+
+Full npm run verify, run once (63.6 minutes): it reported FAILED.
+- Parallel group: 534 passed, 20 failed, 112 skipped.
+- Serial group: 197 passed, 8 failed, 13 skipped.
+
+Of those 28 failures, 6 were old tests that still expected the old look
+of screens this fix changed. I updated them and re-ran only those tests,
+once each: all PASSED.
+  batch-58 (a capital "D" in "Delivery bill"), fix-150-screens (a comma
+  instead of " · "), fix-94 x2 (the phone filters are a sheet now; the
+  status colour is on the round icon), batch-33 (photo tiles hold extra
+  copies of the preview), batch-35 (a COD order with nothing paid now
+  reads "COD").
+
+The other 22 failures are NOT caused by this fix:
+- Left over from Fix 166, which changed Home, New order, New lot, Edit
+  brand and Expenses but never had its full run. These old tests still look
+  for the old screens: batch-25 and batch-32 (the old Home greeting),
+  batch-53 and fix-74-6 (the old Home "hero"), batch-26 (Edit brand link
+  preview), batch-31 (New order's old courier card), batch-34 (New order's
+  old "Search product name" box), batch-63 (New order's old "Customer pays
+  later" choice), batch-30 (Edit order's address field), batch-45,
+  fix-153-screens x3 (New lot), fix-154-screens (Expenses buttons),
+  batch-42 and batch-43 (Money and Offers wording or data).
+- Live data or database checks: batch-40 (a broken picture in the live
+  shop), batch-51, fix-150 and fix-155 (database checks that run in an
+  undone transaction and trip over today's live data), fix-96 (one order
+  missing from a lot's list).
+These should be brought up to date in a separate fix (Fix 166 follow-up).
+
+Fix 167's own tests: all 16 PASSED (Orders list, filter sheet, delete mode,
+team member, order page in 13 states at 390 and 1366px, the two mock-up
+states at 1920, 1366, 1024, 900, 768, 390 and 360px in light and dark,
+courier note on the order page and on New order (Create order's arguments
+unchanged, the note saved after it, the note failing), Home menus at 320,
+360, 390, 767, 768 and 1366px, the shop's right edge and sold out last, the
+photo tiles, the mock-up pictures).
+
+
+8. WHAT NAEEM MUST CHECK ON HIS OWN PHONE
+
+1. Admin → Orders: the days, the red marks, the filter button (tap it, pick
+   a status, close it), and ⋮ → Select to delete → Cancel.
+2. Open an order: tap the "⌄" card under the money; profit opens. Leave and
+   come back: it is closed again.
+3. On a confirmed order: Notes → Note for the courier → type → Save. Book
+   with Steadfast as usual and check on Steadfast that the note arrived.
+4. New order: "+ Courier note" next to "+ Staff note".
+5. Edit a product you are editing anyway and add ONE real photo: it should
+   turn clear from the bottom up, then show a green tick. Save as usual.
+6. Shop Home: Best sellers right under the banner. Shop page: no dark strip
+   at the right edge; open the cart: its shadow is there.
+7. Admin Home on the phone: search for an order number; the list is as wide
+   as the page. Tap "Add entry": the menu stays on the screen.

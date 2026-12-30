@@ -345,8 +345,9 @@ test('Part 4: one status pill per row, money pill only when owed, phone search f
   await expect(row).toBeVisible({ timeout: 15_000 });
   await expect(row.getByTestId('order-status-pill')).toHaveCount(1);
   await expect(row.getByTestId('order-status-pill')).toHaveText('Processing');
-  await expect(row.getByTestId('order-money-pill')).toHaveText(/^COD ৳[\d,]+$/);
-  await expect(page.getByPlaceholder('Search order, name or phone')).toBeVisible();
+  // Fix 167: nothing paid yet reads just "COD"; the search box says "Order, name or phone".
+  await expect(row.getByTestId('order-money-pill')).toHaveText('COD');
+  await expect(page.getByPlaceholder('Order, name or phone')).toBeVisible();
   for (const chip of ['All', 'To confirm', 'With courier']) {
     await expect(page.getByRole('button', { name: new RegExp(`^${chip}`) }).first()).toBeVisible();
   }

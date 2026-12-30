@@ -114,24 +114,15 @@ test('Admin Orders at 360 px: the three filter menus show every choice in full; 
   await page.setViewportSize({ width: 360, height: 800 });
   await useSessionInPage(page, admin);
   await page.goto('/admin?tab=orders');
-  const menus = page.locator('.adm-orders .adm-filter-row > select');
-  await expect(menus).toHaveCount(3, { timeout: 20_000 });
-  // Every choice of every menu, picked in turn, fits inside its box.
-  const cut = await page.evaluate(() => {
-    const canvas = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
-    const out: string[] = [];
-    for (const select of Array.from(document.querySelectorAll<HTMLSelectElement>('.adm-orders .adm-filter-row > select'))) {
-      const style = getComputedStyle(select);
-      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      for (const option of Array.from(select.options)) {
-        const label = option.text.replace(/\(0\)/, '(999)');
-        if (canvas.measureText(label).width > room) out.push(`${label} (${Math.round(room)} px)`);
-      }
-    }
-    return out;
-  });
-  expect(cut, 'menu choices that do not fit').toEqual([]);
+  // Fix 167: on a phone the three menus are one filter sheet; every
+  // choice is a chip that shows in full.
+  await page.getByTestId('orders-filter-button').click({ timeout: 20_000 });
+  const sheet = page.getByTestId('orders-filter-sheet');
+  await expect(sheet.getByRole('group')).toHaveCount(3);
+  const cut = await sheet
+    .locator('.n67-chip')
+    .evaluateAll((chips) => chips.filter((c) => c.scrollWidth > c.clientWidth + 1 || c.getBoundingClientRect().right > window.innerWidth).map((c) => c.textContent));
+  expect(cut, 'choices that do not fit').toEqual([]);
   await expect(page.locator('.order-monthly-summary')).toHaveCount(0);
   await page.screenshot({ path: 'reports/fix-94-screens/orders-filters-360.png' });
 });
@@ -165,8 +156,10 @@ for (const width of [360, 1440]) {
       await page.goto('/admin?tab=orders');
       const pill = page.getByTestId('order-status-pill').first();
       await expect(pill).toHaveText('Processing', { timeout: 20_000 });
-      await expect(pill).toHaveCSS('background-color', PROCESSING[theme].bg);
-      await expect(pill).toHaveCSS('color', PROCESSING[theme].fg);
+      // Fix 167: on a phone the colour is on the round status icon beside the word.
+      const coloured = width < 900 ? page.getByTestId('order-row').first().locator('.st-badge').first() : pill;
+      await expect(coloured).toHaveCSS('background-color', PROCESSING[theme].bg);
+      await expect(coloured).toHaveCSS('color', PROCESSING[theme].fg);
     });
   }
 }

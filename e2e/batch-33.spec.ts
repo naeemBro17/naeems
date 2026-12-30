@@ -175,8 +175,9 @@ async function expectAllLoaded(page: Page, count: number): Promise<void> {
   await expect
     .poll(
       () =>
+        // Fix 167: the tile's own picture (a new photo's preview copies sit under it).
         items(page)
-          .locator('img')
+          .locator('img.image-uploader__thumb')
           .evaluateAll((imgs) => (imgs as HTMLImageElement[]).filter((i) => i.complete && i.naturalWidth > 0).length),
       { timeout: 15_000 }
     )
