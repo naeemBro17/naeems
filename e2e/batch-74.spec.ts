@@ -194,7 +194,9 @@ test('a Kaarbar order: tag and line, read-only history payments, no status / Ste
     await expect(page.getByTestId('fraud-card')).toHaveCount(0);
     await expect(page.getByTestId('note-to-customer')).toHaveCount(0);
     await expect(page.getByTestId('careful-actions')).toHaveCount(0);
-    await expect(page.getByTestId('order-private-note')).toHaveValue('Yeasin - (৳10,000/-);\n14 December 2025.');
+    await expect(page.getByTestId('careful-toggle')).toHaveCount(0);
+    // Fix 167: the private note is a line of the Notes card; its text shows.
+    expect(await page.getByTestId('order-private-note-text').textContent()).toBe('Yeasin - (৳10,000/-);\n14 December 2025.');
     await page.screenshot({ path: `${SHOTS}/kaarbar-order-${w.name}.png`, fullPage: true });
   }
 });

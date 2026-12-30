@@ -120,6 +120,8 @@ for (const [orderNumber, label, note] of LABELS) {
       return json(route, { ...((await res.json()) as Record<string, unknown>), courier_kind: 'exact' });
     });
     await open(page, 'light', 390, admin, `/admin/orders/${orderNumber}`);
+    // Fix 167: Profit opens on a tap.
+    await page.getByTestId('order-profit-toggle').click({ timeout: 30_000 });
     const tag = page.getByTestId('order-profit-courier-tag');
     await expect(tag).toHaveText(label, { timeout: 30_000 });
     if (note) await expect(page.getByTestId('order-profit-courier')).toContainText(note);

@@ -146,7 +146,7 @@ async function saveAndWait(page: Page, start: () => number): Promise<number> {
   const orderPage = page.getByTestId('admin-order-page');
   await expect(orderPage).toBeVisible({ timeout: 30_000 });
   await expect(orderPage.getByRole('status', { name: 'Loading' })).toHaveCount(0, { timeout: 30_000 });
-  await expect(orderPage.locator('.adm-oitem').first()).toBeVisible({ timeout: 30_000 });
+  await expect(orderPage.getByTestId('order-item').first()).toBeVisible({ timeout: 30_000 });
   return Date.now() - t0;
 }
 

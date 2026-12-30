@@ -293,6 +293,8 @@ test('Order page: Profit card with Estimated, counted month and No buying price 
   );
   await phone(page);
   await page.goto(`/admin/orders/${encodeURIComponent(order.order_number)}`);
+  // Fix 167: Profit opens on a tap.
+  await page.getByTestId('order-profit-toggle').click({ timeout: 30_000 });
   const card = page.getByTestId('order-profit');
   await expect(card).toBeVisible();
   await expect(card.getByTestId('order-profit-estimated')).toHaveText('Estimated');

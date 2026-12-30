@@ -440,7 +440,9 @@ test('Mark returned: each item gets "Damaged — do not put back in stock" (Inve
     await route.fulfill({ response, json: rows.map((r) => (r.key === 'inventory_mode' ? { ...r, value: 'true' } : r)) });
   });
   await adminAt(page, `/admin/orders/${encodeURIComponent(order.data![0].order_number)}`);
-  await page.getByTestId('careful-return').click({ timeout: 30_000 });
+  // Fix 167: careful actions sit in a closed line.
+  await page.getByTestId('careful-toggle').click({ timeout: 30_000 });
+  await page.getByTestId('careful-return').click();
   await expect(page.getByTestId('return-damaged')).toBeVisible();
   await page.getByTestId('return-damaged-tick').first().check();
   await shot(page, '12-mark-returned-damaged.png');

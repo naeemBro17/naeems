@@ -252,7 +252,8 @@ test('Part 1: pay later + bKash advance — one step, a real payment row, ৳0 t
 
   // The booking confirmation says the courier collects ৳0.
   const dialog = page.getByTestId('admin-order-page');
-  await expect(dialog.getByTestId('payment-collect-mode')).toHaveText(`Customer pays later · courier collects ${taka(0)}`, { timeout: 15_000 });
+  // Fix 167: the money card's last row says it.
+  await expect(dialog.getByTestId('courier-collects')).toHaveText(/Courier collects, pays laters*৳0/, { timeout: 15_000 });
   await page.getByRole('button', { name: 'Book with Steadfast' }).click();
   const confirm = page.getByRole('dialog', { name: 'Book with Steadfast?' });
   await expect(confirm).toContainText(`COD amount: ${taka(0)}`);
@@ -262,7 +263,7 @@ test('Part 1: pay later + bKash advance — one step, a real payment row, ৳0 t
   // The list's money pill (Batch 35: one small pill, only when owed).
   await page.goto('/admin?tab=orders');
   const listRow = page.getByTestId('order-row').filter({ hasText: String(row.order_number) });
-  await expect(listRow.getByTestId('order-money-pill')).toHaveText('Due, pays later', { timeout: 15_000 });
+  await expect(listRow.getByTestId('order-money-pill')).toHaveText('Pays later', { timeout: 15_000 });
   expect(total).toBeGreaterThan(100);
 });
 

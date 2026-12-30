@@ -328,6 +328,8 @@ test('Deleting an order: the typed number, the message, the Activity Log', async
   await page.goto(`/admin?tab=orders&order=${order.id}`);
   // Batch 39 Part 5.3: the Careful actions flow (fix 1.38.1) — "Delete…"
   // only opens the box, which asks for the order number to be typed.
+  // Fix 167: careful actions sit in a closed line.
+  await page.getByTestId('careful-toggle').click();
   await page.getByTestId('careful-delete').click();
   const dialog = page.getByRole('dialog', { name: `Delete order ${order.orderNumber}?` });
   await expect(dialog).toContainText('Stock for the items will be put back');
@@ -362,6 +364,8 @@ test('Safety Lock: a shipped order cannot be deleted until the lock is off, and 
   await page.goto(`/admin?tab=orders&order=${shipped.id}`);
   // Fix 1.38.1 (Careful actions): the Delete row explains it, and its
   // button stays off while the lock is on.
+  // Fix 167: careful actions sit in a closed line.
+  await page.getByTestId('careful-toggle').click({ timeout: 15_000 });
   await expect(page.getByText("Booked or sent orders need the Safety Lock ('Allow deleting orders at any stage').")).toBeVisible({
     timeout: 15_000,
   });

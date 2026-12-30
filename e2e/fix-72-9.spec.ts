@@ -413,7 +413,9 @@ test('Add product: an AVIF is accepted; a photo that cannot be opened stays as a
 
   const failed = page.getByTestId('image-uploader-failed');
   await expect(failed).toHaveCount(1, { timeout: 30_000 });
-  await expect(failed).toContainText('IMG_0042.HEIC');
+  // Fix 167: "Upload failed", the reason, Try again and the ×.
+  await expect(failed).toContainText('Upload failed');
+  await expect(failed.getByTestId('image-uploader-try-again')).toHaveAttribute('aria-label', 'Try adding IMG_0042.HEIC again');
   await expect(failed).toContainText('This photo is in iPhone HEIC format. Open it and share it as JPG, then add it again.');
   await expect(page.getByText('1 photo could not be added. Tap it to try again.')).toBeVisible();
   // The good photo was uploaded (answered here) and stays as a normal tile.

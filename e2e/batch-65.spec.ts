@@ -299,25 +299,23 @@ test('Admin: Note to customer card, empty → typing → Send note → sent → 
   });
   await adminOrderPage(page, 390);
 
+  // Fix 167: the first line of the Notes card; it opens on a tap.
   const card = page.getByTestId('note-to-customer');
   await expect(card).toBeVisible({ timeout: 20_000 });
-  // Directly above "Tracking number and note".
-  const order2 = await page.evaluate(() => {
-    const a = document.querySelector('[data-testid="note-to-customer"]');
-    const b = document.querySelector('section[aria-label="Tracking number and note"]');
-    return a && b ? a.nextElementSibling === b : false;
-  });
-  expect(order2, 'the card sits right above Tracking number and note').toBe(true);
-  await expect(card.getByRole('button', { name: 'Send note' })).toBeDisabled();
+  const first = await page.evaluate(() => document.querySelector('[data-testid="order-notes"]')?.firstElementChild?.getAttribute('data-testid'));
+  expect(first, 'the first line of the Notes card').toBe('note-to-customer');
+  await expect(card).toContainText('+ Add');
   await noSideScroll(page);
   await shootCard(page, '1-empty');
+  await card.getByRole('button', { name: /Note to customer/ }).click();
+  await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
 
   await card.getByLabel('Note to customer').fill(NOTE);
   await expect(card).toContainText(`${NOTE.length} / 500`);
   expect(await orangeCount(page, '[data-testid="note-to-customer"]'), 'no orange button in the note card').toBe(0);
   await shootCard(page, '2-typing');
 
-  await card.getByRole('button', { name: 'Send note' }).click();
+  await card.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByTestId('note-to-customer-text')).toContainText('The rider will call you', { timeout: 15_000 });
   expect(sent.map((c) => c.p_note)).toEqual([NOTE]);
   await expect(card).toContainText('Sent');
@@ -330,14 +328,16 @@ test('Admin: Note to customer card, empty → typing → Send note → sent → 
   await shootCard(page, '4-seen');
 
   // Edit → Cancel, then Remove.
-  await card.getByRole('button', { name: 'Edit' }).click();
+  await card.getByRole('button', { name: /Note to customer/ }).click();
   await expect(card.getByLabel('Note to customer')).toHaveValue(NOTE);
   await card.getByRole('button', { name: 'Cancel' }).click();
+  await card.getByRole('button', { name: /Note to customer/ }).click();
   await card.getByRole('button', { name: 'Remove' }).click();
-  await expect(card.getByLabel('Note to customer')).toBeVisible({ timeout: 15_000 });
+  await expect(card).toContainText('+ Add', { timeout: 15_000 });
   expect(sent[sent.length - 1].p_note).toBe('');
 
   // Typing here never makes Back ask "Discard changes?".
+  await card.getByRole('button', { name: /Note to customer/ }).click();
   await card.getByLabel('Note to customer').fill('half typed');
   await page.getByRole('button', { name: 'Back to orders' }).first().click();
   await expect(page.getByText('Discard changes?')).toHaveCount(0);
@@ -373,6 +373,8 @@ test('Admin: Mark returned with ৳80 paid: the math, the call, then the Profit 
 
   // The phone keyboard takes the lower part: a 390 × 500 screen.
   await adminOrderPage(page, 390);
+  // Fix 167: careful actions sit in a closed line.
+  await page.getByTestId('careful-toggle').click({ timeout: 20_000 });
   await expect(page.getByTestId('careful-return')).toBeVisible({ timeout: 20_000 });
   await page.setViewportSize({ width: 390, height: 500 });
   await page.getByTestId('careful-return').click();
@@ -406,6 +408,7 @@ test('Admin: Mark returned with ৳80 paid: the math, the call, then the Profit 
   await page.setViewportSize({ width: 390, height: 844 });
   const row = page.getByTestId('return-paid-row');
   await expect(row).toContainText('Customer paid delivery charge ৳80');
+  await page.getByTestId('order-profit-toggle').click();
   const profit = page.getByTestId('order-profit');
   await expect(page.getByTestId('order-profit-return-paid')).toContainText('Delivery charge paid on return');
   await expect(page.getByTestId('order-profit-return-paid')).toContainText('+৳80');
@@ -434,7 +437,8 @@ test('Admin: Mark returned with nothing typed sends the old two arguments (works
     return true;
   });
   await adminOrderPage(page, 390);
-  await page.getByTestId('careful-return').click({ timeout: 20_000 });
+  await page.getByTestId('careful-toggle').click({ timeout: 20_000 });
+  await page.getByTestId('careful-return').click();
   await page.getByTestId('confirm-sheet-input').fill(order.orderNumber.replace(/\D/g, ''));
   await page.getByTestId('confirm-sheet-confirm').click();
   await expect(page.getByTestId('order-step-label')).toHaveText('Returned', { timeout: 20_000 });

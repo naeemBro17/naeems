@@ -197,7 +197,8 @@ test('Home: a customer with My skin sees "Picked for you" and Best sellers below
   // Razor is hidden from My skin, so it is not part of the line.
   await expect(picked.locator('.b72-pf-line')).toHaveText('For acne');
   const [p, b] = [await picked.boundingBox(), await best.boundingBox()];
-  expect(p && b && p.y < b.y).toBe(true);
+  // Fix 167: Best sellers now stands above "Picked for you".
+  expect(p && b && b.y < p.y).toBe(true);
   expect(await best.getByTestId('best-seller-card').count()).toBeLessThanOrEqual(12);
   // The order is kept while she looks (re-renders do not reshuffle).
   const names = () => best.getByTestId('best-seller-card').locator('.b71-pc__n').allTextContents();
