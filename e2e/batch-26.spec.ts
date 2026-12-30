@@ -211,7 +211,8 @@ for (const theme of ['light', 'dark'] as const) {
     const best = await page.getByTestId('home-best').boundingBox();
     expect(browse && row && best).toBeTruthy();
     expect(row!.y).toBeGreaterThanOrEqual(browse!.y + browse!.height - 1);
-    expect(best!.y).toBeGreaterThanOrEqual(row!.y + row!.height - 1);
+    // Fix 167: Best sellers moved up, right under the banner.
+    expect(browse!.y).toBeGreaterThanOrEqual(best!.y + best!.height - 1);
 
     const img = card.locator('img');
     await expect(img).toHaveAttribute('src', theme === 'dark' ? LOGO_DARK : LOGO_LIGHT);

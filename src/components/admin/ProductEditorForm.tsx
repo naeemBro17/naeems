@@ -9,6 +9,7 @@ import { productImages, generateCardThumb, isSmallCopy, uploadProductPhoto } fro
 import { describeUploadError } from '../../lib/uploadError';
 import { PhotosFailedError, photosFailedMessage } from '../../lib/photoQueue';
 import { PhotoUploadQueue } from '../../lib/photoUploadQueue';
+import { forgetPhotoShare, setPhotoShare } from '../../lib/photoShare';
 import { makeSmallPreview } from '../../lib/photoPreview';
 import { sanitizeSkinValues, SKIN_TYPES } from '../../lib/skinFields';
 import { CONCERN_MAX, matchConcerns, sameConcern, serializeConcernEntries, withConcernEntry } from '../../lib/concerns';
@@ -270,15 +271,19 @@ export function ProductEditorForm({ product, onSaved, onCancel, footerVariant, f
   const queueRef = useRef<PhotoUploadQueue<{ url: string; cardUrl: string }> | null>(null);
   if (queueRef.current === null) {
     queueRef.current = new PhotoUploadQueue<{ url: string; cardUrl: string }>({
-      upload: (file, heavy) => uploadProductPhoto(file, heavy),
+      upload: (file, heavy, onShare) => uploadProductPhoto(file, heavy, onShare),
+      onShare: setPhotoShare,
       preview: (file) => makeSmallPreview(file),
       discard: (done) => removeStoredPhoto(done.url),
       onChange: (id, change) => {
         if (change.state === 'read') patchImage(id, { file: change.file });
         else if (change.state === 'preview') patchImage(id, { previewUrl: change.url });
         else if (change.state === 'uploading') patchImage(id, { status: 'uploading', error: null });
-        else if (change.state === 'done') keepUploaded(id, change.value);
-        else {
+        else if (change.state === 'done') {
+          forgetPhotoShare(id);
+          keepUploaded(id, change.value);
+        } else {
+          forgetPhotoShare(id);
           console.error('Product photo upload failed', change.error);
           patchImage(id, { status: 'failed', error: describeUploadError(change.error) });
         }

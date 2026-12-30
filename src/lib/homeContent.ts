@@ -186,7 +186,7 @@ export type ConcernColour = 'rose' | 'sand' | 'lilac' | 'sage' | 'sky';
 
 export const CONCERN_COLOURS: Record<ConcernColour, { bg: string; ink: string; label: string }> = {
   rose: { bg: '#FBE9E7', ink: '#B4442F', label: 'Rose' },
-  sand: { bg: '#F6EEDF', ink: '#8A6A2E', label: 'Sand' },
+  sand: { bg: '#F1E2BD', ink: '#6B4E14', label: 'Sand' },
   lilac: { bg: '#ECE8F7', ink: '#5B4A9C', label: 'Lilac' },
   sage: { bg: '#E7F1EC', ink: '#2F6B4E', label: 'Sage' },
   sky: { bg: '#E6EEF7', ink: '#2E5A86', label: 'Sky' },
@@ -217,6 +217,18 @@ const DEFAULT_LINES: readonly [string, string][] = [
 export function concernLine(name: string, line: string): string {
   if (line.trim() !== '') return line;
   return DEFAULT_LINES.find(([n]) => sameConcern(n, name))?.[1] ?? '';
+}
+
+const LONG_CONCERN = 'Hyperpigmentation';
+const SHORT_CONCERN = 'Dark spots';
+
+/** Fix 167: "Hyperpigmentation" breaks in two on a phone, so customers read
+ *  "Dark spots". Only the word on screen: the saved name, links and filters
+ *  keep "Hyperpigmentation". When Home already has its own "Dark spots"
+ *  card, both keep their own names. */
+export function concernTitle(name: string, shownNames: readonly string[]): string {
+  if (!sameConcern(name, LONG_CONCERN)) return name;
+  return shownNames.some((n) => sameConcern(n, SHORT_CONCERN)) ? name : SHORT_CONCERN;
 }
 
 function isPhotoUrl(value: unknown): value is string {

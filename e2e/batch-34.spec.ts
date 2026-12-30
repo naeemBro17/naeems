@@ -540,7 +540,7 @@ const goto = (path: string, selector: (p: Page) => Locator) => async (page: Page
 
 const ADMIN_CONTROLS: Control[] = [
   { name: 'Admin: Orders search', open: goto('/admin?tab=orders', (p) => p.locator('.adm-search__input').first()) },
-  { name: 'Admin: Orders filter chip', open: goto('/admin?tab=orders', (p) => p.locator('.adm-chip').first()) },
+  { name: 'Admin: Orders filter chip', open: goto('/admin?tab=orders', (p) => p.locator('.n67-chip').first()) },
   { name: 'Admin: Orders source filter', open: goto('/admin?tab=orders', (p) => p.locator('.adm-select').first()) },
   { name: 'Admin: Products search', open: goto('/admin?tab=products', (p) => p.locator('.adm-search__input').first()) },
   { name: 'Admin: Customers search', open: goto('/admin?tab=customers', (p) => p.locator('.adm-search__input').first()) },

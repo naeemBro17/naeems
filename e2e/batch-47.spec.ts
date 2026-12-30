@@ -59,6 +59,8 @@ test('Task 1: the delete confirm field keeps focus and takes typed digits while 
   await page.route(/\/rest\/v1\/rpc\/admin_delete_orders/, (route) => route.abort());
   await adminAt(page, `/admin/orders/${number}`);
   await expect(page.getByTestId('admin-order-page')).toBeVisible({ timeout: 20_000 });
+  // Fix 167: careful actions sit in a closed line.
+  await page.getByTestId('careful-toggle').click();
   await page.getByRole('button', { name: 'Delete…' }).click();
   const input = page.getByTestId('delete-orders-input');
   await expect(input).toBeVisible();
@@ -282,6 +284,8 @@ test('Task 6b: Move order to another customer — only accounts are offered, the
   });
   await adminAt(page, `/admin/orders/${number}`);
   await expect(page.getByTestId('admin-order-page')).toBeVisible({ timeout: 20_000 });
+  // Fix 167: careful actions sit in a closed line.
+  await page.getByTestId('careful-toggle').click();
   await page.getByTestId('careful-move').click();
   const sheet = page.getByTestId('move-order-sheet');
   await expect(sheet).toBeVisible();

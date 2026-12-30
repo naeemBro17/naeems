@@ -337,6 +337,8 @@ test('Part 2.5 + 3: order page — Profit box, Mark returned puts the stock back
   expect(shipped.ok, shipped.error ?? '').toBe(true);
 
   await adminAt(page, `/admin/orders/${order.orderNumber}`);
+  // Fix 167: Profit opens on a tap.
+  await page.getByTestId('order-profit-toggle').click({ timeout: 20_000 });
   const profit = page.getByTestId('order-profit');
   await expect(profit).toBeVisible({ timeout: 20_000 });
   // Batch 58: an item with no cost no longer hides the card — the rows show.
@@ -344,6 +346,8 @@ test('Part 2.5 + 3: order page — Profit box, Mark returned puts the stock back
   await profit.scrollIntoViewIfNeeded();
   await shot(page, '08-order-profit-box.png');
 
+  // Fix 167: careful actions sit in a closed line.
+  await page.getByTestId('careful-toggle').click();
   await page.getByTestId('careful-return').click();
   await expect(page.getByTestId('return-effects')).toContainText('1 item goes back to stock');
   await page.getByTestId('confirm-sheet-input').fill(order.orderNumber.replace(/\D/g, ''));

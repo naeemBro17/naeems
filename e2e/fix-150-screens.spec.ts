@@ -372,7 +372,7 @@ test('Order page: a part of a customer payment says "Part of Payment #N" and has
     }, theme);
     const line = page.getByTestId('payment-row').first();
     await expect(line).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId('payment-part-of')).toHaveText('Part of Payment #40 · bKash');
+    await expect(page.getByTestId('payment-part-of')).toHaveText('Part of Payment #40, bKash');
     await expect(line.getByRole('button', { name: /Edit payment|Delete payment/ })).toHaveCount(0);
     await expect(line).toContainText('Delete it on the customer’s page');
     await noSideScroll(page);

@@ -36,10 +36,12 @@ export type HeavyStep = <T>(work: () => Promise<T>) => Promise<T>;
 export interface PhotoQueueHooks<R> {
   /** Makes the photo smaller and stores it (uploadProductPhoto). Its
    *  opening / resizing step goes through `heavy`. */
-  upload: (file: File, heavy: HeavyStep) => Promise<R>;
+  upload: (file: File, heavy: HeavyStep, onShare: (share: number) => void) => Promise<R>;
   /** Deletes what an upload stored when nobody wants it any more. */
   discard: (value: R) => void;
   onChange: (id: string, change: PhotoChange<R>) => void;
+  /** Fix 167: how much of a photo has gone up (0 to 1). */
+  onShare?: (id: string, share: number) => void;
   /** Whether photos are still going, and "photo 3 of 9" of this run. */
   onBusy?: (busy: boolean, progress: { current: number; total: number } | null) => void;
   /** Reads a picked file into memory (default: its bytes in a new File). */
@@ -184,13 +186,17 @@ export class PhotoUploadQueue<R> {
     return result;
   }
 
-  private async uploadOnce(file: File): Promise<R> {
+  private async uploadOnce(id: string, file: File): Promise<R> {
+    const onShare = (share: number) => {
+      if (!this.gone(id)) this.hooks.onShare?.(id, share);
+    };
+    onShare(0);
     try {
-      return await this.hooks.upload(file, this.heavy);
+      return await this.hooks.upload(file, this.heavy, onShare);
     } catch (error: unknown) {
       if (!isWorthAnotherTry(error)) throw error;
       await (this.hooks.wait ?? sleep)(PHOTO_RETRY_PAUSE_MS);
-      return this.hooks.upload(file, this.heavy);
+      return this.hooks.upload(file, this.heavy, onShare);
     }
   }
 
@@ -252,7 +258,7 @@ export class PhotoUploadQueue<R> {
         continue;
       }
       try {
-        const value = await this.uploadOnce(read.file);
+        const value = await this.uploadOnce(id, read.file);
         if (this.gone(id)) {
           this.hooks.discard(value);
           continue;

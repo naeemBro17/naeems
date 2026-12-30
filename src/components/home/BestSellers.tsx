@@ -214,3 +214,19 @@ export function BestSellers({ products }: { products: ProductListItem[] }) {
     </div>
   );
 }
+
+/** Fix 167: empty cards of the same size while the products load. */
+export function BestSellersWait() {
+  return (
+    <div className="b71-marq" aria-hidden="true">
+      <div className="b71-marq__track">
+        {[0, 1, 2].map((n) => (
+          <div key={n} className="b71-pc b71-pc--wait">
+            <div className="b71-pc__img" />
+            <div className="b71-pc__b" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

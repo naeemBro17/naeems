@@ -38,13 +38,16 @@ interface OrderInvoiceCardProps {
   /** Print is the page's one orange button only when nothing else is. */
   printIsPrimary: boolean;
   onPrinted: () => void;
+  /** Fix 167: the Invoice line of the order page's summary card, with
+   *  three icon-only buttons (Print is never orange there). */
+  asLine?: boolean;
 }
 
 /**
  * Fix (1.38.1): the invoice has its own card near the top. Its three buttons
  * only print, save or share the PDF — nothing here changes the order.
  */
-export function OrderInvoiceCard({ orderId, orderNumber, build, printIsPrimary, onPrinted }: OrderInvoiceCardProps) {
+export function OrderInvoiceCard({ orderId, orderNumber, build, printIsPrimary, onPrinted, asLine = false }: OrderInvoiceCardProps) {
   const { settings } = useProducts();
   const { showToast } = useToast();
   const [printedAt, setPrintedAt] = useState<string | null>(null);
@@ -125,6 +128,44 @@ export function OrderInvoiceCard({ orderId, orderNumber, build, printIsPrimary, 
     </button>
   );
 
+  if (asLine) {
+    const iconButton = (kind: 'print' | 'download' | 'share', label: string, path: ReactNode) => (
+      <button
+        type="button"
+        className="n67-btn n67-btn--icon"
+        onClick={() => void run(kind)}
+        disabled={busy !== null}
+        aria-label={label}
+        title={label}
+        data-testid={`invoice-${kind}`}
+      >
+        {busy === kind ? (
+          <span className="spinner" aria-hidden="true" />
+        ) : (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {path}
+          </svg>
+        )}
+      </button>
+    );
+    const printedDay = printedAt
+      ? new Date(printedAt).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short' })
+      : null;
+    return (
+      <div className="n67-inv" role="group" aria-label="Invoice" data-testid="invoice-card">
+        <p className="n67-inv__t">
+          Invoice
+          <small data-testid="invoice-printed" title={printedAt ? `Last printed ${formatDhakaDateTime(printedAt)}` : undefined}>
+            {printedDay ? `Printed ${printedDay}` : 'Not printed yet'}
+          </small>
+        </p>
+        {iconButton('print', 'Print invoice', <path d="M7 9V4h10v5M7 17H4.5v-7h15v7H17M7 14h10v6H7z" />)}
+        {iconButton('download', 'Download invoice', <path d="M12 3.5V15M7 10.5l5 5 5-5M4.5 20.5h15" />)}
+        {iconButton('share', 'Share invoice', <path d="M6.5 17.5l11-11M8.5 6.5h9v9" />)}
+      </div>
+    );
+  }
+
   return (
     <section className="adm-ocard adm-oinvoice" aria-label="Invoice" data-testid="invoice-card">
       <h2 className="adm-ocard__title">Invoice</h2>
@@ -177,8 +218,38 @@ export interface CarefulAction {
 
 /** Fix (1.38.1): the actions that change the order, at the very bottom.
  *  Each only opens a confirmation — nothing happens on one tap. */
-export function CarefulActionsCard({ actions }: { actions: CarefulAction[] }) {
+export function CarefulActionsCard({ actions, bare = false }: { actions: CarefulAction[]; bare?: boolean }) {
   if (actions.length === 0) return null;
+  const list = (
+    <ul className="adm-careful__list">
+      {actions.map((a) => (
+        <li key={a.key} className="adm-careful__row">
+          <span className="adm-careful__text">
+            <span className="adm-careful__name">{a.title}</span>
+            <span className="adm-careful__explain">{a.explain}</span>
+          </span>
+          <button
+            type="button"
+            className={`adm-btn adm-btn--sm adm-careful__btn${a.key === 'deliver' || a.key === 'transit' || a.key === 'move' ? '' : ' adm-careful__btn--red'}`}
+            onClick={a.onOpen}
+            disabled={a.disabled}
+            data-testid={`careful-${a.key}`}
+          >
+            {a.button}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  // Fix 167: inside the order page's "Careful actions" line.
+  if (bare) {
+    return (
+      <div className="adm-careful adm-careful--bare" data-testid="careful-actions">
+        <p className="adm-ocard__muted">These change the order. You will be asked to confirm.</p>
+        {list}
+      </div>
+    );
+  }
   return (
     <section className="adm-ocard adm-careful" aria-label="Careful actions" data-testid="careful-actions">
       <h2 className="adm-careful__title">Careful actions</h2>

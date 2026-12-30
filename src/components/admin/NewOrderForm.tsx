@@ -43,6 +43,7 @@ import { FraudCheckCard } from './FraudCheckCard';
 import { SmartPasteCard, placeFor, type SmartPastePatch } from './SmartPasteCard';
 import { useListKeyboard } from './useListKeyboard';
 import { useLeaveGuard } from './LeaveGuard';
+import { adminEditOrder } from '../../lib/orderEdit';
 import { clearDraft, loadDraft, restorableLines, restoredNote, saveDraft, type DraftLine, type NewOrderDraftData } from '../../lib/newOrderDraft';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePersistedState } from '../../hooks/useRememberPlace';
@@ -252,6 +253,8 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
   const [payLaterReady, setPayLaterReady] = useState(true);
   const [markDelivered, setMarkDelivered] = useState(false);
   const [adminNote, setAdminNote] = useState('');
+  // Fix 167: goes to Steadfast when the parcel is booked.
+  const [courierNote, setCourierNote] = useState('');
 
   // Batch 36 Part 3: Smart paste — what it filled, which fields were
   // guesses (orange outline), the form before it (Undo fill) and a saved
@@ -817,6 +820,12 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
       const used = await applyStoreWalletToOrder(result.orderId, fromStore);
       if (!used.ok) showToast(`Saved, but the wallet was not used: ${used.error ?? 'try again from Edit order'}`, 'error');
     }
+    // Fix 167: the same save as Edit order's "Note for the courier", so the
+    // order itself is created with exactly the arguments it always had.
+    if (canNoteCourier && courierNote.trim() !== '') {
+      const noted = await adminEditOrder(result.orderId, { courier_note: courierNote.trim() });
+      if (noted.error) showToast('Saved, but the courier note was not. Add it on the order page.', 'error');
+    }
     // Fix 91: the order page warns if the saved total is not this one.
     rememberScreenTotal(result.orderId, totals.total);
     showToast(`Order ${result.orderNumber} saved`, 'success');
@@ -931,6 +940,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
     collectMode,
     markDelivered,
     adminNote,
+    courierNote,
   } satisfies NewOrderDraftData);
   const latestDraft = useRef(draftJson);
   latestDraft.current = draftJson;
@@ -992,6 +1002,7 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
     setCollectMode(d.collectMode);
     setMarkDelivered(d.markDelivered);
     setAdminNote(d.adminNote);
+    setCourierNote(d.courierNote ?? '');
     markDirty();
     setRestoreNote(restoredNote(dropped, d.lines.some((l) => l.hadCustomPrice)));
   };
@@ -1081,6 +1092,11 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
   const [smartOpen, setSmartOpen] = useState(false);
   const [altOpen, setAltOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [courierNoteOpen, setCourierNoteOpen] = useState(false);
+  // Saved through admin_edit_order(), which needs "Edit orders". No courier:
+  // handed over in person, already delivered, or taken for himself.
+  const canNoteCourier = can('edit_orders') && zone !== 'hand_delivered' && !isHandOverSource(source) && !markDelivered && !ownerMode;
+  const courierNoteShown = canNoteCourier && (courierNoteOpen || courierNote.trim() !== '');
 
   // The sticky strip sits under the page's own top bar.
   useLayoutEffect(() => {
@@ -1397,7 +1413,23 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                   />
                 </div>
               )}
-              {(!(altOpen || altPhone.trim() !== '') || !(noteOpen || adminNote.trim() !== '')) && (
+              {courierNoteShown && (
+                <div className="form-field" data-testid="nord-card-courier-note">
+                  <label className="form-label" htmlFor="manual-order-courier-note">
+                    Note for the courier
+                  </label>
+                  <input
+                    id="manual-order-courier-note"
+                    type="text"
+                    className="form-input"
+                    value={courierNote}
+                    onChange={(e) => setCourierNote(e.target.value)}
+                    placeholder="e.g. Call before delivery"
+                    autoFocus={courierNoteOpen && courierNote === ''}
+                  />
+                </div>
+              )}
+              {(!(altOpen || altPhone.trim() !== '') || !(noteOpen || adminNote.trim() !== '') || (canNoteCourier && !courierNoteShown)) && (
                 <div className="n66-lks">
                   {!(altOpen || altPhone.trim() !== '') && (
                     <button type="button" className="n66-lk" onClick={() => setAltOpen(true)} data-testid="f96-add-alt-phone">
@@ -1407,6 +1439,11 @@ export function NewOrderForm({ formId, onState, onCreated, pickCustomer = null, 
                   {!(noteOpen || adminNote.trim() !== '') && (
                     <button type="button" className="n66-lk" onClick={() => setNoteOpen(true)} data-testid="n66-add-note">
                       + Staff note
+                    </button>
+                  )}
+                  {canNoteCourier && !courierNoteShown && (
+                    <button type="button" className="n66-lk" onClick={() => setCourierNoteOpen(true)} data-testid="n67-add-courier-note">
+                      + Courier note
                     </button>
                   )}
                 </div>

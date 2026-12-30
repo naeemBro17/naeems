@@ -7,6 +7,8 @@ import { useAppNavigate } from '../hooks/useAppNavigate';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { searchTextOf } from '../hooks/useSearch';
 import { smartSearch } from '../lib/smartSearch';
+import { soldOutLast } from '../lib/shopOrder';
+import { concernTitle, parseConcerns } from '../lib/homeContent';
 import { getDisplayPrice } from '../lib/pricing';
 import { FilterSheet } from '../components/viewer/FilterSheet';
 import { CategoryChips } from '../components/viewer/CategoryChips';
@@ -86,7 +88,7 @@ function FilterIcon() {
 export function ViewerPage() {
   useDocumentTitle("Shop | NAEEM'S");
   const navigate = useAppNavigate();
-  const { products, categories, isLoading, isOffline, loadFailed, refetch } = useProducts();
+  const { products, categories, settings, isLoading, isOffline, loadFailed, refetch } = useProducts();
 
   // The selected category lives in the URL (?cat=<slug>) so Back from a
   // product returns to the same filtered grid — component state would be
@@ -159,7 +161,8 @@ export function ViewerPage() {
     [searchedProducts, selectedCategoryId]
   );
   const productFilters = useProductFilters(activeProducts);
-  const filteredProducts = sortProducts(productFilters.apply(categoryFilteredProducts), sort);
+  // Fix 167: sold out products always come last, whatever the sort.
+  const filteredProducts = soldOutLast(sortProducts(productFilters.apply(categoryFilteredProducts), sort));
 
   // Scrolls so the chip row lands at the top, with products visible under it.
   const scrollToChips = useCallback(() => {
@@ -210,6 +213,7 @@ export function ViewerPage() {
       : skinParams.length === 1
         ? { key: 'skin', value: skinParams[0] }
         : { key: 'concern', value: concernParams[0] };
+  const homeConcernNames = useMemo(() => parseConcerns(settings.home_concerns).map((c) => c.name), [settings.home_concerns]);
   const clearTagParam = () => {
     if (!tagParam) return;
     updateParams((next) => {
@@ -265,24 +269,25 @@ export function ViewerPage() {
   return (
     <div className="viewer-shell b71-shop" data-testid="shop-page">
       <header className="b71-shop__head">
-        <h1 className="b71-shop__title">Shop</h1>
-        <button
-          type="button"
-          className="filter-button"
-          onClick={() => setFilterOpen(true)}
-          aria-label={
-            productFilters.activeCount > 0
-              ? `Filter products, ${productFilters.activeCount} active`
-              : 'Filter products'
-          }
-        >
-          <FilterIcon />
-          {productFilters.activeCount > 0 && (
-            <span className="filter-button__badge" aria-hidden="true">
-              {productFilters.activeCount}
-            </span>
-          )}
-        </button>
+        <div className="b71-shop__tt">
+          <h1 className="b71-shop__title">Shop</h1>
+          <span className="b71-shop__count" data-testid="shop-count">
+            {isLoading ? '' : `${count} ${count === 1 ? 'product' : 'products'}`}
+          </span>
+        </div>
+        <label className="b71-sort">
+          <span className="visually-hidden">Sort products</span>
+          <select value={sort} onChange={handleSort} data-testid="shop-sort">
+            {(Object.keys(SORT_LABELS) as ShopSort[]).map((key) => (
+              <option key={key} value={key}>
+                {SORT_LABELS[key]}
+              </option>
+            ))}
+          </select>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </label>
       </header>
 
       {/* Always mounted (so it can animate in/out smoothly), only visible
@@ -299,7 +304,7 @@ export function ViewerPage() {
 
       {isOffline && <OfflineBanner />}
 
-      <div className="b71-shop__search">
+      <div className="b71-shop__search b71-shop__find">
         <button
           type="button"
           className="b71-search"
@@ -311,7 +316,24 @@ export function ViewerPage() {
             <circle cx="11" cy="11" r="7" />
             <path d="M20 20l-4.35-4.35" />
           </svg>
-          Search products, brands, concerns
+          Search products, brands
+        </button>
+        <button
+          type="button"
+          className="filter-button"
+          onClick={() => setFilterOpen(true)}
+          aria-label={
+            productFilters.activeCount > 0
+              ? `Filter products, ${productFilters.activeCount} active`
+              : 'Filter products'
+          }
+        >
+          <FilterIcon />
+          {productFilters.activeCount > 0 && (
+            <span className="filter-button__badge" aria-hidden="true">
+              {productFilters.activeCount}
+            </span>
+          )}
         </button>
       </div>
 
@@ -335,32 +357,13 @@ export function ViewerPage() {
       {query === '' && tagParam && (
         <div className="b71-shop__query" data-testid="shop-query">
           <span>
-            Results for <b>{tagParam.value}</b>
+            Results for <b>{tagParam.key === 'concern' ? concernTitle(tagParam.value, homeConcernNames) : tagParam.value}</b>
           </span>
           <button type="button" onClick={clearTagParam}>
             Clear
           </button>
         </div>
       )}
-
-      <div className="b71-shop__bar">
-        <span data-testid="shop-count">
-          {isLoading ? ' ' : `${count} ${count === 1 ? 'product' : 'products'}`}
-        </span>
-        <label className="b71-sort">
-          <span className="visually-hidden">Sort products</span>
-          <select value={sort} onChange={handleSort} data-testid="shop-sort">
-            {(Object.keys(SORT_LABELS) as ShopSort[]).map((key) => (
-              <option key={key} value={key}>
-                {SORT_LABELS[key]}
-              </option>
-            ))}
-          </select>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </label>
-      </div>
 
       <main className="viewer-main">
         <ProductGrid

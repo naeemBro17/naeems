@@ -548,11 +548,11 @@ test('Home: a customer with a skin profile sees "Picked for you" (line, green ba
   await expect(picked.getByTestId('picked-card')).toHaveCount(4);
   await expect(picked.locator('.b72-why').first()).toHaveText('Acne');
   await expect(picked.locator('.b72-why').last()).toHaveText('Oily');
-  // Fix 72.7: Best sellers stays, below "Picked for you", at most 12 cards.
+  // Fix 167: Best sellers sits right under the banner, above "Picked for you"; at most 12 cards.
   const best = page.getByTestId('home-best');
   await expect(best).toBeVisible();
   const [pickedBox, bestBox] = [await picked.boundingBox(), await best.boundingBox()];
-  expect(pickedBox && bestBox && pickedBox.y < bestBox.y).toBe(true);
+  expect(pickedBox && bestBox && bestBox.y < pickedBox.y).toBe(true);
   expect(await best.getByTestId('best-seller-card').count()).toBeLessThanOrEqual(12);
   // The names line up across the row.
   const tops = await picked.locator('.b71-pc__n').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));

@@ -64,12 +64,12 @@ export function HomeTip() {
         <i aria-hidden="true" />
         {tipLabel(shown)}
       </span>
-      <span key={swap} style={{ display: 'block' }}>
+      <span key={swap} className="b71-tip__body">
         <TipText tip={shown} />
       </span>
       <span className="b71-tip__more">
         <RefreshIcon />
-        Tap for another
+        <span className="visually-hidden">Tap for another</span>
       </span>
     </button>
   );

@@ -56,6 +56,8 @@ export interface NewOrderDraftData {
   collectMode: CollectMode;
   markDelivered: boolean;
   adminNote: string;
+  /** Fix 167: missing in a draft saved before it. */
+  courierNote?: string;
 }
 
 export interface NewOrderDraft {
@@ -78,7 +80,7 @@ function storageOrNull(): Storage | null {
 /** True when nothing worth keeping was typed (an untouched form). */
 export function isDraftEmpty(d: NewOrderDraftData): boolean {
   const a = d.address;
-  const typed = [a.fullName, a.phone, a.fullAddress, a.thana, d.altPhone, d.customerQuery, d.paidNowInput, d.paidTrxId, d.adminNote, d.discountNote];
+  const typed = [a.fullName, a.phone, a.fullAddress, a.thana, d.altPhone, d.customerQuery, d.paidNowInput, d.paidTrxId, d.adminNote, d.discountNote, d.courierNote ?? ''];
   return (
     d.lines.length === 0 &&
     d.source === null &&

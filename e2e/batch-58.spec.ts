@@ -206,7 +206,7 @@ test('Order page: a Steadfast bill paid outside the payout — "Record payment" 
   await adminAt(page, `/admin/orders/${order?.order_number ?? ''}`);
   const paid = page.getByTestId('order-steadfast-paid');
   await expect(paid).toBeVisible({ timeout: 20_000 });
-  await expect(paid).toContainText('delivery bill ৳65 paid outside this payout');
+  await expect(paid).toContainText('Delivery bill ৳65 paid outside this payout');
   const owed = page.getByTestId('order-bill-owed');
   await expect(owed).toContainText('Not taken from any account yet');
   await paid.scrollIntoViewIfNeeded();

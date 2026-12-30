@@ -15,7 +15,7 @@ import { BrandRow } from '../components/viewer/BrandRow';
 import { HomeCampaigns } from '../components/campaign/HomeCampaigns';
 import { CampaignStrip } from '../components/campaign/CampaignBits';
 import { HomeTip } from '../components/home/HomeTip';
-import { BestSellers } from '../components/home/BestSellers';
+import { BestSellers, BestSellersWait } from '../components/home/BestSellers';
 import { PickedForYou } from '../components/home/PickedForYou';
 import { pickedForYou, pickedForYouLine, skinProfileOf, withShownConcerns } from '../lib/routine';
 import { useRoutineSettings } from '../hooks/useRoutineSettings';
@@ -84,15 +84,15 @@ function Greeting() {
 /**
  * Batch 71: the new Home (the product grid moved to /shop). Top to bottom:
  * wordmark and theme button, the greeting (signed-in customers), Naeem's
- * skin tip, the search pill, live campaigns, the banner, Browse, Shop by
- * brand, the optional skin type / concern rows, Best sellers, the optional
- * combos, videos, Talk with Naeem and the footer.
+ * skin tip, the search pill, live campaigns, the banner, Best sellers
+ * (Fix 167), Picked for you, Browse, Shop by brand, the optional skin type /
+ * concern rows, the optional combos, videos, Talk with Naeem and the footer.
  */
 export function HomePage() {
   const { theme, toggleTheme } = useTheme();
   const [themeTurns, setThemeTurns] = useState(0);
   const navigate = useAppNavigate();
-  const { products, categories, settings } = useProducts();
+  const { products, categories, settings, isLoading } = useProducts();
   const activeProducts = useMemo(() => products.filter((p) => p.is_active), [products]);
   const bestSellers = useMemo(() => shuffledBestSellers(bestSellerList(activeProducts)), [activeProducts]);
   const concerns = useMemo(() => parseConcerns(settings.home_concerns), [settings.home_concerns]);
@@ -158,6 +158,17 @@ export function HomePage() {
         <HeroBanner slides={settings.banner_slides} onScrollToProducts={() => navigate('/shop')} />
       </div>
 
+      {/* Fix 167: Best sellers right under the banner. While the products
+          load, empty cards keep the space, so nothing below jumps. */}
+      {(bestSellers.length > 0 || isLoading) && (
+        <section aria-label="Best sellers" data-testid="home-best">
+          <SectionHead title="Best sellers" link={{ label: 'See all', to: '/shop' }} />
+          {bestSellers.length > 0 ? <BestSellers products={bestSellers} /> : <BestSellersWait />}
+        </section>
+      )}
+
+      {skin && picked.length > 0 && <PickedForYou picked={picked} line={pickedForYouLine(skin)} />}
+
       <div className="b71-browse" data-testid="home-browse">
         <BrowseCircles categories={categories} products={activeProducts} selectedId={null} onSelect={openCategory} />
       </div>
@@ -166,15 +177,6 @@ export function HomePage() {
 
       {isOn(settings.home_show_skin_types) && <SkinTypes />}
       {isOn(settings.home_show_concerns) && <Concerns concerns={concerns} />}
-
-      {skin && picked.length > 0 && <PickedForYou picked={picked} line={pickedForYouLine(skin)} />}
-
-      {bestSellers.length > 0 && (
-        <section aria-label="Best sellers" data-testid="home-best">
-          <SectionHead title="Best sellers" link={{ label: 'See all', to: '/shop' }} />
-          <BestSellers products={bestSellers} />
-        </section>
-      )}
 
       {isOn(settings.home_show_combos) && comboCodes.length > 0 && <BestCombos codes={comboCodes} />}
 

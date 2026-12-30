@@ -1,0 +1,39 @@
+/* Fix 167: the approved tighter Home and Shop (customer pages). Loaded after
+   batch70.css, batch71.css and app.css, so it wins. */
+
+/* The side cart's shadow used to stay on the screen edge while the cart was
+   closed. It now sits on a layer that is only visible while it is open. */
+.b70-panel{box-shadow:none}
+.b70-panel::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;box-shadow:-12px 0 40px rgba(0,0,0,.2);opacity:0;transition:opacity .3s ease;pointer-events:none}
+.b70-cart--open .b70-panel::before{opacity:1}
+@media (prefers-reduced-motion:reduce){.b70-panel::before{transition:none}}
+
+/* Home: a smaller skin tip, so Best sellers fits on the first screen */
+.b71-tip{display:grid;grid-template-columns:minmax(0,1fr) 40px;column-gap:12px;align-content:start;min-height:76px;margin-top:8px}
+.b71-tip__lab,.b71-tip__body{grid-column:1;min-width:0}
+.b71-tip__lab{justify-self:start}
+.b71-tip__txt{margin-top:7px;font-size:22px;line-height:1.18;letter-spacing:-.025em}
+.b71-tip__more{grid-column:2;grid-row:1/span 2;align-self:end;display:grid;place-items:center;width:40px;height:40px;margin:0}
+.b71-tip__more svg{width:18px;height:18px}
+.b71-search{height:48px;margin-top:14px;border-radius:24px;white-space:nowrap;overflow:hidden}
+.b71-search svg{flex:none}
+.b71-camps,.b71-banner{margin-top:14px}
+.b71-sec,.b71-browse .browse__head{margin:24px 0 12px}
+.b71-pc--wait{pointer-events:none}
+.b71-pc--wait .b71-pc__b{height:83px}
+.b71-sts{grid-template-columns:repeat(4,minmax(0,1fr))}
+.b71-st{padding:12px 2px 10px;font-size:12px;letter-spacing:-.01em}
+
+/* Shop: title, count and sort on one line; the filter beside the search */
+.b71-shop__head{gap:10px;min-height:52px;padding:2px 16px 0}
+.b71-shop__tt{display:flex;align-items:baseline;gap:9px;min-width:0}
+.b71-shop__count{font-size:13.5px;font-weight:600;color:var(--color-text-secondary);white-space:nowrap}
+.b71-shop__head .b71-sort{flex:none}
+.b71-shop__head .b71-sort select{height:36px;max-width:150px;border-radius:18px;text-overflow:ellipsis}
+.b71-shop__find{display:flex;align-items:center;gap:10px;margin-top:8px}
+.b71-shop__find .b71-search{flex:1;min-width:0;margin-top:0}
+.b71-shop__find .filter-button{flex:none;width:48px;height:48px;min-width:48px;border:1px solid var(--color-border);border-radius:50%;background:var(--color-surface);color:var(--color-text-primary)}
+.b71-shop__find .filter-button__icon{width:20px;height:20px}
+.b71-shop__find .filter-button__badge{top:-2px;right:-2px;background:var(--color-text-primary);color:var(--color-surface)}
+.b71-shop__chips{margin-top:12px}
+.b71-shop .viewer-main{margin-top:14px}

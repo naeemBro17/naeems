@@ -115,6 +115,8 @@ test.describe('order page actions', () => {
     // No "Other actions" any more; Invoice near the top, Careful actions last.
     await expect(el.getByRole('region', { name: 'Other actions' })).toHaveCount(0);
     await expect(el.getByTestId('invoice-card')).toBeVisible();
+    // Fix 167: careful actions sit in a closed line.
+    await el.getByTestId('careful-toggle').click();
     const careful = el.getByTestId('careful-actions');
     await expect(careful).toBeVisible();
     await shot(page, 'invoice-card', el.getByTestId('invoice-card'));
@@ -149,6 +151,7 @@ test.describe('order page actions', () => {
     const booked = await bookedOrder();
     await setStatus(booked.id, 'confirmed');
     const el2 = await openOrder(page, booked.orderNumber);
+    await el2.getByTestId('careful-toggle').click();
     await el2.getByTestId('careful-cancel').click();
     const warning = page.getByTestId('confirm-sheet-warning');
     await expect(warning).toContainText(`This parcel is booked with Steadfast (${booked.consignmentId}). Cancelling here does not cancel it at Steadfast.`);
@@ -160,6 +163,7 @@ test.describe('order page actions', () => {
     // In transit: Mark delivered asks first.
     await setStatus(booked.id, 'shipped');
     const el3 = await openOrder(page, booked.orderNumber);
+    await el3.getByTestId('careful-toggle').click();
     await expect(el3.getByTestId('careful-cancel')).toHaveCount(0);
     await el3.getByTestId('careful-deliver').click();
     await expect(page.getByTestId('confirm-sheet')).toBeVisible();
@@ -180,6 +184,7 @@ test.describe('order page actions', () => {
 
     // Cancel through the page (number typed).
     const el = await openOrder(page, order.orderNumber);
+    await el.getByTestId('careful-toggle').click();
     await el.getByTestId('careful-cancel').click();
     await page.getByTestId('confirm-sheet-input').fill(order.orderNumber.replace(/\D/g, ''));
     await page.getByTestId('confirm-sheet-confirm').click();
@@ -236,6 +241,7 @@ ${script}`);
     // (No stock moves for the made-up product: deleting an order gives stock
     // back in e2e/sql/batch-45-inventory.sql.)
     const el = await openOrder(page, one.orderNumber);
+    await el.getByTestId('careful-toggle').click();
     await el.getByTestId('careful-delete').click();
     const digits = one.orderNumber.replace(/\D/g, '');
     await expect(page.getByRole('dialog')).toContainText(`Type ${digits} to confirm`);
@@ -250,6 +256,9 @@ ${script}`);
     await useSessionInPage(page, admin);
     await page.goto(`/admin?tab=orders&oq=${two.orderNumber}`);
     const row = page.getByTestId('order-row').filter({ hasText: two.orderNumber });
+    // Fix 167: the tick boxes show after "Select to delete" in the ⋮ menu.
+    await page.getByRole('button', { name: 'More actions for Orders' }).click();
+    await page.getByRole('menuitem', { name: 'Select to delete' }).click();
     await row.getByRole('checkbox', { name: `Select order ${two.orderNumber} for deletion` }).check();
     await page.getByRole('button', { name: 'Delete selected (1)' }).click();
     await page.getByTestId('delete-orders-input').fill(two.orderNumber.replace(/\D/g, ''));
@@ -260,6 +269,7 @@ ${script}`);
     // Booked: locked on the page and in the database.
     const booked = await bookedOrder();
     const el2 = await openOrder(page, booked.orderNumber);
+    await el2.getByTestId('careful-toggle').click();
     await expect(el2.getByTestId('careful-delete')).toBeDisabled();
     await expect(el2.getByTestId('careful-actions')).toContainText('need the Safety Lock');
     const res = await rpc<{ deleted: boolean; reason: string | null }[]>(admin.accessToken, 'admin_delete_orders', {
@@ -283,8 +293,9 @@ ${script}`);
     const order = await bookedOrder();
     const el = await openOrder(page, order.orderNumber);
     const card = el.getByTestId('invoice-card');
-    await expect(card.getByTestId('invoice-printed')).toContainText(`INV-${order.orderNumber} · A4 · Not printed yet`);
-    await expect(card.getByTestId('invoice-print')).toHaveClass(/adm-btn--primary/);
+    await expect(card.getByTestId('invoice-printed')).toHaveText('Not printed yet');
+    // Fix 167: Print is never orange.
+    await expect(card.getByTestId('invoice-print')).not.toHaveClass(/adm-btn--primary|n67-btn--main/);
 
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 30_000 }) as Promise<Download>,
@@ -293,7 +304,7 @@ ${script}`);
     const bytes = new Uint8Array(readFileSync((await download.path()) as string));
     expect(Buffer.from(bytes.slice(0, 4)).toString()).toBe('%PDF');
     expect(await pdfPageCount(bytes)).toBe(1);
-    await expect(card.getByTestId('invoice-printed')).toContainText('last printed');
+    await expect(card.getByTestId('invoice-printed')).toContainText('Printed ');
 
     const [shared] = await Promise.all([
       page.waitForEvent('download', { timeout: 30_000 }) as Promise<Download>,

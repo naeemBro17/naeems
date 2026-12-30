@@ -135,7 +135,7 @@ test('Part 2: courier history card — numbers and colour, cached on the second 
   expect(calls.filter((c) => c.action === 'fraud_check')).toHaveLength(1);
 
   // Refresh asks again.
-  await page.getByTestId('fraud-card').getByRole('button', { name: 'Refresh' }).click();
+  await page.getByTestId('fraud-card').getByRole('button', { name: 'Check again' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'fraud_check').length).toBe(2);
   expect(calls.filter((c) => c.action === 'fraud_check')[1].refresh).toBe(true);
 });

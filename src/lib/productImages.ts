@@ -9,6 +9,7 @@ import {
 } from './supabase';
 import { resizeImageCard, resizeProductPhotoPair } from './imageResize';
 import { withUploadRetry } from './uploadError';
+import { withUploadShare } from './uploadProgress';
 import type { ProductListItem, ProductVariant } from '../types';
 
 /**
@@ -154,10 +155,13 @@ export async function makeSmallCopy(
  * Fix 156: `heavy` lets the photo queue run the open-and-resize step in
  * turn with the tiles' small previews (never two at once); the upload
  * itself runs outside it.
+ * Fix 167: `onShare` hears how much of both files has gone up. It never
+ * goes back, and stops at 0.97 until Storage has answered.
  */
 export async function uploadProductPhoto(
   file: Blob,
-  heavy: <T>(work: () => Promise<T>) => Promise<T> = (work) => work()
+  heavy: <T>(work: () => Promise<T>) => Promise<T> = (work) => work(),
+  onShare?: (share: number) => void
 ): Promise<{ url: string; cardUrl: string }> {
   const { large, card } = await heavy(() => resizeProductPhotoPair(file));
   const isJpeg = large.type === 'image/jpeg';
@@ -166,15 +170,28 @@ export async function uploadProductPhoto(
   const path = isJpeg ? webpPath.replace(/.webp$/, '.jpg') : webpPath;
   const cardPath = productCardPath(path);
   const bucket = supabase.storage.from(STORAGE_BUCKET);
-  const largeUpload = await withUploadRetry((isRetry) =>
-    bucket.upload(path, large, { contentType, cacheControl: LONG_CACHE_SECONDS, upsert: isRetry })
+  let best = 0;
+  const shareOf = (before: number, size: number) =>
+    onShare &&
+    ((share: number) => {
+      const now = Math.min(0.97, (before + size * share) / (large.size + card.size));
+      if (now <= best) return;
+      best = now;
+      onShare(now);
+    });
+  const largeUpload = await withUploadShare(path, shareOf(0, large.size), () =>
+    withUploadRetry((isRetry) =>
+      bucket.upload(path, large, { contentType, cacheControl: LONG_CACHE_SECONDS, upsert: isRetry })
+    )
   );
   if (largeUpload.error) throw largeUpload.error;
   const url = bucket.getPublicUrl(path).data.publicUrl;
   let cardFailed = true;
   try {
-    const cardUpload = await withUploadRetry((isRetry) =>
-      bucket.upload(cardPath, card, { contentType, cacheControl: LONG_CACHE_SECONDS, upsert: isRetry })
+    const cardUpload = await withUploadShare(cardPath, shareOf(large.size, card.size), () =>
+      withUploadRetry((isRetry) =>
+        bucket.upload(cardPath, card, { contentType, cacheControl: LONG_CACHE_SECONDS, upsert: isRetry })
+      )
     );
     cardFailed = cardUpload.error !== null;
   } catch {

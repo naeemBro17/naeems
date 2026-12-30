@@ -215,7 +215,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect
       .poll(
         () =>
-          tiles.locator('img').evaluateAll((imgs) =>
+          // Fix 167: the tile's own picture (the soft cover and the preview
+          // kept under it are copies).
+          tiles.locator('img.image-uploader__thumb').evaluateAll((imgs) =>
             (imgs as HTMLImageElement[]).filter((i) => i.src.startsWith('blob:') && i.complete && i.naturalWidth === 240).length
           ),
         { timeout: 30_000 }
@@ -232,7 +234,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Let the uploads finish: the tiles switch to the uploaded copy (no blob URL left).
     release();
     await expect(page.getByTestId('image-uploader-done')).toHaveCount(3, { timeout: 60_000 });
-    await expect.poll(() => tiles.locator('img[src^="blob:"]').count()).toBe(0);
+    await expect.poll(() => tiles.locator('img.image-uploader__thumb[src^="blob:"]').count()).toBe(0);
     expect(uploads).toBe(6); // 3 photos, large + card each
     await page.screenshot({ path: `${SHOTS}/photos-uploaded-390-${theme}.png` });
   });

@@ -38,20 +38,24 @@ import { orderHistoryNote } from '../../../lib/orderHistoryNotes';
 import { fetchAdminOrderDetail, fetchCustomersV3, fetchOrderIdByNumber } from '../../../lib/adminData';
 import { OrderPaymentBlock } from '../OrderPaymentBlock';
 import { screenTotalFor, screenTotalWarning } from '../../../lib/screenTotalCheck';
-import { fetchOrderPayments, PAYMENT_METHOD_NAMES, summarizePayments, type OrderPayment } from '../../../lib/payments';
-import { markSteadfastUpdated, steadfastBanner, steadfastParcelUrl } from '../../../lib/orderEdit';
+import { fetchOrderPayments, summarizePayments, type OrderPayment } from '../../../lib/payments';
+import { adminEditOrder, markSteadfastUpdated, steadfastBanner, steadfastParcelUrl } from '../../../lib/orderEdit';
+import { orderPayMark } from '../../../lib/orderRows';
+import { StatusRound } from '../OrdersListParts';
+import { NoteLine } from '../OrderNoteLines';
+import steadfastLogo from '../../../assets/steadfast.png';
+import '../../../styles/fix166.css';
+import '../../../styles/fix167.css';
 import { fetchTracking, type TrackingAnswer } from '../../../lib/orderSteps';
 import {
   SAVED_STATUS_NAME,
   TRACK_STATUS,
   formatDhakaDateTime,
   latestRider,
-  paidByMethod,
   savedTrack,
   translateCourierText,
 } from '../../../lib/orderTracking';
 import { CourierTimeline } from '../../orders/OrderSteps';
-import { trackPillProps } from '../../orders/orderStatusStyle';
 import { AdminIcon } from '../ui/AdminIcon';
 import { FraudCheckCard } from '../FraudCheckCard';
 import { bdPhoneKey, telHref, whatsAppChatUrl } from '../../../lib/phone';
@@ -78,15 +82,24 @@ interface OrderPageProps {
   onChanged: () => void;
 }
 
-function addressText(order: OrderWithDetails): string {
-  return `${order.customer_name}, ${order.customer_phone}\n${order.address_line}, ${order.thana}, ${order.district}, ${order.division}`;
+/** Fix 167: the words under "Careful actions" that name what is inside. */
+const CAREFUL_WORD: Record<string, string> = {
+  transit: 'mark in transit',
+  deliver: 'mark delivered',
+  return: 'return',
+  cancel: 'cancel',
+  move: 'move',
+  delete: 'delete',
+};
+
+/** ["return", "move", "delete"] → "Return, move or delete". */
+function sentenceList(words: string[]): string {
+  const text = words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** "bKash ·1234": the last four characters of a TrxID are enough to match it. */
-function shortTrx(trx: string | null): string {
-  if (!trx) return '';
-  const clean = trx.trim();
-  return clean.length > 6 ? ` ·${clean.slice(-4)}` : ` · ${clean}`;
+function addressText(order: OrderWithDetails): string {
+  return `${order.customer_name}, ${order.customer_phone}\n${order.address_line}, ${order.thana}, ${order.district}, ${order.division}`;
 }
 
 /**
@@ -135,9 +148,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const [order, setOrder] = useState<OrderWithDetails | null>(null);
   const [payments, setPayments] = useState<OrderPayment[] | null>(null);
   const [tracking, setTracking] = useState<TrackingAnswer | null>(null);
-  const [trackingInput, setTrackingInput] = useState('');
-  const [noteInput, setNoteInput] = useState('');
-  const [isSavingField, setIsSavingField] = useState<'tracking' | 'note' | 'paid' | null>(null);
+  const [isSavingField, setIsSavingField] = useState<'paid' | null>(null);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -147,6 +158,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const [isRefreshingSteadfast, setIsRefreshingSteadfast] = useState(false);
   const [isMarkingDone, setIsMarkingDone] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Fix 167: Profit is closed every time the page opens (never remembered).
+  const [profitOpen, setProfitOpen] = useState(false);
+  const [carefulOpen, setCarefulOpen] = useState(false);
   const [deliverOpen, setDeliverOpen] = useState(false);
   const [transitOpen, setTransitOpen] = useState(false);
   const [reopenOpen, setReopenOpen] = useState(false);
@@ -179,8 +193,6 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       setOrderId(id);
       setOrder(data);
       setPayments(pays);
-      setTrackingInput(data?.tracking_number ?? '');
-      setNoteInput(data?.admin_note ?? '');
       setStatus(data ? 'ready' : 'missing');
       if (data?.steadfast_consignment_id) {
         void fetchTracking(data.id).then((answer) => {
@@ -415,32 +427,6 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
     await reload();
   };
 
-  const handleSaveTracking = async () => {
-    if (!order) return;
-    setIsSavingField('tracking');
-    const { error } = await adminUpdateOrder(order.id, { tracking_number: trackingInput.trim() || null });
-    setIsSavingField(null);
-    if (error) {
-      showToast('Could not save the tracking number.', 'error');
-      return;
-    }
-    showToast('Tracking number saved');
-    await reload();
-  };
-
-  const handleSaveNote = async () => {
-    if (!order) return;
-    setIsSavingField('note');
-    const { error } = await adminUpdateOrder(order.id, { admin_note: noteInput.trim() || null });
-    setIsSavingField(null);
-    if (error) {
-      showToast('Could not save the note.', 'error');
-      return;
-    }
-    showToast('Note saved');
-    await reload();
-  };
-
   const handleBookSteadfast = async () => {
     if (!order) return;
     setSteadfastConfirmOpen(false);
@@ -516,7 +502,6 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const latestUpdate = tracking && tracking.events.length > 0 ? tracking.events[tracking.events.length - 1] : null;
   const rider = tracking ? latestRider(tracking.events) : null;
   const due = summary ? summary.due : order?.payment_status === 'paid' ? 0 : (order?.total ?? 0);
-  const ended = order?.status === 'cancelled' || order?.status === 'delivered' || order?.status === 'returned';
   const payLater = order?.collect_mode === 'pay_later';
 
   // Batch 47: Shop/in person (and hand delivered) orders go by hand — no
@@ -613,6 +598,92 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
 
   const totalWarning = order ? screenTotalWarning(order.total, screenTotalFor(order.id), formatTakaBd) : null;
 
+  // Fix 167: what the summary says about money (red only for money owed).
+  const payMark = order ? orderPayMark(order, due) : null;
+  // Add payment is the one orange button only when nothing else is: the
+  // order is delivered and money is still due.
+  const addIsMain = order?.status === 'delivered' && due > 0;
+  // The Note for the courier: Steadfast gets it when the parcel is booked.
+  const courierNoteOpen =
+    order !== null && byCourier && order.status !== 'cancelled' && order.status !== 'returned' && order.status !== 'delivered';
+  const savedTracking = order?.tracking_number?.trim() ?? '';
+  const showTracking =
+    order !== null &&
+    !oldBill &&
+    (!order.steadfast_consignment_id ||
+      (savedTracking !== '' && savedTracking !== order.steadfast_consignment_id && savedTracking !== (order.steadfast_tracking_code ?? '')));
+  const carefulHint = careful
+    .map((a) => CAREFUL_WORD[a.key] ?? a.title)
+    .filter((word, i, all) => all.indexOf(word) === i);
+
+  const saveOrderField = async (patch: { tracking_number?: string | null; admin_note?: string | null }, ok: string, fail: string) => {
+    if (!order) return false;
+    const { error } = await adminUpdateOrder(order.id, patch);
+    if (error) {
+      showToast(fail, 'error');
+      return false;
+    }
+    showToast(ok);
+    await reload();
+    return true;
+  };
+
+  const saveCourierNote = async (text: string) => {
+    if (!order) return false;
+    const { error } = await adminEditOrder(order.id, { courier_note: text.trim() });
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast('Courier note saved');
+    await reload();
+    return true;
+  };
+
+  const totalsRows = order ? (
+    <>
+      <div className="n67-money__row">
+        <span>Subtotal</span>
+        <span>{formatTakaBd(order.subtotal)}</span>
+      </div>
+      <div className="n67-money__row">
+        <span>Delivery</span>
+        <span>{formatTakaBd(order.delivery_fee)}</span>
+      </div>
+      {orderDiscountParts(order).other > 0 && (
+        <div className="n67-money__row">
+          <span>
+            Discount
+            {order.discount_reason ? ` (${DISCOUNT_REASON_LABELS[order.discount_reason]})` : order.promo_code ? ` (${order.promo_code})` : ''}
+          </span>
+          <span>&minus;{formatTakaBd(orderDiscountParts(order).other)}</span>
+        </div>
+      )}
+      {/* Batch 48: the advance-payment discount (bKash / Nagad). */}
+      {orderDiscountParts(order).advance > 0 && (
+        <div className="n67-money__row" data-testid="admin-advance-discount">
+          <span>{advanceLineLabel(order.advance_discount_type, order.advance_discount_value)}</span>
+          <span>&minus;{formatTakaBd(orderDiscountParts(order).advance)}</span>
+        </div>
+      )}
+      <div className="n67-money__row n67-money__row--total">
+        <span>Total</span>
+        <span>{formatTakaBd(order.total)}</span>
+      </div>
+    </>
+  ) : null;
+
+  const finalRow =
+    order && order.status !== 'cancelled' && order.status !== 'returned' ? (
+      <div
+        className={`n67-money__row n67-money__due${order.status === 'delivered' && due > 0 ? ' n67-money__due--red' : ''}`}
+        data-testid="courier-collects"
+      >
+        <span>{order.status === 'delivered' ? 'Still due' : payLater ? 'Courier collects, pays later' : 'Courier collects'}</span>
+        <span>{formatTakaBd(payLater && order.status !== 'delivered' ? 0 : due)}</span>
+      </div>
+    ) : null;
+
   return (
     <AdminFormPage
       title={orderNumber}
@@ -620,7 +691,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       onBack={onBack}
       testId="admin-order-page"
       guard={false}
-      className="adm-opage"
+      className="adm-opage n67-opage"
       primary={primary}
       headerExtra={
         canEditOrder && order ? (
@@ -640,290 +711,263 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       )}
       {status === 'missing' && <p className="adm-fpage__notice">Order {orderNumber} was not found.</p>}
       {order && track && info && (
-        <div className="adm-opage__grid">
-          <div className="adm-opage__col">
-            {/* 1. Status */}
-            <section className="adm-ocard adm-ocard--status" aria-label="Status">
-              <div className="adm-ocard__row">
-                <span {...trackPillProps(track.status)} data-testid="order-step-label" data-status={track.status}>
+        <div className="n67 n67-order">
+          {/* 1. Summary: status, date, total, money and the invoice */}
+          <section className="n67-card n67-head" aria-label="Status">
+            <div className="n67-head__line">
+              <StatusRound status={track.status} size={46} />
+              <div>
+                <h2 className="n67-head__st" data-testid="order-step-label" data-status={track.status}>
                   {info.admin}
-                </span>
-                <span className="adm-ocard__muted">
-                  Placed {formatDhakaDateTime(order.created_at)}
-                  {oldBill ? ' ' : ` · ${ORDER_SOURCE_LABELS[order.source]}`}
-                  {oldBill && (
+                </h2>
+                <p className="n67-head__sub">
+                  {formatDhakaDateTime(order.created_at)}
+                  {'  '}
+                  {oldBill ? (
                     <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">
                       Kaarbar
                     </span>
+                  ) : (
+                    ORDER_SOURCE_LABELS[order.source]
                   )}
-                </span>
+                </p>
               </div>
-              {oldBill && (
-                <p className="adm-ocard__muted" data-testid="order-kaarbar-line">
-                  Old Kaarbar bill
-                </p>
-              )}
-              <p className="adm-ocard__total">{formatTakaBd(order.total)}</p>
-              {/* Fix 91: only right after admin "New order", in this tab. */}
-              {totalWarning && (
-                <p className="form-error" role="alert" data-testid="order-screen-total-warning">
-                  {totalWarning}
-                </p>
-              )}
-              <div className="adm-ocard__pills" data-testid="order-money-pills">
-                {paidByMethod(payments ?? []).map((row) => (
-                  <span key={row.method} className="track-pill track-pill--green">
-                    Paid {formatTakaBd(row.amount)} ({PAYMENT_METHOD_NAMES[row.method]})
-                  </span>
-                ))}
-                {order.status !== 'cancelled' && due > 0 && (
-                  <span className={`track-pill ${!ended && !payLater ? 'track-pill--amber' : 'track-pill--grey'}`}>
-                    {ended ? `${formatTakaBd(due)} due` : payLater ? 'Due · pays later' : `Courier collects ${formatTakaBd(due)}`}
+              <div className="n67-head__sum">
+                <b className="n67-head__total">{formatTakaBd(order.total)}</b>
+                {payMark && (
+                  <span className={`n67-tag${payMark.red ? ' n67-tag--due' : ''}`} data-testid="order-pay-mark">
+                    {payMark.text}
                   </span>
                 )}
               </div>
-              {track.note === 'awaiting_confirmation' && (
-                <p className="adm-ocard__muted">Delivered, waiting for Steadfast to confirm.</p>
-              )}
-              {order.status === 'returned' && (
-                <p className="adm-rpay__row" data-testid="return-paid-row">
-                  {order.return_delivery_paid > 0 ? (
-                    <span>
-                      Customer paid delivery charge <b>{formatTakaBd(order.return_delivery_paid)}</b>
-                    </span>
-                  ) : (
-                    <span>Customer paid no delivery charge</span>
-                  )}
-                  {canChangeStatus && (
-                    <button type="button" className="adm-cnote__link" onClick={openPayEdit} data-testid="return-paid-edit">
-                      Edit
-                    </button>
-                  )}
-                </p>
-              )}
-            </section>
-
-            {order.status === 'cancelled' && (
-              <ReopenCard
-                cancelledAt={lastCancel?.changed_at ?? null}
-                cancelledBy={lastCancel?.changed_by_username ?? null}
-                canReopen={canChangeStatus}
-                onReopen={() => setReopenOpen(true)}
-              />
-            )}
-
+            </div>
             <OrderInvoiceCard
               orderId={order.id}
               orderNumber={order.order_number}
               build={buildInvoice}
-              printIsPrimary={!primary && order.status !== 'cancelled'}
+              printIsPrimary={false}
               onPrinted={() => void reload()}
+              asLine
             />
+          </section>
 
-            {/* 2. Customer */}
-            <section className="adm-ocard" aria-label="Customer">
-              <div className="adm-ocard__head">
-                <h2 className="adm-ocard__title">Customer</h2>
-                <button type="button" className="account-card__edit" onClick={handleCopyAddress}>
-                  Copy address
-                </button>
-              </div>
-              <p className="adm-ocard__name">{order.customer_name}</p>
-              <p className="adm-ocard__muted">{order.customer_phone}</p>
-              {/* Batch 74: an old Kaarbar bill often has no address. */}
-              {[order.address_line, order.thana, order.district, order.division].some((part) => part.trim() !== '') && (
-                <p className="adm-ocard__address">
-                  {[order.address_line, order.thana, order.district, order.division].filter((part) => part.trim() !== '').join(', ')}
-                </p>
-              )}
-              <div className="adm-ocard__buttons">
-                <a className="adm-btn adm-btn--sm" href={telHref(order.customer_phone) ?? undefined}>
-                  <AdminIcon name="phone" className="adm-icon--sm" />
-                  Call
-                </a>
-                <a
-                  className="adm-btn adm-btn--sm"
-                  href={whatsAppChatUrl(whatsAppPhone ?? order.customer_phone) ?? undefined}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  WhatsApp
-                </a>
-                {canViewCustomers && (
-                  <button type="button" className="adm-btn adm-btn--sm" onClick={() => void openProfile()}>
-                    Profile
-                  </button>
-                )}
-              </div>
-              {order.customer_note && (
-                <p className="adm-ocard__note">
-                  <b>Customer note:</b> {order.customer_note}
-                </p>
-              )}
-            </section>
+          {/* Fix 91: only right after admin "New order", in this tab. */}
+          {totalWarning && (
+            <p className="n67-card form-error" role="alert" data-testid="order-screen-total-warning">
+              {totalWarning}
+            </p>
+          )}
 
-            {!oldBill && <FraudCheckCard phone={order.customer_phone} />}
+          {order.status === 'cancelled' && (
+            <ReopenCard
+              cancelledAt={lastCancel?.changed_at ?? null}
+              cancelledBy={lastCancel?.changed_by_username ?? null}
+              canReopen={canChangeStatus}
+              onReopen={() => setReopenOpen(true)}
+            />
+          )}
 
-            {banner && order.steadfast_consignment_id && (
-              <div className="steadfast-banner" role="status" data-testid="steadfast-banner">
-                <AdminIcon name="alert" className="steadfast-banner__icon" />
-                <div className="steadfast-banner__body">
-                  {banner.fields.length > 0 && (
-                    <p className="steadfast-banner__text">
-                      Steadfast still has the old details: <strong>{banner.fields.join(', ')}</strong>. Update them on Steadfast.
-                    </p>
-                  )}
-                  {banner.codShouldBe !== null && (
-                    <p className="steadfast-banner__text" data-testid="steadfast-banner-cod">
-                      COD on Steadfast should now be <strong>{formatTaka(banner.codShouldBe)}</strong>
-                      {order.steadfast_cod_amount !== null ? ` (it has ${formatTaka(order.steadfast_cod_amount)})` : ''}.
-                    </p>
-                  )}
-                  <div className="steadfast-banner__actions">
-                    <a
-                      className="button button--secondary button--small"
-                      href={steadfastParcelUrl(order.steadfast_consignment_id)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Open on Steadfast
-                      <AdminIcon name="external" className="adm-icon--sm" />
-                    </a>
-                    <button
-                      type="button"
-                      className="button button--secondary button--small"
-                      onClick={handleSteadfastDone}
-                      disabled={isMarkingDone}
-                    >
-                      {isMarkingDone ? <span className="spinner" aria-hidden="true" /> : 'Done, I updated Steadfast'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 3. Items and money */}
-            <section className="adm-ocard" aria-label="Items">
-              <h2 className="adm-ocard__title">Items</h2>
-              <ul className="adm-oitems">
-                {order.items.map((item) => (
-                  <li key={item.id} className="adm-oitem">
-                    <span className="adm-oitem__thumb">
-                      {item.image_url ? <img loading="lazy" src={item.image_url} alt="" width={44} height={44} /> : null}
-                    </span>
-                    <span className="adm-oitem__main">
-                      <span className="adm-oitem__name">{item.product_name}</span>
-                      <span className="adm-oitem__sub">
-                        {item.variant_label ? `${item.variant_label} · ` : ''}
-                        {soldInUnits(item) ? `${lineQuantityText(item)} at ` : `${item.quantity} × `}
-                        {formatTakaBd(item.unit_price)}
-                        {soldInUnits(item) ? ` per ${item.sold_unit}` : ''}
-                        {item.list_price !== item.unit_price &&
-                          ` · ${item.unit_price === 0 ? 'Free' : `List ${formatTakaBd(item.list_price)}`}${
-                            item.reason ? ` (${DISCOUNT_REASON_LABELS[item.reason]})` : ''
-                          }`}
-                      </span>
-                      {item.bundle_name && (
-                        <span className="adm-oitem__sub" data-testid="order-item-bundle">
-                          Bundle: {item.bundle_name}
-                        </span>
-                      )}
-                      {canSeeCosts && noPriceItems.includes(item.id) && (
-                        <span className="adm-oitem__noprice" data-testid="order-item-no-price">
-                          <i aria-hidden="true" />
-                          No buying price yet
-                        </span>
-                      )}
-                      {canSeeCosts && (itemLots.lots.get(item.id)?.length ?? 0) > 0 && (
-                        <span className="f96-links" data-testid="order-item-lot">
-                          {(itemLots.lots.get(item.id) ?? []).map((l, _i, all) => (
-                            <Link
-                              key={l.lotId}
-                              className="f96-link"
-                              to={`/admin?tab=inventory&inv=lot&lot=${encodeURIComponent(l.lotId)}`}
-                              state={{ fromList: true }}
-                              data-testid="order-item-lot-link"
-                            >
-                              {all.length === 1 ? `From Lot ${l.code}` : `${l.code} x${l.units}`}
-                            </Link>
-                          ))}
-                        </span>
-                      )}
-                      {canSeeCosts && (itemLots.lots.get(item.id)?.length ?? 0) === 0 && itemLots.waiting.has(item.id) && (
-                        <span className="f95 f96-links">
-                          <span className="f96-tag" data-testid="order-item-no-lot">
-                            No lot yet
-                          </span>
-                        </span>
-                      )}
-                    </span>
-                    <span className="adm-oitem__price">{formatTakaBd(item.line_total)}</span>
-                  </li>
-                ))}
-              </ul>
-              {/* Fix 164: a confirmed order waiting for other items already
-                  took its other goods from lots, so they are still on the
-                  shelf but no longer in the shop's stock. */}
-              {canSeeCosts &&
-                order.status === 'confirmed' &&
-                itemLots.waiting.size > 0 &&
-                order.items.some((item) => (itemLots.lots.get(item.id)?.length ?? 0) > 0) && (
-                  <p className="adm-ocard__muted" data-testid="order-set-aside">
-                    Goods for this order are set aside
+          {banner && order.steadfast_consignment_id && (
+            <div className="steadfast-banner" role="status" data-testid="steadfast-banner">
+              <AdminIcon name="alert" className="steadfast-banner__icon" />
+              <div className="steadfast-banner__body">
+                {banner.fields.length > 0 && (
+                  <p className="steadfast-banner__text">
+                    Steadfast still has the old details: <strong>{banner.fields.join(', ')}</strong>. Update them on Steadfast.
                   </p>
                 )}
-              <div className="adm-ototals">
-                <div className="adm-ototals__row">
-                  <span>Subtotal</span>
-                  <span>{formatTakaBd(order.subtotal)}</span>
-                </div>
-                <div className="adm-ototals__row">
-                  <span>Delivery</span>
-                  <span>{formatTakaBd(order.delivery_fee)}</span>
-                </div>
-                {orderDiscountParts(order).other > 0 && (
-                  <div className="adm-ototals__row">
-                    <span>
-                      Discount
-                      {order.discount_reason ? ` (${DISCOUNT_REASON_LABELS[order.discount_reason]})` : order.promo_code ? ` (${order.promo_code})` : ''}
-                    </span>
-                    <span>&minus;{formatTakaBd(orderDiscountParts(order).other)}</span>
-                  </div>
+                {banner.codShouldBe !== null && (
+                  <p className="steadfast-banner__text" data-testid="steadfast-banner-cod">
+                    COD on Steadfast should now be <strong>{formatTaka(banner.codShouldBe)}</strong>
+                    {order.steadfast_cod_amount !== null ? ` (it has ${formatTaka(order.steadfast_cod_amount)})` : ''}.
+                  </p>
                 )}
-                {/* Batch 48: the advance-payment discount (bKash / Nagad). */}
-                {orderDiscountParts(order).advance > 0 && (
-                  <div className="adm-ototals__row" data-testid="admin-advance-discount">
-                    <span>{advanceLineLabel(order.advance_discount_type, order.advance_discount_value)}</span>
-                    <span>&minus;{formatTakaBd(orderDiscountParts(order).advance)}</span>
-                  </div>
-                )}
-                <div className="adm-ototals__row adm-ototals__row--strong">
-                  <span>Total</span>
-                  <span>{formatTakaBd(order.total)}</span>
+                <div className="steadfast-banner__actions">
+                  <a
+                    className="button button--secondary button--small"
+                    href={steadfastParcelUrl(order.steadfast_consignment_id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open on Steadfast
+                    <AdminIcon name="external" className="adm-icon--sm" />
+                  </a>
+                  <button type="button" className="button button--secondary button--small" onClick={handleSteadfastDone} disabled={isMarkingDone}>
+                    {isMarkingDone ? <span className="spinner" aria-hidden="true" /> : 'Done, I updated Steadfast'}
+                  </button>
                 </div>
-                {(payments ?? []).map((p) => (
-                  <div key={p.id} className={`adm-ototals__row ${p.kind === 'refund' ? '' : 'adm-ototals__row--paid'}`}>
-                    <span>
-                      {p.kind === 'refund' ? 'Refund' : 'Paid'} · {PAYMENT_METHOD_NAMES[p.method]}
-                      {shortTrx(p.trx_id)}
-                    </span>
-                    <span>
-                      {p.kind === 'refund' ? '+' : '−'}
-                      {formatTakaBd(p.amount)}
-                    </span>
-                  </div>
-                ))}
-                {order.status !== 'cancelled' && order.status !== 'returned' && (
-                  <div className="adm-ototals__row adm-ototals__row--final" data-testid="courier-collects">
-                    <span>{order.status === 'delivered' ? 'Still due' : payLater ? 'Courier collects (pays later)' : 'Courier collects'}</span>
-                    <span>{formatTakaBd(payLater && order.status !== 'delivered' ? 0 : due)}</span>
-                  </div>
-                )}
               </div>
-            </section>
+            </div>
+          )}
 
-            {payments && summary ? (
-              <div className="adm-ocard">
+          {track.note === 'awaiting_confirmation' && <p className="n67-card n67-head__sub">Delivered, waiting for Steadfast to confirm.</p>}
+
+          {oldBill && (
+            <p className="n67-card n67-head__sub" data-testid="order-kaarbar-line">
+              Old Kaarbar bill
+            </p>
+          )}
+
+          {order.status === 'returned' && (
+            <p className="n67-card adm-rpay__row" data-testid="return-paid-row">
+              {order.return_delivery_paid > 0 ? (
+                <span>
+                  Customer paid delivery charge <b>{formatTakaBd(order.return_delivery_paid)}</b>
+                </span>
+              ) : (
+                <span>Customer paid no delivery charge</span>
+              )}
+              {canChangeStatus && (
+                <button type="button" className="n67-link" onClick={openPayEdit} data-testid="return-paid-edit">
+                  Edit
+                </button>
+              )}
+            </p>
+          )}
+
+          <div className="n67-cols">
+            <div className="n67-col">
+              {/* 2. Items */}
+              <section className="n67-card n67-c-items" aria-label="Items">
+                <ul className="n67-items">
+                  {order.items.map((item) => {
+                    const lots = itemLots.lots.get(item.id) ?? [];
+                    const noPrice = canSeeCosts && noPriceItems.includes(item.id);
+                    const noLot = canSeeCosts && lots.length === 0 && itemLots.waiting.has(item.id);
+                    return (
+                      <li key={item.id} className="n67-item" data-testid="order-item">
+                        <span className="n67-item__img">{item.image_url ? <img loading="lazy" src={item.image_url} alt="" width={52} height={52} /> : null}</span>
+                        <div>
+                          <p className="n67-item__name">{item.product_name}</p>
+                          <p className="n67-item__sub">
+                            {item.variant_label ? `${item.variant_label}  ` : ''}
+                            {soldInUnits(item) ? `${lineQuantityText(item)} at ` : `${item.quantity} × `}
+                            {formatTakaBd(item.unit_price)}
+                            {soldInUnits(item) ? ` per ${item.sold_unit}` : ''}
+                            {item.list_price !== item.unit_price && (
+                              <>
+                                <s>{formatTakaBd(item.list_price)}</s>
+                                {item.unit_price === 0 ? ' Free' : ''}
+                                {item.reason ? ` ${DISCOUNT_REASON_LABELS[item.reason]}` : ''}
+                              </>
+                            )}
+                          </p>
+                          {item.bundle_name && (
+                            <p className="n67-item__sub" data-testid="order-item-bundle">
+                              Bundle: {item.bundle_name}
+                            </p>
+                          )}
+                          {(noPrice || (canSeeCosts && lots.length > 0) || noLot) && (
+                            <div className="n67-item__tags">
+                              {noPrice && (
+                                <span className="n67-lot n67-lot--none" data-testid="order-item-no-price">
+                                  No buying price yet
+                                </span>
+                              )}
+                              {canSeeCosts && lots.length > 0 && (
+                                <span className="n67-item__tags" data-testid="order-item-lot">
+                                  {lots.map((l, _i, all) => (
+                                    <Link
+                                      key={l.lotId}
+                                      className="n67-lot"
+                                      to={`/admin?tab=inventory&inv=lot&lot=${encodeURIComponent(l.lotId)}`}
+                                      state={{ fromList: true }}
+                                      data-testid="order-item-lot-link"
+                                    >
+                                      {all.length === 1 ? `Lot ${l.code}` : `${l.code} x${l.units}`}
+                                    </Link>
+                                  ))}
+                                </span>
+                              )}
+                              {noLot && (
+                                <span className="n67-lot n67-lot--none" data-testid="order-item-no-lot">
+                                  No lot yet
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <span className="n67-item__price">{formatTakaBd(item.line_total)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {/* Fix 164: a confirmed order waiting for other items already
+                    took its other goods from lots, so they are still on the
+                    shelf but no longer in the shop's stock. */}
+                {canSeeCosts &&
+                  order.status === 'confirmed' &&
+                  itemLots.waiting.size > 0 &&
+                  order.items.some((item) => (itemLots.lots.get(item.id)?.length ?? 0) > 0) && (
+                    <p className="n67-item__sub" data-testid="order-set-aside">
+                      Goods for this order are set aside
+                    </p>
+                  )}
+              </section>
+
+              {/* 6. Notes */}
+              <section className="n67-card n67-lines n67-c-notes" aria-label="Notes" data-testid="order-notes">
+                {!oldBill && (
+                  <NoteToCustomerCard
+                    key={`${order.id}:${order.note_to_customer_at ?? ''}`}
+                    orderId={order.id}
+                    note={order.note_to_customer}
+                    noteAt={order.note_to_customer_at}
+                    seenAt={order.note_to_customer_seen_at}
+                    canEdit={canChangeStatus}
+                    onSaved={reload}
+                    asLine
+                  />
+                )}
+                {!oldBill && (
+                  <NoteLine
+                    key={`courier:${order.courier_note ?? ''}`}
+                    title="Note for the courier"
+                    hint={order.steadfast_consignment_id ? 'Steadfast already has this parcel. Change it there too.' : 'Steadfast gets it when you book'}
+                    value={order.courier_note}
+                    canEdit={canEditOrder && courierNoteOpen}
+                    placeholder="e.g. Call before delivery"
+                    inputLabel="Note for the courier"
+                    testId="order-courier-note"
+                    textTestId="order-courier-note-text"
+                    onSave={saveCourierNote}
+                  />
+                )}
+                <NoteLine
+                  key={`private:${order.admin_note ?? ''}`}
+                  title="Private note"
+                  hint="Only staff see this"
+                  value={order.admin_note}
+                  canEdit={canChangeStatus}
+                  multiline
+                  placeholder="Private note, customer never sees this"
+                  inputLabel="Admin note"
+                  testId="order-private-note-line"
+                  textTestId="order-private-note-text"
+                  inputTestId="order-private-note"
+                  onSave={(text) => saveOrderField({ admin_note: text || null }, 'Note saved', 'Could not save the note.')}
+                />
+                {showTracking && (
+                  <NoteLine
+                    key={`tracking:${order.tracking_number ?? ''}`}
+                    title="Tracking number"
+                    value={order.tracking_number}
+                    canEdit={canChangeStatus}
+                    placeholder="Steadfast consignment ID"
+                    inputLabel="Tracking number"
+                    testId="order-tracking-line"
+                    textTestId="order-tracking-text"
+                    onSave={(text) =>
+                      saveOrderField({ tracking_number: text || null }, 'Tracking number saved', 'Could not save the tracking number.')
+                    }
+                  />
+                )}
+              </section>
+            </div>
+
+            <div className="n67-col">
+              {/* 3. Money: totals, each payment once, what is still due */}
+              {payments && summary ? (
                 <OrderPaymentBlock
                   order={order}
                   payments={payments}
@@ -933,303 +977,346 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                   onChanged={reload}
                   onConfirmBkash={handleMarkPaid}
                   isConfirmingBkash={isSavingField === 'paid'}
+                  layout="n67"
+                  totals={totalsRows}
+                  finalRow={finalRow}
+                  addIsMain={addIsMain}
                 />
-              </div>
-            ) : (
-              <section className="adm-ocard" aria-label="Payment">
-                <h2 className="adm-ocard__title">Payment</h2>
-                <div className="order-detail__payment-row">
-                  <span>{PAYMENT_METHOD_LABELS[order.payment_method]}</span>
-                  <span className={`status-badge status-badge--${PAYMENT_STATUS_TONE[order.payment_status]}`}>
-                    {PAYMENT_STATUS_LABELS[order.payment_status]}
-                  </span>
-                </div>
-                {isWalletMethod(order.payment_method) && (
-                  <>
-                    {order.bkash_trx_id && <p className="order-detail__trx">TrxID: {order.bkash_trx_id}</p>}
-                    {order.bkash_sender && <p className="order-detail__trx">Sender: {order.bkash_sender}</p>}
-                    {canChangeStatus && order.payment_status !== 'paid' && (
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn--sm"
-                        onClick={handleMarkPaid}
-                        disabled={isSavingField === 'paid'}
-                      >
+              ) : (
+                <section className="n67-card n67-c-money" aria-label="Payment">
+                  <div className="n67-money">
+                    {totalsRows}
+                    <div className="n67-money__row">
+                      <span>{PAYMENT_METHOD_LABELS[order.payment_method]}</span>
+                      <span className={`status-badge status-badge--${PAYMENT_STATUS_TONE[order.payment_status]}`}>
+                        {PAYMENT_STATUS_LABELS[order.payment_status]}
+                      </span>
+                    </div>
+                    {isWalletMethod(order.payment_method) && order.bkash_trx_id && (
+                      <div className="n67-money__row">
+                        <span>TrxID</span>
+                        <span>{order.bkash_trx_id}</span>
+                      </div>
+                    )}
+                    {isWalletMethod(order.payment_method) && order.bkash_sender && (
+                      <div className="n67-money__row">
+                        <span>Sender</span>
+                        <span>{order.bkash_sender}</span>
+                      </div>
+                    )}
+                    {finalRow}
+                  </div>
+                  {isWalletMethod(order.payment_method) && canChangeStatus && order.payment_status !== 'paid' && (
+                    <div className="n67-two">
+                      <button type="button" className="n67-btn n67-btn--line" onClick={handleMarkPaid} disabled={isSavingField === 'paid'}>
                         {isSavingField === 'paid' ? <span className="spinner" aria-hidden="true" /> : 'Mark as paid'}
                       </button>
-                    )}
-                  </>
-                )}
-              </section>
-            )}
-          </div>
-
-          <div className="adm-opage__col">
-            {/* 4. Steadfast */}
-            {byCourier && (order.steadfast_consignment_id || order.status === 'confirmed') && (
-              <section className="adm-ocard" aria-label="Steadfast">
-                <h2 className="adm-ocard__title">Steadfast</h2>
-                {order.steadfast_consignment_id ? (
-                  <>
-                    <div className="adm-ototals__row">
-                      <span>Consignment ID</span>
-                      <span className="adm-ocard__mono">{order.steadfast_consignment_id}</span>
                     </div>
-                    {order.steadfast_tracking_code && (
-                      <div className="adm-ototals__row">
-                        <span>Tracking code</span>
-                        <span className="adm-ocard__mono">{order.steadfast_tracking_code}</span>
-                      </div>
-                    )}
-                    {order.steadfast_status && (
-                      <div className="adm-ototals__row">
-                        <span>Courier status</span>
-                        <span>
-                          {order.steadfast_status}
-                          {steadfastNeedsAttention(order.steadfast_status) && (
-                            <span className="track-pill track-pill--red adm-ocard__inline-pill">Needs attention</span>
-                          )}
-                        </span>
-                      </div>
-                    )}
-                    {latestUpdate && (
-                      <p className="adm-ocard__latest" data-testid="admin-latest-update">
-                        <span className="adm-ocard__latest-text">
-                          {translateCourierText(latestUpdate.text).friendly ?? latestUpdate.text}
-                        </span>
-                        {latestUpdate.at && <span className="adm-ocard__muted">{formatDhakaDateTime(latestUpdate.at)}</span>}
-                      </p>
-                    )}
-                    {rider && (
-                      <p className="adm-ocard__muted">
-                        Rider: {rider.name} · {rider.phone}
-                      </p>
-                    )}
-                    {canSeeCosts && payoutInfo?.kind === 'ready' && (
-                      payoutInfo.data ? (
-                        <p className="adm-payouts__paid" data-testid="order-steadfast-paid">
-                          {toPaisa(payoutInfo.data.net_received) + inPayoutKept > 0 ? (
-                            <>
-                              Steadfast paid{' '}
-                              <b title={takaExact(toPaisa(payoutInfo.data.net_received))}>{takaWhole(toPaisa(payoutInfo.data.net_received))}</b>
-                              {payoutInfo.data.paid_at ? ` on ${shortDhakaDate(payoutInfo.data.paid_at)}` : ''} (fees{' '}
-                              <span title={takaExact(inPayoutKept)}>{takaWhole(inPayoutKept)}</span>)
-                            </>
-                          ) : (
-                            // Batch 46: prepaid or returned — nothing collected,
-                            // Steadfast only kept its charge (never "paid −৳61").
-                            <>
-                              Steadfast collected nothing and kept{' '}
-                              <b title={takaExact(inPayoutKept)}>{takaWhole(inPayoutKept)}</b>{' '}
-                              in fees{payoutInfo.data.paid_at ? ` on ${shortDhakaDate(payoutInfo.data.paid_at)}` : ''}
-                            </>
-                          )}
-                          {paidSeparately > 0 && (
-                            <>
-                              {' · '}delivery bill{' '}
-                              <span title={takaExact(paidSeparately)}>{takaWhole(paidSeparately)}</span> paid outside this payout
-                            </>
-                          )}
-                          {paidSeparatelyOwed > 0 && (
-                            <span className="adm-payout-owed" data-testid="order-bill-owed">
-                              {' · '}
-                              <span className="inv-bad">Not taken from any account yet</span>{' '}
-                              <button type="button" className="adm-btn adm-btn--ghost adm-btn--sm" onClick={() => setRecordingBill(true)} data-testid="order-bill-record">
-                                Record payment
-                              </button>
-                            </span>
-                          )}
-                          {billLine?.kind === 'paid' && <span data-testid="order-bill-paid">{` · ${billLine.text}`}</span>}
-                          {payoutInfo.data.payout_id && (
-                            <>
-                              {' · '}
-                              <button
-                                type="button"
-                                className="adm-payouts__link"
-                                onClick={() => navigate(adminPath.payout(payoutInfo.data?.payout_id ?? ''), { state: { fromList: true } })}
-                              >
-                                Payout{payoutInfo.data.payment_id ? ` #${payoutInfo.data.payment_id}` : ''}
-                              </button>
-                            </>
-                          )}
-                        </p>
-                      ) : (
-                        <p className="adm-payouts__paid adm-payouts__paid--none" data-testid="order-steadfast-paid">
-                          Steadfast: not paid yet
-                        </p>
-                      )
-                    )}
-                    <div className="adm-ocard__buttons">
-                      <a
-                        href={steadfastTrackingUrl(order.steadfast_tracking_link)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="adm-btn adm-btn--sm order-detail__tracking-link"
-                      >
-                        {hasOwnTrackingLink(order.steadfast_tracking_link) ? 'Track on Steadfast' : 'Track on Steadfast (enter the code)'}
-                        <AdminIcon name="external" className="adm-icon--sm" />
-                      </a>
-                      {order.status === 'shipped' && (canBook || canChangeStatus) && (
-                        <button
-                          type="button"
-                          className="adm-btn adm-btn--sm"
-                          onClick={handleRefreshSteadfastStatus}
-                          disabled={isRefreshingSteadfast}
-                        >
-                          {isRefreshingSteadfast ? <span className="spinner" aria-hidden="true" /> : 'Check delivery status'}
-                        </button>
+                  )}
+                </section>
+              )}
+
+              {/* 5. Profit: closed it says nothing at all (Naeem opens the
+                  page in front of customers). It keeps loading while closed,
+                  so "No buying price yet" still shows on the items. */}
+              {canSeeCosts && (
+                <section className="n67-card n67-c-profit">
+                  <button
+                    type="button"
+                    className="n67-peek"
+                    aria-expanded={profitOpen}
+                    aria-label={profitOpen ? 'Less' : 'More'}
+                    onClick={() => setProfitOpen((o) => !o)}
+                    data-testid="order-profit-toggle"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M6 9.5l6 6 6-6" />
+                    </svg>
+                  </button>
+                  <div className="n67-peek__body" hidden={!profitOpen}>
+                    <OrderProfitBox
+                      orderId={order.id}
+                      version={`${order.status}:${order.updated_at}:${courierRow}`}
+                      onMissingItems={setNoPriceItems}
+                    />
+                  </div>
+                </section>
+              )}
+
+              {/* 7. History and careful actions */}
+              <section className="n67-card n67-lines n67-c-more" aria-label="History and updates">
+                <div className="n67-line">
+                  <button
+                    type="button"
+                    className="n67-line__head"
+                    onClick={() => setHistoryOpen((v) => !v)}
+                    aria-expanded={historyOpen}
+                    data-testid="history-toggle"
+                  >
+                    <span>History and updates ({order.history.length + (tracking?.events.length ?? 0)})</span>
+                    <span className="n67-line__end">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M6 9.5l6 6 6-6" />
+                      </svg>
+                    </span>
+                  </button>
+                  {historyOpen && (
+                    <div className="n67-line__body">
+                      {order.history.length > 0 && (
+                        <ul className="order-admin-detail__history">
+                          {[...order.history].reverse().map((row) => (
+                            <li key={row.id}>
+                              {row.old_status && row.old_status !== row.new_status
+                                ? `${SAVED_STATUS_NAME[row.old_status]} → ${SAVED_STATUS_NAME[row.new_status]}`
+                                : SAVED_STATUS_NAME[row.new_status]}
+                              {'  '}
+                              {formatDhakaDateTime(row.changed_at)}
+                              {row.changed_by_username && <span className="order-admin-detail__history-by"> by {row.changed_by_username}</span>}
+                              {row.note && <span className="order-admin-detail__history-note">{orderHistoryNote(row.note)}</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {tracking && (
+                        <>
+                          <h3 className="adm-ocard__subtitle">Steadfast updates</h3>
+                          <CourierTimeline events={tracking.events} />
+                        </>
                       )}
                     </div>
-                  </>
-                ) : !canBook ? (
-                  <p className="admin-panel__description">Not booked on Steadfast yet.</p>
-                ) : steadfastCodAmount === null ? (
-                  <p className="admin-panel__description">
-                    This {isWalletMethod(order.payment_method) ? WALLET_NAMES[order.payment_method] : 'bKash'} payment has not been verified yet — mark it as paid before booking with Steadfast.
-                  </p>
-                ) : (
-                  <p className="admin-panel__description">
-                    Not booked yet. Courier will collect {formatTakaBd(steadfastCodAmount)}.
-                  </p>
-                )}
-              </section>
-            )}
-
-            {/* Batch 65: a note the customer sees (My Orders and once as a card). */}
-            {!oldBill && (
-              <NoteToCustomerCard
-                key={`${order.id}:${order.note_to_customer_at ?? ''}`}
-                orderId={order.id}
-                note={order.note_to_customer}
-                noteAt={order.note_to_customer_at}
-                seenAt={order.note_to_customer_seen_at}
-                canEdit={canChangeStatus}
-                onSaved={reload}
-              />
-            )}
-
-            {/* Tracking number and private note */}
-            <section className="adm-ocard" aria-label={oldBill ? 'Note' : 'Tracking number and note'}>
-              <h2 className="adm-ocard__title">{oldBill ? 'Note' : 'Tracking number and note'}</h2>
-              {!canChangeStatus ? (
-                <p className="adm-ocard__address adm-ocard__note-text">
-                  {!oldBill && (
-                    <>
-                      Tracking: {order.tracking_number ?? '—'}
-                      <br />
-                    </>
-                  )}
-                  Note: {order.admin_note ?? '—'}
-                </p>
-              ) : (
-                <>
-                  {!oldBill && (
-                  <div className="order-admin-detail__field-row">
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={trackingInput}
-                      onChange={(e) => setTrackingInput(e.target.value)}
-                      placeholder="Steadfast consignment ID"
-                      aria-label="Tracking number"
-                    />
-                    <button
-                      type="button"
-                      className="adm-btn adm-btn--sm"
-                      onClick={handleSaveTracking}
-                      disabled={isSavingField === 'tracking'}
-                    >
-                      {isSavingField === 'tracking' ? <span className="spinner" aria-hidden="true" /> : 'Save'}
-                    </button>
-                  </div>
-                  )}
-                  <div className="order-admin-detail__field-row">
-                    {oldBill ? (
-                      // Batch 74: a Kaarbar note can have several lines.
-                      <textarea
-                        className="form-input form-textarea"
-                        rows={3}
-                        value={noteInput}
-                        onChange={(e) => setNoteInput(e.target.value)}
-                        placeholder="Private note, customer never sees this"
-                        aria-label="Admin note"
-                        data-testid="order-private-note"
-                      />
-                    ) : (
-                      <input
-                        type="text"
-                        className="form-input"
-                        value={noteInput}
-                        onChange={(e) => setNoteInput(e.target.value)}
-                        placeholder="Private note, customer never sees this"
-                        aria-label="Admin note"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      className="adm-btn adm-btn--sm"
-                      onClick={handleSaveNote}
-                      disabled={isSavingField === 'note'}
-                    >
-                      {isSavingField === 'note' ? <span className="spinner" aria-hidden="true" /> : 'Save'}
-                    </button>
-                  </div>
-                </>
-              )}
-            </section>
-
-            {/* 5. History and updates (folded) */}
-            <section className="adm-ocard" aria-label="History and updates">
-              <button
-                type="button"
-                className="adm-ocard__fold"
-                onClick={() => setHistoryOpen((v) => !v)}
-                aria-expanded={historyOpen}
-                data-testid="history-toggle"
-              >
-                <span className="adm-ocard__title">
-                  History and updates ({order.history.length + (tracking?.events.length ?? 0)})
-                </span>
-                <AdminIcon name="chevron-down" className={`adm-icon--sm adm-ocard__chev${historyOpen ? ' adm-ocard__chev--open' : ''}`} />
-              </button>
-              {historyOpen && (
-                <div className="adm-ocard__fold-body">
-                  {order.history.length > 0 && (
-                    <ul className="order-admin-detail__history">
-                      {[...order.history].reverse().map((row) => (
-                        <li key={row.id}>
-                          {row.old_status && row.old_status !== row.new_status
-                            ? `${SAVED_STATUS_NAME[row.old_status]} → ${SAVED_STATUS_NAME[row.new_status]}`
-                            : SAVED_STATUS_NAME[row.new_status]}
-                          {' — '}
-                          {formatDhakaDateTime(row.changed_at)}
-                          {row.changed_by_username && <span className="order-admin-detail__history-by"> · by {row.changed_by_username}</span>}
-                          {row.note && <span className="order-admin-detail__history-note">{orderHistoryNote(row.note)}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {tracking && (
-                    <>
-                      <h3 className="adm-ocard__subtitle">Steadfast updates</h3>
-                      <CourierTimeline events={tracking.events} />
-                    </>
                   )}
                 </div>
+                {careful.length > 0 && (
+                  <div className="n67-line">
+                    <button
+                      type="button"
+                      className="n67-line__head"
+                      onClick={() => setCarefulOpen((v) => !v)}
+                      aria-expanded={carefulOpen}
+                      data-testid="careful-toggle"
+                    >
+                      <span>
+                        Careful actions
+                        <small>{sentenceList(carefulHint)}</small>
+                      </span>
+                      <span className="n67-line__end">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M6 9.5l6 6 6-6" />
+                        </svg>
+                      </span>
+                    </button>
+                    {carefulOpen && (
+                      <div className="n67-line__body">
+                        <CarefulActionsCard actions={careful} bare />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="n67-col n67-col--c">
+              {/* 2. Customer, with the courier history */}
+              <section className="n67-card n67-c-cust" aria-label="Customer">
+                <div className="n67-cust__top">
+                  <h2 className="n67-cust__name">{order.customer_name}</h2>
+                  {canViewCustomers && (
+                    <button type="button" className="n67-link" onClick={() => void openProfile()}>
+                      Profile
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M9.5 6l6 6-6 6" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+                <div className="n67-cust__addr">
+                  <p>
+                    {order.customer_phone}
+                    {/* Batch 74: an old Kaarbar bill often has no address. */}
+                    {[order.address_line, order.thana, order.district, order.division].some((part) => part.trim() !== '') && (
+                      <>
+                        <br />
+                        <span data-testid="order-address">
+                          {[order.address_line, order.thana, order.district, order.division].filter((part) => part.trim() !== '').join(', ')}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                  <button type="button" className="n67-copy" onClick={handleCopyAddress} aria-label="Copy address" title="Copy address">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11" rx="2" />
+                      <path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H15" />
+                    </svg>
+                  </button>
+                </div>
+                {order.customer_note && (
+                  <p className="n67-cust__note" data-testid="order-customer-note">
+                    {order.customer_note}
+                  </p>
+                )}
+                <div className="n67-two">
+                  <a className="n67-btn" href={telHref(order.customer_phone) ?? undefined}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M5 4h4l1.7 4.3-2.3 1.7a12 12 0 0 0 5.6 5.6l1.7-2.3L20 15v4a1.5 1.5 0 0 1-1.6 1.5A15.5 15.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z" />
+                    </svg>
+                    Call
+                  </a>
+                  <a className="n67-btn" href={whatsAppChatUrl(whatsAppPhone ?? order.customer_phone) ?? undefined} target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 20l1.3-4A8 8 0 1 1 8.3 18.9z" />
+                    </svg>
+                    WhatsApp
+                  </a>
+                </div>
+                {!oldBill && <FraudCheckCard phone={order.customer_phone} inCustomer />}
+              </section>
+
+              {/* 4. Steadfast */}
+              {byCourier && (order.steadfast_consignment_id || order.status === 'confirmed') && (
+                <section className="n67-card n67-c-sf" aria-label="Steadfast" data-testid="steadfast-card">
+                  <div className="n67-sf__top">
+                    <img src={steadfastLogo} alt="" width={44} height={44} />
+                    <div>
+                      <h2>Steadfast</h2>
+                      {order.steadfast_consignment_id && (
+                        <small>
+                          ID <span className="adm-ocard__mono">{order.steadfast_consignment_id}</span>
+                        </small>
+                      )}
+                      {order.steadfast_tracking_code && (
+                        <small>
+                          Tracking code <span className="adm-ocard__mono">{order.steadfast_tracking_code}</span>
+                        </small>
+                      )}
+                    </div>
+                  </div>
+                  {order.steadfast_consignment_id ? (
+                    <>
+                      {latestUpdate && (
+                        <p className="n67-sf__p" data-testid="admin-latest-update">
+                          {translateCourierText(latestUpdate.text).friendly ?? latestUpdate.text}
+                          {latestUpdate.at && <small>{formatDhakaDateTime(latestUpdate.at)}</small>}
+                        </p>
+                      )}
+                      {order.steadfast_status && (
+                        <p className="n67-sf__p">
+                          <small>
+                            Courier status: {order.steadfast_status}
+                            {steadfastNeedsAttention(order.steadfast_status) && (
+                              <span className="track-pill track-pill--red adm-ocard__inline-pill">Needs attention</span>
+                            )}
+                          </small>
+                        </p>
+                      )}
+                      {rider && (
+                        <p className="n67-sf__p">
+                          Rider: {rider.name}
+                          <small>{rider.phone}</small>
+                        </p>
+                      )}
+                      {canSeeCosts && payoutInfo?.kind === 'ready' && (
+                        payoutInfo.data ? (
+                          <p className="n67-sf__p adm-payouts__paid" data-testid="order-steadfast-paid">
+                            <small>
+                              {toPaisa(payoutInfo.data.net_received) + inPayoutKept > 0 ? (
+                                <>
+                                  Steadfast paid{' '}
+                                  <b title={takaExact(toPaisa(payoutInfo.data.net_received))}>{takaWhole(toPaisa(payoutInfo.data.net_received))}</b>
+                                  {payoutInfo.data.paid_at ? ` on ${shortDhakaDate(payoutInfo.data.paid_at)}` : ''} (fees{' '}
+                                  <span title={takaExact(inPayoutKept)}>{takaWhole(inPayoutKept)}</span>)
+                                </>
+                              ) : (
+                                // Batch 46: prepaid or returned: nothing collected,
+                                // Steadfast only kept its charge (never "paid −৳61").
+                                <>
+                                  Steadfast collected nothing and kept{' '}
+                                  <b title={takaExact(inPayoutKept)}>{takaWhole(inPayoutKept)}</b> in fees
+                                  {payoutInfo.data.paid_at ? ` on ${shortDhakaDate(payoutInfo.data.paid_at)}` : ''}
+                                </>
+                              )}
+                              {paidSeparately > 0 && (
+                                <>
+                                  {'. '}Delivery bill <span title={takaExact(paidSeparately)}>{takaWhole(paidSeparately)}</span> paid outside this payout
+                                </>
+                              )}
+                              {paidSeparatelyOwed > 0 && (
+                                <span className="adm-payout-owed" data-testid="order-bill-owed">
+                                  {'. '}
+                                  <span className="inv-bad">Not taken from any account yet</span>{' '}
+                                  <button type="button" className="n67-link" onClick={() => setRecordingBill(true)} data-testid="order-bill-record">
+                                    Record payment
+                                  </button>
+                                </span>
+                              )}
+                              {billLine?.kind === 'paid' && <span data-testid="order-bill-paid">{`. ${billLine.text}`}</span>}
+                              {payoutInfo.data.payout_id && (
+                                <>
+                                  {'  '}
+                                  <button
+                                    type="button"
+                                    className="n67-link"
+                                    onClick={() => navigate(adminPath.payout(payoutInfo.data?.payout_id ?? ''), { state: { fromList: true } })}
+                                  >
+                                    Payout{payoutInfo.data.payment_id ? ` #${payoutInfo.data.payment_id}` : ''}
+                                  </button>
+                                </>
+                              )}
+                            </small>
+                          </p>
+                        ) : (
+                          <p className="n67-sf__p adm-payouts__paid--none" data-testid="order-steadfast-paid">
+                            <small>Steadfast: not paid yet</small>
+                          </p>
+                        )
+                      )}
+                      <div className="n67-two">
+                        <a
+                          href={steadfastTrackingUrl(order.steadfast_tracking_link)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="n67-btn"
+                          title={hasOwnTrackingLink(order.steadfast_tracking_link) ? 'Track on Steadfast' : 'Track on Steadfast (enter the tracking code there)'}
+                          data-testid="steadfast-track"
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                          </svg>
+                          Track
+                        </a>
+                        {order.status === 'shipped' && (canBook || canChangeStatus) && (
+                          <button
+                            type="button"
+                            className="n67-btn"
+                            onClick={handleRefreshSteadfastStatus}
+                            disabled={isRefreshingSteadfast}
+                            data-testid="steadfast-check-status"
+                          >
+                            {isRefreshingSteadfast ? (
+                              <span className="spinner" aria-hidden="true" />
+                            ) : (
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M20 11a8 8 0 1 0-.8 5" />
+                                <path d="M20 5v6h-6" />
+                              </svg>
+                            )}
+                            Check status
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : !canBook ? (
+                    <p className="n67-sf__p">Not booked on Steadfast yet.</p>
+                  ) : steadfastCodAmount === null ? (
+                    <p className="n67-sf__p">
+                      This {isWalletMethod(order.payment_method) ? WALLET_NAMES[order.payment_method] : 'bKash'} payment has not been verified yet. Mark it as paid
+                      before booking with Steadfast.
+                    </p>
+                  ) : (
+                    <p className="n67-sf__p">Not booked yet. Courier will collect {formatTakaBd(steadfastCodAmount)}.</p>
+                  )}
+                </section>
               )}
-            </section>
-
-            {/* Batch 39: profit — only with "View profit & costs". */}
-            {canSeeCosts && (
-              <OrderProfitBox
-                orderId={order.id}
-                version={`${order.status}:${order.updated_at}:${courierRow}`}
-                onMissingItems={setNoPriceItems}
-              />
-            )}
-
-            {/* Fix 1.38.1: everything that changes the order, at the very bottom. */}
-            <CarefulActionsCard actions={careful} />
+            </div>
           </div>
         </div>
       )}
