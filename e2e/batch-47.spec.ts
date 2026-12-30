@@ -61,7 +61,7 @@ test('Task 1: the delete confirm field keeps focus and takes typed digits while 
   await expect(page.getByTestId('admin-order-page')).toBeVisible({ timeout: 20_000 });
   // Fix 167: careful actions sit in a closed line.
   await page.getByTestId('careful-toggle').click();
-  await page.getByRole('button', { name: 'Delete…' }).click();
+  await page.getByTestId('careful-delete').click();
   const input = page.getByTestId('delete-orders-input');
   await expect(input).toBeVisible();
   await expect(input).toBeFocused();
@@ -76,8 +76,9 @@ test('Task 1: the delete confirm field keeps focus and takes typed digits while 
   await expect(input).toHaveValue(digits);
   await page.screenshot({ path: `${SHOTS}/01-delete-field-typed.png` });
   // Batch 61: exact — the order's own "Cancel…" (careful action) shows
-  // too while the newest live order can still be cancelled.
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  // too while the newest live order can still be cancelled (Fix 169: it
+  // has no "…" now), so the dialog's own button is the one tapped.
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
 });
 
 /* ------------------------------- Task 2: description keeps the keyboard */

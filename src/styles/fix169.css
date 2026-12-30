@@ -1,0 +1,111 @@
+/* Fix 169: the Edit order page (.e69, on top of New order's own styles in
+   fix166.css), the opened "Careful actions", and the order map on Home. */
+
+/* ------------------------------------------------------- Edit order */
+.e69-page .adm-fpage__actions { min-width:0; }
+/* New order was drawn just as wide (Fix 166), but an older rule that loads
+   later kept it at 1180px: both pages use the full width now. */
+.adm-fpage.nord-page.nord-page .adm-fpage__body { max-width:1760px; }
+.adm-fpage.e69-page .e69-date .own-date { display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:4px 8px; margin:0; }
+.adm-fpage.e69-page .e69-date .own-date .form-label { margin:0; font-size:12.5px; font-weight:600; color:var(--n-mut); }
+.adm-fpage.e69-page .e69-date .own-date .form-input { width:auto; height:38px; min-height:0; padding:0 10px; border:1px solid var(--n-edge); border-radius:11px; background:transparent; color:var(--n-ink); font-size:13px; font-weight:700; }
+:root[data-theme='dark'] .e69-date input { color-scheme:dark; }
+@media (prefers-color-scheme:dark) { :root:not([data-theme='light']) .e69-date input { color-scheme:dark; } }
+.adm-fpage.e69-page .e69-date .own-date .form-error { flex-basis:100%; margin:0; font-size:12px; text-align:right; }
+.n66.n66-order.e69 { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-items:start; }
+.n66.n66-order.e69 > * { min-width:0; }
+.n66.n66-order.e69 .n66-h + .nord-pair > .form-field { margin-top:0; }
+.n66.n66-order.e69 .form-hint { display:block; width:100%; text-align:left; margin:0; }
+.n66.n66-order.e69 .e69-src { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.n66.n66-order.e69 .e69-method { display:grid; grid-template-columns:1.7fr 1fr 1fr; gap:6px; }
+.n66.n66-order.e69 .nord-pair, .n66.n66-order.e69 .nord-trio { margin:0; }
+/* The section is the measured box, so the list around the lines can lose its
+   own frame too when the lines become cards. */
+.n66.n66-order.e69 .e69-items { background:none; border:0; padding:0; margin:0; container-type:inline-size; }
+.n66.n66-order.e69 .n66-its { container-type:normal; }
+.n66.n66-order.e69 .edit-order__search { margin:0; }
+.n66.n66-order.e69 .edit-order__items { gap:0; }
+.n66.n66-order.e69 .edit-order__stock { font-size:12px; font-weight:700; color:var(--n-red); }
+.n66.n66-order.e69 .nord-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+.n66.n66-order.e69 .nord-line__remove:disabled { opacity:.35; cursor:default; }
+.n66.n66-order.e69 .nord-kv { margin:0; }
+.n66.n66-order.e69 .nord-cod { margin:0; padding:0; border:0; background:none; }
+.n66.n66-order.e69 .nord-cod .nord-kv:first-child { padding-top:3px; }
+.n66.n66-order.e69 .nord-kv--total { padding-bottom:3px; }
+.n66.n66-order.e69 .e69-save { width:100%; margin-top:12px; }
+.n66.n66-order.e69 .f96-go:disabled { background:var(--n-line); color:var(--n-mut); cursor:default; }
+.e69-lead { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; }
+.e69-lead small { font-size:11.5px; font-weight:600; color:var(--n-mut); }
+.e69-lead b { font-size:20px; line-height:1.2; font-weight:800; color:var(--n-ink); }
+.e69-page .adm-fpage__dock-inner--lead .adm-fpage__dock-btn:not(:disabled) { background:var(--n-org); border-color:var(--n-org); }
+.e69-page .adm-fpage__dock-inner--lead .adm-fpage__dock-btn { min-height:46px; padding:0 22px; border-radius:13px; }
+@media (min-width:1024px) {
+  .n66.n66-order.e69 { grid-template-columns:minmax(0,1fr) 340px; grid-template-rows:auto 1fr; grid-template-areas:'cust pay' 'items pay'; gap:16px; }
+  .n66.n66-order.e69 .e69-cust { grid-area:cust; }
+  .n66.n66-order.e69 .e69-items { grid-area:items; }
+  .n66.n66-order.e69 .e69-pay { grid-area:pay; }
+}
+@media (min-width:1360px) {
+  .n66.n66-order.e69 { grid-template-columns:420px minmax(0,1fr) 360px; grid-template-rows:auto; grid-template-areas:'cust items pay'; }
+}
+@media (max-width:767px) {
+  .e69-page .adm-fpage__back > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .adm-fpage.e69-page .e69-date .own-date .form-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .adm-fpage.e69-page .e69-date .own-date .form-input { font-size:16px; padding:0 8px; }
+  .n66.n66-order.e69.f96-no { padding:0 0 24px; }
+  /* Three areas in one phone row cut the names: division and district
+     side by side, the thana under them. */
+  .n66.n66-order.e69 .nord-trio { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .n66.n66-order.e69 .nord-trio > :last-child { grid-column:1/-1; }
+  .n66.n66-order.e69 .nord-trio > .form-field + .form-field + .form-field { margin-top:0; }
+}
+
+/* --------------------------------------- Order page: Careful actions */
+.adm .n67 .adm-careful--bare{background:none;border:0;padding:0}
+.adm .n67 .adm-careful--bare>p{margin:0;font-size:12.5px;line-height:17px;color:var(--n-mut)}
+.adm .n67 .adm-careful--bare .adm-careful__list{margin:4px 0 0}
+.adm .n67 .adm-careful--bare .adm-careful__row{gap:14px;padding:12px 0;border-top:1px solid var(--n-line2)}
+.adm .n67 .adm-careful--bare .adm-careful__row:first-child{border-top:0}
+.adm .n67 .adm-careful--bare .adm-careful__row:last-child{padding-bottom:0}
+.adm .n67 .adm-careful--bare .adm-careful__name{font-size:14.5px;line-height:20px;font-weight:700;color:var(--n-ink)}
+.adm .n67 .adm-careful--bare .adm-careful__explain{font-size:12.5px;line-height:17px;color:var(--n-mut)}
+.adm .n67 .adm-careful--bare .adm-btn.adm-careful__btn{min-width:84px;height:38px;min-height:38px;padding:0 14px;justify-content:center;border:1px solid var(--n-fline);border-radius:12px;background:var(--n67-chip);color:var(--n-ink);font-size:13.5px;font-weight:700;white-space:nowrap}
+.adm .n67 .adm-careful--bare .adm-btn.adm-careful__btn--red{border-color:transparent;background:var(--n67-due);color:var(--n67-dueink)}
+/* ------------------------------------------ Home: Where your orders go */
+:root { --m69-off:#48453e; --m69-on:#6e9a86; --m69-first:#edbb5c; }
+:root[data-theme='light'] { --m69-off:#d8ccb2; --m69-on:#8fb49f; --m69-first:#ebb04a; }
+@media (prefers-color-scheme:light) {
+  :root:not([data-theme='dark']) { --m69-off:#d8ccb2; --m69-on:#8fb49f; --m69-first:#ebb04a; }
+}
+.n66 .m69 { padding:20px 18px 18px; }
+.m69-top { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.m69-top h2 { margin:0; font-size:14.5px; font-weight:800; color:var(--n-ink); }
+.m69-top span { font-size:12.5px; font-weight:600; color:var(--n-mut); white-space:nowrap; }
+.m69 > svg { display:block; width:88%; max-width:380px; margin:18px auto 14px; overflow:visible; }
+.m69 > svg path { fill:var(--m69-off); stroke:var(--n-card); stroke-width:1.2; stroke-linejoin:round; cursor:pointer; outline:none; transition:opacity .25s; -webkit-tap-highlight-color:transparent; }
+.m69 > svg path.m69-on { fill:var(--m69-on); }
+.m69 > svg path.m69-first { fill:var(--m69-first); }
+.m69 > svg.m69-has path { opacity:.45; }
+.m69 > svg.m69-has path.m69-pick { opacity:1; }
+.m69 > svg path:focus-visible { stroke:var(--n-ink); }
+.m69-line { display:flex; align-items:center; justify-content:center; gap:8px; margin:0; min-height:22px; font-size:15px; color:var(--n-ink); }
+.m69-line i { width:10px; height:10px; border-radius:50%; background:var(--m69-off); }
+.m69-line i.m69-on { background:var(--m69-on); }
+.m69-line i.m69-first { background:var(--m69-first); }
+.m69-line b { font-weight:700; }
+.m69-line span { font-weight:500; color:var(--n-mut); }
+.m69-miss { margin:14px 0 0; text-align:center; font-size:12.5px; color:var(--n-mut); }
+.m69-sheet ul { list-style:none; margin:0; padding:0; }
+.m69-hint, .m69-done { margin:0 0 8px; font-size:13px; line-height:1.45; color:var(--n-mut); }
+.m69-wait { display:grid; place-items:center; padding:28px 0; }
+.m69-sheet li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; align-items:center; padding:14px 0; border-top:1px solid var(--n-line); }
+.m69-who { min-width:0; }
+.m69-who b { display:block; font-size:14.5px; font-weight:700; overflow-wrap:anywhere; }
+.m69-who small { display:block; font-size:12px; color:var(--n-mut); }
+.n66 .m69-phone { display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:0 4px; border:0; background:none; font-size:14px; font-weight:700; cursor:pointer; }
+.m69-phone svg { width:16px; height:16px; color:var(--n-mut); }
+.m69-sheet select, .m69-sheet .n66-btn { min-height:42px; }
+.m69-sheet .n66-btn { justify-content:center; min-width:76px; }
+.m69-sheet .n66-btn:disabled { opacity:.45; cursor:default; }
+.m69-sheet li > .m69-who:has(+ select) { grid-column:1/-1; }
+@media (prefers-reduced-motion:reduce) { .m69 > svg path { transition:none; } }

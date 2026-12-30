@@ -54,6 +54,7 @@ export function PaymentSummaryRows({
   rowClass,
   strongClass,
   courierLabel = 'Courier collects (COD)',
+  hideZero = false,
 }: {
   plan: PaymentPlan;
   alreadyPaid?: number;
@@ -61,6 +62,9 @@ export function PaymentSummaryRows({
   strongClass: string;
   /** Fix 96: New order's summary says "Courier collects". */
   courierLabel?: string;
+  /** Fix 169: Edit order leaves out "Paid now" and "Due after delivery"
+   *  while they are ৳0. */
+  hideZero?: boolean;
 }) {
   return (
     <>
@@ -70,18 +74,22 @@ export function PaymentSummaryRows({
           <span>{formatTaka(alreadyPaid)}</span>
         </div>
       )}
-      <div className={rowClass}>
-        <span>Paid now</span>
-        <span data-testid="summary-paid-now">{formatTaka(plan.paidNow)}</span>
-      </div>
+      {(!hideZero || plan.paidNow > 0) && (
+        <div className={rowClass}>
+          <span>Paid now</span>
+          <span data-testid="summary-paid-now">{formatTaka(plan.paidNow)}</span>
+        </div>
+      )}
       <div className={rowClass}>
         <span>{courierLabel}</span>
         <span data-testid="summary-courier">{formatTaka(plan.courierCollects)}</span>
       </div>
-      <div className={`${rowClass} ${strongClass}`}>
-        <span>Due after delivery</span>
-        <span data-testid="summary-due">{formatTaka(plan.dueAfterDelivery)}</span>
-      </div>
+      {(!hideZero || plan.dueAfterDelivery > 0) && (
+        <div className={`${rowClass} ${strongClass}`}>
+          <span>Due after delivery</span>
+          <span data-testid="summary-due">{formatTaka(plan.dueAfterDelivery)}</span>
+        </div>
+      )}
     </>
   );
 }

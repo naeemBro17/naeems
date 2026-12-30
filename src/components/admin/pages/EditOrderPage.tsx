@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminFormPage } from '../AdminFormPage';
-import { EditOrderForm } from '../EditOrderForm';
+import { EditOrderForm, type EditOrderState } from '../EditOrderForm';
 import { useAuth } from '../../../contexts/AuthContext';
 import { fetchAdminOrderDetail, fetchOrderIdByNumber } from '../../../lib/adminData';
 import { fetchOrderPayments, type OrderPayment } from '../../../lib/payments';
+import { formatTaka } from '../../../lib/format';
+import { itemsWord } from '../../../lib/newOrderLook';
 import type { OrderWithDetails } from '../../../types';
 
 const FORM_ID = 'edit-order-form';
@@ -21,8 +23,10 @@ export function EditOrderPage({ orderNumber, onBack, onDone }: EditOrderPageProp
   const [order, setOrder] = useState<OrderWithDetails | null>(null);
   const [payments, setPayments] = useState<OrderPayment[] | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
-  const [state, setState] = useState({ canSave: false, isSaving: false });
-  const onState = useCallback((next: { canSave: boolean; isSaving: boolean }) => setState(next), []);
+  const [state, setState] = useState<EditOrderState>({ canSave: false, isSaving: false, total: null, items: 0 });
+  const onState = useCallback((next: EditOrderState) => setState(next), []);
+  // Fix 169: the order date sits in the top bar; the form draws it there.
+  const [dateSlot, setDateSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -45,6 +49,17 @@ export function EditOrderPage({ orderNumber, onBack, onDone }: EditOrderPageProp
       backLabel="Back to the order"
       onBack={onBack}
       testId="edit-order-page"
+      className="nord-page e69-page"
+      headerExtra={<span className="e69-date" ref={setDateSlot} />}
+      headerPrimary={false}
+      dockLead={
+        state.total !== null ? (
+          <div className="e69-lead" data-testid="edit-order-dock">
+            <small>New total · {itemsWord(state.items)}</small>
+            <b>{formatTaka(state.total)}</b>
+          </div>
+        ) : undefined
+      }
       primary={
         order ? { label: 'Save changes', formId: FORM_ID, disabled: !state.canSave, busy: state.isSaving } : undefined
       }
@@ -61,6 +76,7 @@ export function EditOrderPage({ orderNumber, onBack, onDone }: EditOrderPageProp
           isAdmin={isAdmin === true}
           formId={FORM_ID}
           onState={onState}
+          dateSlot={dateSlot}
           payments={payments}
           canAddPayment={can('change_order_status')}
           onUnchanged={() => onDone(order.id, order.order_number)}
