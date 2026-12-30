@@ -28,6 +28,7 @@ import { cardImage } from '../../lib/productImages';
 import { formatTaka } from '../../lib/format';
 import { computePromoDiscount, findValidPromoCode } from '../../lib/promoCodes';
 import { placeOrder } from '../../lib/orders';
+import { guestCheckoutOn } from '../../lib/guestCheckout';
 import { isStockError } from '../../lib/cartStock';
 import { StockNotice } from '../../components/checkout/StockNotice';
 import { useCartStockCheck } from '../../hooks/useCartStockCheck';
@@ -325,6 +326,7 @@ export function OrderSummaryPage() {
       bkashSender: wallet ? bkashSender.trim() : undefined,
       promoCode: promo?.code ?? null,
       storeWallet: fromStore,
+      guestAllowed: guestCheckoutOn(settings),
     });
 
     // Batch 81: a bundle ended in the moment between the check and the order.
@@ -367,6 +369,7 @@ export function OrderSummaryPage() {
         ? { total: result.saved.total, advanceDiscount: result.saved.advanceDiscount, storeWallet: result.saved.storeWallet }
         : null,
       buysLater: result.buysLater,
+      guest: result.guest,
     });
     resetAfterOrder();
     navigate('/checkout/success');

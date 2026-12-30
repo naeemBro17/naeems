@@ -22,6 +22,7 @@ import { AnalyticsTracker } from './components/shared/AnalyticsTracker';
 import { ProtectedRoute } from './components/shared/ProtectedRoute';
 import { ShopDownGate } from './components/shared/ShopDown';
 import { InAppBrowserBar } from './components/shared/InAppBrowserBar';
+import { GuestOrderClaim } from './components/shared/GuestOrderClaim';
 import { PageTransition } from './components/shared/PageTransition';
 import { ResumeLocation } from './components/shared/ResumeLocation';
 import { ViewerPage } from './pages/ViewerPage';
@@ -168,6 +169,8 @@ export default function App() {
                   <ShopDownGate>
                     <AnalyticsTracker />
                     <LoginReturnTracker />
+                    {/* Fix 170: a visitor's orders join the account on login. */}
+                    <GuestOrderClaim />
                     {/* Batch 52 Part 4: only inside Facebook / Messenger / Instagram. */}
                     <InAppBrowserBar />
                     <PageTransition>

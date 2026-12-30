@@ -4,6 +4,7 @@ import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, select, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
+import { mockGuestCheckoutOff } from './helpers/guestCheckout';
 
 // Batch 52: "Share as a combo", real links (Open in new tab), leaving
 // Facebook's in-app browser, link previews.
@@ -536,6 +537,8 @@ for (const theme of ['light', 'dark'] as const) {
     test.setTimeout(120_000);
     const page = await inAppPage(browser, IPHONE_FB, theme);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    // Fix 170: these are the bar's words while ordering needs login.
+    await mockGuestCheckoutOff(page);
     await page.goto('/shop');
     const bar = page.getByTestId('inapp-bar');
     await expect(bar).toContainText('For Google login and faster checkout, open this page in Safari.', { timeout: 30_000 });

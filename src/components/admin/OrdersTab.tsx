@@ -601,6 +601,11 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
         ) : (
           <span>{ORDER_SOURCE_LABELS[order.source]}</span>
         )}
+        {order.source === 'web' && !order.customer_id && (
+          <span className="status-badge status-badge--neutral" data-testid="order-guest-tag">
+            Guest
+          </span>
+        )}
         {printedAt?.has(order.id) && <PrintedMark />}
       </>
     );

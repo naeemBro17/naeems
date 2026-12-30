@@ -18,6 +18,7 @@ import type { CartItem } from '../../features/checkout/types';
 import { CartBundleCard } from '../checkout/CartBundleCard';
 import { useCartBundleLimits } from '../../hooks/useCartBundleLimits';
 import { bundlePieces, bundleProblemText } from '../../lib/cartBundles';
+import { DeliveryFeeLine } from '../shared/DeliveryFeeLine';
 
 /** Pages that never show the side cart: the cart and checkout themselves,
  *  the customer's account pages and the admin. */
@@ -522,6 +523,7 @@ function SideCartPanel({ pathname }: { pathname: string }) {
                 </span>
                 <b data-testid="side-cart-total">{formatTaka(subtotal)}</b>
               </div>
+              <DeliveryFeeLine className="dfee--side" />
               <div className="b70-btns">
                 <ActionLink to="/cart" className="b70-vc" onOpen={() => navigate('/cart')} data-testid="side-cart-view">
                   View cart

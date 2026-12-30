@@ -36,6 +36,10 @@ import { PlacedScene } from '../../components/checkout/PlacedScene';
 import '../../styles/checkoutFinish.css';
 import '../../styles/batch69.css';
 import { bundlePieces } from '../../lib/cartBundles';
+import { useAuth } from '../../contexts/AuthContext';
+import { GoogleSignInButton } from '../../components/shared/GoogleSignInButton';
+import { currentInApp } from '../../lib/inAppBrowser';
+import '../../styles/fix170.css';
 
 /** Names longer than this use the smaller hero size. */
 const LONG_NAME = 16;
@@ -133,6 +137,8 @@ export function OrderSuccessPage() {
   const [isMakingInvoice, setIsMakingInvoice] = useState(false);
   const [invoiceError, setInvoiceError] = useState(false);
   const navigate = useNavigate();
+  const { session, signInWithGoogle } = useAuth();
+  const [loginError, setLoginError] = useState<string | null>(null);
   // Decided once, on arrival: play only straight after "Place order".
   const [play] = useState(() => Boolean(lastOrder && !lastOrder.celebrated && !prefersReducedMotion()));
   const [soundOn, setSoundOn] = useState(isPlacedSoundOn);
@@ -203,6 +209,16 @@ export function OrderSuccessPage() {
   // not (paid in advance, or the wallet). Cash on Delivery is already
   // "Pay on delivery".
   const showPayment = paidInAdvance || fromStore > 0;
+
+  // Fix 170: without login there is no order page to open yet.
+  const guest = lastOrder.guest === true && !session;
+  // Google refuses logins inside Facebook / Messenger / Instagram.
+  const canLogIn = guest && !currentInApp().inApp;
+  const handleKeepOrder = async () => {
+    setLoginError(null);
+    const { error } = await signInWithGoogle(`${window.location.origin}/checkout/success`);
+    if (error) setLoginError(error);
+  };
 
   // Batch 37: the same A4 invoice the shop prints (the customer's copy).
   const handleDownloadInvoice = async () => {
@@ -312,14 +328,16 @@ export function OrderSuccessPage() {
 
         <div className="cf-acts cf-fu" style={fadeUp('.68s')}>
           {/* Batch 70: four equal buttons, two by two. */}
-          <div className={`b70-acts${helpHref ? '' : ' b70-acts--no-help'}`} data-testid="placed-actions">
+          <div className={`b70-acts${helpHref ? '' : ' b70-acts--no-help'}${guest ? ' b70-acts--guest' : ''}`} data-testid="placed-actions">
             <ActionLink to="/shop" className="b69-keep" onOpen={() => navigate('/shop')}>
               <ShopIcon />
               Keep shopping
             </ActionLink>
-            <ActionLink to={`/orders/${lastOrder.orderId}`} className="button button--primary button--full" onOpen={() => navigate(`/orders/${lastOrder.orderId}`)}>
-              View my order
-            </ActionLink>
+            {!guest && (
+              <ActionLink to={`/orders/${lastOrder.orderId}`} className="button button--primary button--full" onOpen={() => navigate(`/orders/${lastOrder.orderId}`)}>
+                View my order
+              </ActionLink>
+            )}
             <button type="button" className="cf-ghost" onClick={() => void handleDownloadInvoice()} disabled={isMakingInvoice}>
               {isMakingInvoice ? <span className="spinner" aria-hidden="true" /> : <DownloadIcon />}
               Invoice
@@ -337,6 +355,18 @@ export function OrderSuccessPage() {
               </button>
             )}
           </div>
+          {canLogIn && (
+            <section className="g170-keep" data-testid="guest-keep">
+              <b>Keep this order in your account</b>
+              <span>See every order in one place.</span>
+              <GoogleSignInButton label="Continue with Google" onClick={() => void handleKeepOrder()} />
+              {loginError && (
+                <p className="form-error" role="alert">
+                  {loginError}
+                </p>
+              )}
+            </section>
+          )}
           {invoiceError && (
             <p className="form-error cf-invoice-error" role="alert">
               Could not make the invoice. Check your connection and try again.

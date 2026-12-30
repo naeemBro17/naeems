@@ -47,6 +47,7 @@ import { richTextToPlain } from '../lib/richTextPlain';
 import { useProductTexts } from '../hooks/useProductTexts';
 import type { ProductTexts } from '../lib/productDetails';
 import type { Product, ProductListItem, ProductVariant, VariantOption } from '../types';
+import { DeliveryFeeLine } from '../components/shared/DeliveryFeeLine';
 
 /** The URL query param a shared variant link uses, e.g. /product/x?variant=<id>. */
 const VARIANT_PARAM = 'variant';
@@ -694,6 +695,7 @@ function DetailContent({
               <span>{siteText(settings, 'text_trust_cod')}</span>
             </li>
           </ul>
+          <DeliveryFeeLine />
           {noteText !== '' && (
             <p className="pdp-note f721-note" data-testid="product-note">
               <svg

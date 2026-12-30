@@ -133,6 +133,8 @@ interface CheckoutStateValue {
     saved: { total: number; advanceDiscount: number; storeWallet?: number } | null;
     /** Batch 51: something in it is bought after the order. */
     buysLater: boolean;
+    /** Fix 170: placed without login. */
+    guest?: boolean;
   }) => OrderSnapshot;
   /** Empties the live cart and resets zone/address/promo for a fresh visit.
    *  Leaves lastOrder in place so OrderSuccessPage keeps its snapshot. */
@@ -300,6 +302,7 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
       advanceRule: OrderSnapshot['advanceRule'];
       saved: { total: number; advanceDiscount: number; storeWallet?: number } | null;
       buysLater: boolean;
+      guest?: boolean;
     }): OrderSnapshot => {
       // The saved amounts win: the database works the discount out itself.
       const advanceDiscount = result.saved ? result.saved.advanceDiscount : result.advanceDiscount;
@@ -320,6 +323,7 @@ export function CheckoutStateProvider({ children }: { children: ReactNode }) {
         advanceDiscount,
         advanceRule: advanceDiscount > 0 ? result.advanceRule : null,
         buysLater: result.buysLater,
+        guest: result.guest === true,
         storeWallet: result.saved?.storeWallet ?? 0,
         celebrated: false,
       };
