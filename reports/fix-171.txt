@@ -1,0 +1,110 @@
+FIX 171 - ADMIN PAGES OPEN AT ONCE, SMALL REOPEN BUTTON, NO BLUE RING ON ORDER SEARCH
+Version 1.171.0 · branch feature/fix-171-speed · 31 Dec 2026
+Pull request: https://github.com/naeemBro17/naeems/pull/167 (not merged)
+
+This branch starts from the newest main (1.170.0, with Fix 170 merged).
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+All the code came from your file, taken out with the script (nothing was
+typed again by hand into the project). The prompt file itself was not on
+this computer, so I saved the code part of the message you pasted into a
+scratch file and ran the script on that. The changes went in cleanly. I
+did not redesign or change any of your code. The two files with Windows
+line endings were put back to Windows line endings.
+
+A. Order, customer and Inventory pages open at once. The second time you
+open one of them (while the app stays open), it shows what it showed last
+straight away and fetches the fresh copy behind it. While it is still
+showing the old copy, an order page says "Updating…" and nothing on it
+can be pressed (the pen and the orange button are off too); the same
+"nothing can be pressed" rule holds on the customer page. This stops you
+acting on old numbers. The copies are kept only in memory: they are gone
+when the app is closed, and removed when you sign out.
+
+B. Orders list reads ahead. A moment after the Orders list opens, the
+newest 10 orders are read one after another in the background, so the
+first tap on one of them opens at once.
+
+C. Tap feedback. In the admin, rows and buttons dim slightly while your
+finger is on them, so you can see the tap was felt.
+
+D. Cancelled order. The big "Reopen" card is gone. The summary card at
+the top now has one quiet line, "Cancelled <date> by <name>", with a
+small plain "Reopen" button beside it. It opens the same confirm sheet
+and does the same thing as before.
+
+E. Orders search box. The blue rectangle inside the search box when you
+tap it is gone. Someone using a keyboard still gets the ring around the
+whole rounded box.
+
+F. One test updated. The browser test for the order page counted one
+orange button on a cancelled order (the old "Reopen order"). Now that
+Reopen is a plain button, the test expects no orange button there. This
+matches what you asked for.
+
+Checks:
+- Build: passed, zero errors.
+- Unit tests: 1,502 of 1,502 passed.
+- Browser test e2e/fix-167.spec.ts (the only browser test file this fix
+  touches; it uses stand-in data and cannot write to the live shop):
+  14 of 15 passed, including the cancelled-order one. The 15th, the Orders
+  list day groups, failed twice because of the clock, not because of this
+  fix: see section 4. Re-run alone at 3:02 am: passed. So all 15 pass.
+- No full browser run, as the prompt asked.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+None needed. No database change.
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+Nothing left out. Not tried on the live shop or a real phone.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- The Orders list test in e2e/fix-167.spec.ts only passes after 3:00 am
+  Dhaka time. Its stand-in orders are dated "1 day and 2 hours ago",
+  "2 days and 3 hours ago" and so on. Between midnight and 3:00 am those
+  fall on the day before the one the test expects ("29 Dec" instead of
+  "Yesterday"). I ran it at about 1:55 am and 2:07 am and it failed for
+  exactly that reason both times. It is a test problem, not a shop
+  problem. I did not fix it (out of scope); the fix is small: build those
+  dates from noon of the day instead of from "now".
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+None of my own; the design came with the prompt. The only choice I made
+was to update the one test that expected the old orange Reopen button.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+
+- Read-ahead and Supabase usage (small). Reading 10 orders ahead each
+  time the Orders list opens adds some downloads from Supabase. Orders
+  already kept are not read again while the app is open, so it is
+  modest, but it is worth a look at Supabase Usage -> Egress over the
+  next week.
+
+======================================================================
+WHAT NAEEM MUST DO
+======================================================================
+
+1. Merge the pull request.
+2. On your phone, open an order, a customer and Inventory twice each.
+   The second time each should appear at once. On the order, the pen and
+   the orange button should come on a moment later, when "Updating…"
+   disappears.
+3. Open a cancelled order and check the small "Reopen" button in the top
+   card opens the confirm sheet (press "Keep cancelled" to leave it).

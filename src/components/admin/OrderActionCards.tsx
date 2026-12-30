@@ -383,27 +383,24 @@ interface ReopenCardProps {
   onReopen: () => void;
 }
 
-/** Fix (1.38.1): a cancelled order can be put back (e.g. cancelled by mistake). */
+/** Fix (1.38.1): a cancelled order can be put back (e.g. cancelled by mistake).
+ *  Fix 171: one quiet line inside the summary card, not a card of its own. */
 export function ReopenCard({ cancelledAt, cancelledBy, canReopen, onReopen }: ReopenCardProps) {
   return (
-    <section className="adm-ocard adm-oreopen" aria-label="Cancelled" data-testid="reopen-card">
-      <span className="track-pill track-pill--red">Cancelled</span>
-      <p className="adm-ocard__muted">
+    <div className="n67-reopen" aria-label="Cancelled" data-testid="reopen-card">
+      <span className="n67-reopen__text">
         Cancelled{cancelledAt ? ` ${formatDhakaDateTime(cancelledAt)}` : ''}
         {cancelledBy ? ` by ${cancelledBy}` : ''}
-      </p>
+      </span>
       {canReopen && (
-        <>
-          <button type="button" className="adm-btn adm-btn--primary adm-oreopen__btn" onClick={onReopen} data-testid="reopen-order">
-            <Svg>
-              <path d="M3 12a9 9 0 109-9 9.5 9.5 0 00-6.5 2.7L3 8" />
-              <path d="M3 3v5h5" />
-            </Svg>
-            Reopen order
-          </button>
-          <p className="adm-ocard__muted">Puts it back to the status it had before and takes the stock again.</p>
-        </>
+        <button type="button" className="n67-reopen__btn" onClick={onReopen} data-testid="reopen-order">
+          <Svg>
+            <path d="M3 12a9 9 0 109-9 9.5 9.5 0 00-6.5 2.7L3 8" />
+            <path d="M3 3v5h5" />
+          </Svg>
+          Reopen
+        </button>
       )}
-    </section>
+    </div>
   );
 }

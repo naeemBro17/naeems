@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { dhakaToday, fetchLots, fetchMissingBuyingPrices, fetchShortfalls, lotTotals } from '../../../lib/inventory/api';
 import { fetchSummary } from '../../../lib/money/api';
@@ -27,6 +27,7 @@ import { AdminIcon } from '../ui/AdminIcon';
 import { formatLotDate } from './invFormat';
 import '../../../styles/adminInventory.css';
 import '../../../styles/fix95-lot.css';
+import { useScreenCopy } from '../../../hooks/useScreenCopy';
 import { savePageScrollNow, usePersistedState, useRememberPageScroll } from '../../../hooks/useRememberPlace';
 
 /**
@@ -81,13 +82,16 @@ function count(n: number): string {
  */
 function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNav>['open']; lotHref: ReturnType<typeof useInvNav>['href'] }) {
   const { settings, products } = useProducts();
-  const { isAdmin } = useAuth();
-  const [lots, setLots] = useState<LoadState<LotSummary[]> | null>(null);
-  const [stockValue, setStockValue] = useState<number | null>(null);
-  const [owedTotal, setOwedTotal] = useState<number | null>(null);
-  const [owedByLot, setOwedByLot] = useState<Map<string, number> | null>(null);
-  const [openShortfalls, setOpenShortfalls] = useState<number | null>(null);
-  const [missingPrices, setMissingPrices] = useState<number | null>(null);
+  const { isAdmin, session } = useAuth();
+  // Fix 171: the lots and numbers shown last time appear at once, then the
+  // fresh ones replace them (this screen only shows and links).
+  const copy = session ? `inventory:${session.user.id}` : null;
+  const [lots, setLots] = useScreenCopy<LoadState<LotSummary[]> | null>(copy && `${copy}:lots`, null);
+  const [stockValue, setStockValue] = useScreenCopy<number | null>(copy && `${copy}:value`, null);
+  const [owedTotal, setOwedTotal] = useScreenCopy<number | null>(copy && `${copy}:owed`, null);
+  const [owedByLot, setOwedByLot] = useScreenCopy<Map<string, number> | null>(copy && `${copy}:owed-by-lot`, null);
+  const [openShortfalls, setOpenShortfalls] = useScreenCopy<number | null>(copy && `${copy}:shortfalls`, null);
+  const [missingPrices, setMissingPrices] = useScreenCopy<number | null>(copy && `${copy}:prices`, null);
   // Fix 96 Part D: the filter, the search and the scroll are remembered
   // (Back from a lot finds the list where it was).
   const [filter, setFilter] = usePersistedState<LotFilter>('inventory.lots.filter', 'all');
@@ -124,7 +128,7 @@ function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNa
     return () => {
       alive = false;
     };
-  }, [isAdmin]);
+  }, [isAdmin, setLots, setStockValue, setOwedTotal, setOwedByLot, setOpenShortfalls, setMissingPrices]);
 
   const list = useMemo(() => (lots?.kind === 'ready' ? lots.data : []), [lots]);
   const modeOn = settings.inventory_mode === 'true';

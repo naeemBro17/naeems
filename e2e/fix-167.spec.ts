@@ -568,7 +568,7 @@ interface PageState {
   events?: { text: string; at: string }[];
   history?: Row[];
   /** The one orange button expected (null = none). */
-  orange: 'Confirm order' | 'Book with Steadfast' | 'Add payment' | 'Reopen order' | null;
+  orange: 'Confirm order' | 'Book with Steadfast' | 'Add payment' | null;
 }
 
 function pageStates(): PageState[] {
@@ -633,7 +633,8 @@ function pageStates(): PageState[] {
       { id: uid(), order_id: cancelled.id, old_status: null, new_status: 'pending', changed_by: null, changed_by_username: 'naeem', changed_at: ago(0, 3), note: null },
       { id: uid(), order_id: cancelled.id, old_status: 'pending', new_status: 'cancelled', changed_by: null, changed_by_username: 'naeem', changed_at: ago(0, 2), note: null },
     ],
-    orange: 'Reopen order',
+    // Fix 171: Reopen is a small plain button in the summary card.
+    orange: null,
   });
   states.push({ name: 'returned', order: base(30, { status: 'returned', return_delivery_paid: 80, steadfast_consignment_id: '000000030', steadfast_status: 'cancelled' }), orange: null });
   states.push({ name: 'kaarbar', order: base(31, { status: 'delivered', source: 'kaarbar', address_line: '', thana: '', district: '', division: '', admin_note: 'Sample old bill note\nsecond line' }), orange: 'Add payment' });
