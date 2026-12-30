@@ -1,6 +1,6 @@
 FIX 170 - ORDER WITHOUT LOGIN, AND THE DELIVERY CHARGE SHOWN BEFORE CHECKOUT
 Version 1.170.0 · branch feature/fix-170-guest-checkout · 31 Dec 2026
-Pull request: PR_LINK (not merged)
+Pull request: https://github.com/naeemBro17/naeems/pull/166 (not merged)
 
 This branch starts from the newest main (1.169.0, with Fix 169 merged).
 
@@ -448,7 +448,7 @@ My own choices were only about checking:
 8. WHAT NAEEM MUST DO
 ======================================================================
 
-1. Merge the pull request: PR_LINK
+1. Merge the pull request: https://github.com/naeemBro17/naeems/pull/166
 
 2. Run the SQL of section 2 in Supabase (SQL Editor, paste all of it,
    press Run; it should say "Fix 170 update done"). Until then the shop
