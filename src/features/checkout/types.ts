@@ -123,6 +123,8 @@ export interface OrderSnapshot {
   /** True once the Order placed animation has played (a reload shows the
    *  final state without playing it again). */
   celebrated?: boolean;
+  /** Fix 170: placed without login. */
+  guest?: boolean;
   /** Batch 51: something in it was not covered by stock when it was
    *  placed (the "Arriving …" line uses the slower time). */
   buysLater?: boolean;

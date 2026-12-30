@@ -271,6 +271,7 @@ function rowsToSettings(rows: { key: string; value: string | null }[]): AppSetti
     banner_slides: parseBannerSlides(map.get(BANNER_SLIDES_KEY) ?? ''),
     // Batch 68: optional (string | null), so it is read here, not with the text keys.
     account_intro_image: map.get('account_intro_image') ?? '',
+    guest_checkout: map.get('guest_checkout') ?? '',
     // Batch 71: the new Home's lists and switches (missing = defaults).
     home_tips: map.get('home_tips') ?? '',
     home_show_skin_types: map.get('home_show_skin_types') ?? '',

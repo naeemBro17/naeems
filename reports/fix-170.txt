@@ -1,0 +1,461 @@
+FIX 170 - ORDER WITHOUT LOGIN, AND THE DELIVERY CHARGE SHOWN BEFORE CHECKOUT
+Version 1.170.0 · branch feature/fix-170-guest-checkout · 31 Dec 2026
+Pull request: https://github.com/naeemBro17/naeems/pull/166 (not merged)
+
+This branch starts from the newest main (1.169.0, with Fix 169 merged).
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+All the code came from your file, taken out with the script (nothing was
+typed again). The changes went in cleanly. Migration number 103 was free,
+so the file is supabase/migration-103-fix170-guest-checkout.sql (plus an
+"-undo" file that takes it out again). I did not redesign or change any
+of your code.
+
+A. Delivery charge before checkout. The product page, the Added to cart
+panel and the cart page now say "Delivery ৳70 in Dhaka, ৳130 outside".
+The amounts come from your Settings, so if you change them there, this
+line changes too. When the cart already has free delivery, the line is
+not shown.
+
+B. Order without login. Checkout goes straight to the delivery step, no
+login sheet. A visitor (not logged in) sees a shorter form: one "Your
+area" search instead of Division, District and Thana. Picking a found
+area fills in its district by itself. If they type an area that is not
+in the list, the form then asks for the district. There is no "Save this
+address as", the button says "Continue", and a "Log in" link sits at the
+top right for anyone who wants it. Customers who are logged in see the
+form exactly as before.
+
+C. After the order. A visitor sees "Keep this order in your account"
+with Continue with Google. "View my order" is not shown to them (there
+is no order page without an account). The browser keeps a secret key for
+each order. After the customer logs in, the order joins their account.
+The database stores only a scrambled copy of the key ("hash"), and a
+phone number alone never gives anyone an order. Inside Facebook,
+Messenger or Instagram the Google button is hidden, because Google
+refuses logins there.
+
+D. Admin Orders list: a grey "Guest" tag on a website order that has no
+account.
+
+E. Database (migration-103). place_guest_order() is the only door for a
+visitor. It has limits: 3 orders a day per phone, 10 a day per internet
+connection, 40 an hour for the whole shop, 30 items per order.
+claim_guest_orders() adds an order to an account. place_order_core()
+gets one small change to its login check. Prices, stock, campaigns,
+promo codes, payment and profit work exactly as before. A switch,
+app_settings 'guest_checkout', turns the whole thing on or off. Until you
+run the SQL, the shop behaves exactly as it does today (login first).
+
+F. The database part was tested on the live database, with nothing
+kept. I ran the migration twice, then 37 checks, all inside one
+transaction that ended with ROLLBACK (everything undone). All 37
+passed:
+  - A visitor placed a guest order for a made-up test product. Stock
+    went down by 1 as usual, the unit was taken from the lot (Inventory
+    mode is On), and the order line got its stored cost.
+  - A visitor could NOT call place_order, place_order_core (not even by
+    setting the special flag by hand) or claim_guest_orders, and could
+    NOT read orders or guest_orders. All were refused with "permission
+    denied".
+  - 31 items in one guest order were refused.
+  - The same phone placed its 1st, 2nd and 3rd orders (the 3rd typed as
+    "+880 1799-990170"). The 4th was refused. Another phone could still
+    order.
+  - Claiming after login: a wrong key, another order's key and no key
+    all claimed nothing. The right key claimed the order once. A second
+    try claimed nothing. The customer then saw that one order only.
+  - A logged-in customer's place_order still worked, and was not marked
+    as a guest order.
+  - A logged-in user could not use place_guest_order or read
+    guest_orders.
+  - With guest_checkout = 'off', a visitor was refused ("Please sign in
+    to place your order.").
+  - Afterwards I checked the live database: no guest_orders table, no
+    new functions, no switch, place_order_core unchanged, no test
+    product, supplier or order left.
+
+G. Two older browser tests (batch-24 and batch-52) check the login
+sheet and the old wording of the Facebook bar. Once you run the SQL,
+the shop would show something different, and those tests would fail
+for the wrong reason. Now they pretend guest ordering is switched off
+(a small shared helper, e2e/helpers/guestCheckout.ts). They still check
+exactly what they checked before.
+
+H. A new test, e2e/fix-170-screens.spec.ts, walks the visitor's path at
+390px (phone width) in light and dark: cart, delivery step, area
+search, filled form, summary, Order placed. It pretends the switch is
+on and answers place_guest_order itself. Nothing is ordered: a real
+place_order call would fail the test. I looked at all the pictures (see
+section 7).
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+Run this AFTER merging the pull request. It is safe to run more than
+once. Until you run it, the shop works exactly as before (login first).
+Paste ALL of it into the SQL Editor and press Run. At the end it should
+say "Fix 170 update done".
+
+----------------------------------------------------------------------
+-- Fix 170: order without logging in, and add that order to an account later.
+-- Safe to run more than once. Run the whole file.
+--
+-- What it does:
+--   1. guest_orders: which orders were placed without login (staff cannot
+--      read or write it from the app; only the two functions below use it).
+--   2. place_order_core() learns one exception: a call from
+--      place_guest_order() may have no signed-in user. Nothing else in it
+--      changes (price, stock, campaigns, promo are checked as before).
+--   3. place_guest_order(): the only door for a visitor, with limits.
+--   4. claim_guest_orders(): after login, the same phone/browser can add its
+--      own order to the account, using a secret key only that browser has.
+--   5. Switch: app_settings 'guest_checkout' = 'on'. To turn it off later:
+--      UPDATE app_settings SET value = 'off' WHERE key = 'guest_checkout';
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS guest_orders (
+  order_id    uuid PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+  token_hash  text NOT NULL,
+  phone_key   text NOT NULL,
+  ip_hash     text,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  claimed_by  uuid,
+  claimed_at  timestamptz
+);
+CREATE INDEX IF NOT EXISTS guest_orders_phone_idx ON guest_orders (phone_key, created_at);
+CREATE INDEX IF NOT EXISTS guest_orders_time_idx ON guest_orders (created_at);
+ALTER TABLE guest_orders ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE guest_orders FROM PUBLIC, anon, authenticated;
+
+DO $patch$
+DECLARE
+  v_def text;
+  v_new text;
+  v_count int;
+BEGIN
+  SELECT count(*) INTO v_count FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public' AND p.proname = 'place_order_core';
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Fix 170 stopped: expected one place_order_core, found %. Nothing was changed.', v_count;
+  END IF;
+  SELECT pg_get_functiondef(p.oid) INTO v_def FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public' AND p.proname = 'place_order_core';
+  IF position('app.guest_order' IN v_def) > 0 THEN
+    RETURN;
+  END IF;
+  v_new := regexp_replace(
+    v_def,
+    'IF\s+v_uid\s+IS\s+NULL\s+THEN',
+    'IF v_uid IS NULL AND COALESCE(current_setting(''app.guest_order'', true), '''') <> ''on'' THEN'
+  );
+  IF v_new = v_def THEN
+    RAISE EXCEPTION 'Fix 170 stopped: the login check was not found in place_order_core. Nothing was changed.';
+  END IF;
+  EXECUTE v_new;
+END
+$patch$;
+
+-- The core stays closed: only the wrapper functions may call it.
+DO $lock$
+DECLARE
+  v_sig text;
+BEGIN
+  SELECT p.oid::regprocedure::text INTO v_sig FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public' AND p.proname = 'place_order_core';
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', v_sig);
+END
+$lock$;
+
+CREATE OR REPLACE FUNCTION place_guest_order(
+  p_items          jsonb,
+  p_full_name      text,
+  p_phone          text,
+  p_division       text,
+  p_district       text,
+  p_thana          text,
+  p_address_line   text,
+  p_delivery_zone  text,
+  p_payment_method text,
+  p_bkash_trx_id   text DEFAULT NULL,
+  p_bkash_sender   text DEFAULT NULL,
+  p_promo_code     text DEFAULT NULL,
+  p_customer_note  text DEFAULT NULL
+)
+RETURNS TABLE (order_id uuid, order_number text, total numeric, discount numeric, advance_discount numeric, claim_token text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_phone   text := bd_phone_key(p_phone);
+  v_pieces  numeric;
+  v_headers json;
+  v_ip      text;
+  v_ip_hash text;
+  v_token   text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  v_row     record;
+BEGIN
+  IF auth.uid() IS NOT NULL THEN
+    RAISE EXCEPTION 'You are signed in. Please refresh the page and place the order again.';
+  END IF;
+  IF COALESCE((SELECT s.value FROM app_settings s WHERE s.key = 'guest_checkout'), 'off') <> 'on' THEN
+    RAISE EXCEPTION 'Please sign in to place your order.';
+  END IF;
+  IF v_phone IS NULL OR v_phone !~ '^01[0-9]{9}$' THEN
+    RAISE EXCEPTION 'A valid Bangladesh mobile number is required (01XXXXXXXXX).';
+  END IF;
+  IF length(COALESCE(p_full_name, '')) > 100 OR length(COALESCE(p_address_line, '')) > 500
+     OR length(COALESCE(p_thana, '')) > 100 OR length(COALESCE(p_district, '')) > 100
+     OR length(COALESCE(p_division, '')) > 100 OR length(COALESCE(p_customer_note, '')) > 500
+     OR length(COALESCE(p_bkash_trx_id, '')) > 60 OR length(COALESCE(p_bkash_sender, '')) > 30 THEN
+    RAISE EXCEPTION 'Invalid details. Please shorten the text and try again.';
+  END IF;
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) > 50 THEN
+    RAISE EXCEPTION 'Invalid cart. Please check your cart and try again.';
+  END IF;
+  SELECT COALESCE(sum(abs((e->>'quantity')::numeric)), 0) INTO v_pieces FROM jsonb_array_elements(p_items) e;
+  IF v_pieces > 30 THEN
+    RAISE EXCEPTION 'Limit 30 items per order. For more, please message us on WhatsApp.';
+  END IF;
+
+  -- One guest order at a time, so the counts below are exact.
+  PERFORM pg_advisory_xact_lock(hashtext('guest_order'));
+
+  IF (SELECT count(*) FROM guest_orders g WHERE g.phone_key = v_phone AND g.created_at > now() - interval '24 hours') >= 3 THEN
+    RAISE EXCEPTION 'Order limit reached for this number today. Please message us on WhatsApp.';
+  END IF;
+
+  BEGIN
+    v_headers := NULLIF(current_setting('request.headers', true), '')::json;
+  EXCEPTION WHEN others THEN
+    v_headers := NULL;
+  END;
+  v_ip := NULLIF(btrim(split_part(COALESCE(v_headers->>'cf-connecting-ip', v_headers->>'x-forwarded-for', ''), ',', 1)), '');
+  v_ip_hash := CASE WHEN v_ip IS NULL THEN NULL ELSE md5('nph-guest:' || v_ip) END;
+  IF v_ip_hash IS NOT NULL AND
+     (SELECT count(*) FROM guest_orders g WHERE g.ip_hash = v_ip_hash AND g.created_at > now() - interval '24 hours') >= 10 THEN
+    RAISE EXCEPTION 'Order limit reached for today. Please message us on WhatsApp.';
+  END IF;
+
+  IF (SELECT count(*) FROM guest_orders g WHERE g.created_at > now() - interval '1 hour') >= 40 THEN
+    RAISE EXCEPTION 'Order limit reached for now. Please try again soon or message us on WhatsApp.';
+  END IF;
+
+  PERFORM set_config('app.guest_order', 'on', true);
+  PERFORM set_config('app.actor_label', 'customer', true);
+  SELECT c.order_id, c.order_number, c.total, c.discount, c.advance_discount INTO v_row
+  FROM place_order_core(
+    p_items, p_full_name, p_phone, p_division, p_district, p_thana, p_address_line,
+    p_delivery_zone, p_payment_method, p_bkash_trx_id, p_bkash_sender, p_promo_code,
+    p_customer_note, 0
+  ) c;
+  PERFORM set_config('app.guest_order', '', true);
+  PERFORM set_config('app.actor_label', '', true);
+
+  INSERT INTO guest_orders (order_id, token_hash, phone_key, ip_hash)
+  VALUES (v_row.order_id, encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), v_phone, v_ip_hash);
+
+  RETURN QUERY SELECT v_row.order_id::uuid, v_row.order_number::text, v_row.total::numeric,
+                      v_row.discount::numeric, v_row.advance_discount::numeric, v_token;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION place_guest_order(jsonb, text, text, text, text, text, text, text, text, text, text, text, text) FROM PUBLIC, authenticated;
+GRANT EXECUTE ON FUNCTION place_guest_order(jsonb, text, text, text, text, text, text, text, text, text, text, text, text) TO anon;
+
+CREATE OR REPLACE FUNCTION claim_guest_orders(p_claims jsonb)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid   uuid := auth.uid();
+  v_claim jsonb;
+  v_order uuid;
+  v_done  integer := 0;
+BEGIN
+  IF v_uid IS NULL OR NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = v_uid AND p.role = 'customer') THEN
+    RETURN 0;
+  END IF;
+  IF p_claims IS NULL OR jsonb_typeof(p_claims) <> 'array' OR jsonb_array_length(p_claims) > 20 THEN
+    RETURN 0;
+  END IF;
+  FOR v_claim IN SELECT * FROM jsonb_array_elements(p_claims) LOOP
+    CONTINUE WHEN COALESCE(v_claim->>'order_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+    v_order := NULL;
+    UPDATE guest_orders g SET claimed_by = v_uid, claimed_at = now()
+     WHERE g.order_id = (v_claim->>'order_id')::uuid
+       AND g.token_hash = encode(sha256(convert_to(COALESCE(v_claim->>'token', ''), 'UTF8')), 'hex')
+       AND g.claimed_by IS NULL
+       AND g.created_at > now() - interval '30 days'
+    RETURNING g.order_id INTO v_order;
+    CONTINUE WHEN v_order IS NULL;
+    UPDATE orders o SET customer_id = v_uid WHERE o.id = v_order AND o.customer_id IS NULL;
+    IF FOUND THEN
+      v_done := v_done + 1;
+    END IF;
+  END LOOP;
+  RETURN v_done;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION claim_guest_orders(jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION claim_guest_orders(jsonb) TO authenticated;
+
+INSERT INTO app_settings (key, value) VALUES ('guest_checkout', 'on')
+ON CONFLICT (key) DO NOTHING;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
+
+SELECT 'Fix 170 update done' AS result;
+----------------------------------------------------------------------
+
+To turn ordering without login OFF again (login first, as today), run
+this one line. Orders already placed stay:
+
+UPDATE app_settings SET value = 'off' WHERE key = 'guest_checkout';
+
+(And to turn it back on: the same line with 'on'.)
+
+To remove Fix 170 from the database completely, run the file
+supabase/migration-103-fix170-guest-checkout-undo.sql.
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+Everything in the task was done. Not tried, as your file said: a real
+phone, a real order on the live shop (never allowed), and a real Google
+login coming back to the Order placed page and joining the order. Your
+test order in section 8 covers the first two. To try the third, place
+the test order logged out, tap Continue with Google on the Order placed
+screen, then open My Orders and check the order is there.
+
+The "10 a day per internet connection" limit was not tested. It reads
+the visitor's address from the web request, and a database test has no
+web request. The phone limit, the hourly limit and the 30 items limit
+were tested.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+1. The live test used up 5 order numbers. The counter that hands out
+   order numbers does not go back when a test is undone, so NM-12119
+   to NM-12123 will never be used. Your next real order will be
+   NM-12124 or later. Nothing else stayed. The older database tests
+   (for example batch-39) do the same thing.
+
+2. Searching "Mirpur" shows two results: "Mirpur Model" under DHAKA and
+   "Mirpur" under KUSHTIA. A Dhaka shopper could tap the Kushtia one by
+   mistake. They would then pay the outside-Dhaka charge (৳130) and the
+   parcel would show the wrong district. The district name above each
+   result helps, but the plainer name is the wrong one. Worth watching
+   in the first guest orders.
+
+3. Inside Facebook / Messenger / Instagram, the "Keep this order"
+   card is hidden (Google refuses logins there). The order's secret key
+   stays in that app's browser. If the customer later logs in from
+   Chrome, that order cannot join the account automatically. You can
+   still see every guest order in admin as usual.
+
+4. A guest has no page to check their order later (no account, no
+   order page). They depend on your WhatsApp / phone call and on
+   Steadfast's own tracking messages.
+
+5. In src/lib/orders.ts the last "return { guest, ... }" is spread over
+   three lines in an odd way. It works fine. I left it exactly as your
+   file gave it.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+You had approved the design and the words, so I changed none of them.
+My own choices were only about checking:
+
+- batch-24 test: only its "checkout sign-in note" test is affected, so
+  I ran only that test. The rest of that file creates a moderator and
+  places and deletes test orders on the live shop, which this change
+  does not touch. batch-52 was run in full (its database test is undone
+  at the end, and its admin writes are answered in the browser).
+- The helper that pretends the switch is off changes only the shop's
+  settings list. Every other read goes through as usual.
+- The new screens test is kept in the project (like the Fix 161 one),
+  so the visitor's path stays checked in future full runs. Its pictures
+  go to reports/fix-170-frames, which is not committed.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+======================================================================
+
+1. Let guests check their order (medium). For example "Track my order"
+   with the order number and phone number, confirmed by a code sent by
+   SMS. Today a guest who closes the page has no way to see the order,
+   so they message you instead. That costs you time and makes the shop
+   feel less trustworthy.
+
+2. SMS with the order number after a guest order (medium). It confirms
+   the order really went through, gives the customer something to quote,
+   and cuts "did my order go through?" messages.
+
+3. Everyday Dhaka area names (small to medium). Shoppers say "Mirpur
+   10", "Dhanmondi 27", "Uttara Sector 7", not the thana's official
+   name. A short list of common Dhaka areas that point to the right
+   thana would make the search find them on the first try, and would
+   avoid point 2 of section 4.
+
+4. Watch for fake orders (small now, larger later). Ordering without
+   login makes ordering easier for everyone, including pranksters. The
+   limits help. For the first few weeks, compare how many guest orders
+   are cancelled or refused at the door with logged-in orders. If guest
+   orders often fail, the next step would be a one-time SMS code before
+   cash on delivery.
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+
+- npm run build: PASSED (no errors).
+- npm run test (unit tests): PASSED, 1,502 of 1,502 (122 files). Your
+  file said 1,499; main had 3 more tests since.
+- Live database check (one transaction, ROLLBACK): 37 of 37 checks
+  PASSED (section 1 F). Afterwards nothing remained.
+- e2e/batch-24.spec.ts, the "checkout sign-in note" test: 1 PASSED.
+- e2e/batch-52.spec.ts: 19 of 19 PASSED.
+- e2e/fix-170-screens.spec.ts (new): 2 of 2 PASSED (light and dark),
+  with no real order call. No full browser run (as your file asked).
+- Pictures looked at (390px, light and dark): cart with the delivery
+  line; delivery step empty (Log in at the top, "No login needed", one
+  Your area field, no Division and no Save this address as); the "Find
+  your area" search; the filled form ("Mirpur Model, Dhaka",
+  "Continue"); Order placed (no View my order, Keep shopping across
+  the row, Invoice and Need help below, then the "Keep this order in
+  your account" card with Continue with Google). Nothing runs off the
+  side of the screen. Everything is readable in both themes.
+
+======================================================================
+8. WHAT NAEEM MUST DO
+======================================================================
+
+1. Merge the pull request: https://github.com/naeemBro17/naeems/pull/166
+
+2. Run the SQL of section 2 in Supabase (SQL Editor, paste all of it,
+   press Run; it should say "Fix 170 update done"). Until then the shop
+   works as before.
+
+3. On your phone, logged out (open a private / incognito tab): put one
+   product in the cart, tap Checkout, fill in your own number, and place
+   the order. Check the Order placed screen shows "Keep this order in
+   your account". Then open admin, check the order has the "Guest" tag,
+   and cancel it.

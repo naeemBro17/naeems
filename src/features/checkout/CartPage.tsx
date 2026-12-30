@@ -32,6 +32,7 @@ import { cartYouSave, countPieces } from '../../lib/cartTotals';
 import { CartBundleCard } from '../../components/checkout/CartBundleCard';
 import { useCartBundleLimits } from '../../hooks/useCartBundleLimits';
 import { bundleLineSaving, bundlePieces, bundleProblemText } from '../../lib/cartBundles';
+import { DeliveryFeeLine } from '../../components/shared/DeliveryFeeLine';
 import '../../styles/batch67.css';
 
 export function CartPage() {
@@ -238,6 +239,7 @@ export function CartPage() {
                 <b>100% authentic,</b> imported by Naeem's.
               </span>
             </p>
+            <DeliveryFeeLine className="dfee--cart" />
           </>
         )}
         {isAdmin && items.length > 0 && <ShareComboCard onOpen={() => setComboOpen(true)} />}

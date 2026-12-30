@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { optionVariantId } from './cartStock';
+import { saveGuestClaim } from './guestCheckout';
 import type { CartItem, DeliveryAddress, DeliveryZoneId } from '../features/checkout/types';
 import { bundlePayload, type CartBundle } from './cartBundles';
 import type {
@@ -194,6 +195,8 @@ export interface PlaceOrderInput {
   customerNote?: string;
   /** Batch 60: taken from the customer's wallet (0 / undefined = off). */
   storeWallet?: number;
+  /** Fix 170: ordering without login is switched on. */
+  guestAllowed?: boolean;
 }
 
 export interface PlaceOrderResult {
@@ -206,6 +209,8 @@ export interface PlaceOrderResult {
   /** Batch 51: the order has something bought after the order (false
    *  before migration-052). */
   buysLater: boolean;
+  /** Fix 170: placed without login. */
+  guest?: boolean;
 }
 
 /**
@@ -229,7 +234,10 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   // Batch 60: place_order_wallet only when the wallet is switched on, so
   // checkout keeps working before migration-060 is run.
   const storeWallet = Math.max(0, input.storeWallet ?? 0);
-  const { data, error } = await supabase.rpc(storeWallet > 0 ? 'place_order_wallet' : 'place_order', {
+  // Fix 170: with nobody signed in, the visitor's door (place_guest_order).
+  const guest = input.guestAllowed === true && !(await supabase.auth.getSession()).data.session;
+  const fn = guest ? 'place_guest_order' : storeWallet > 0 ? 'place_order_wallet' : 'place_order';
+  const { data, error } = await supabase.rpc(fn, {
     p_items: items,
     p_full_name: input.address.fullName,
     p_phone: input.address.phone,
@@ -245,7 +253,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     p_bkash_sender: isWalletMethod(input.paymentMethod) ? (input.bkashSender ?? null) : null,
     p_promo_code: input.promoCode ?? null,
     p_customer_note: input.customerNote ?? null,
-    ...(storeWallet > 0 ? { p_store_wallet: storeWallet } : {}),
+    ...(storeWallet > 0 && !guest ? { p_store_wallet: storeWallet } : {}),
   });
 
   if (error) {
@@ -269,12 +277,14 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
           discount?: number | string;
           advance_discount?: number | string;
           store_wallet?: number | string;
+          claim_token?: string;
         }[]
       | null
   )?.[0];
   if (!row) {
     return { orderId: null, orderNumber: null, error: 'Could not place your order. Please try again.', saved: null, buysLater: false };
   }
+  if (guest && row.claim_token) saveGuestClaim({ order_id: row.order_id, token: row.claim_token });
   const saved =
     row.total === undefined || row.total === null
       ? null
@@ -288,7 +298,9 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
   // the column is missing and the answer is simply "no".
   const extra = await supabase.from('orders').select('buys_later').eq('id', row.order_id).maybeSingle();
   const buysLater = !extra.error && (extra.data as { buys_later?: boolean } | null)?.buys_later === true;
-  return { orderId: row.order_id, orderNumber: row.order_number, error: null, saved, buysLater };
+  return {
+    guest,
+    orderId: row.order_id, orderNumber: row.order_number, error: null, saved, buysLater };
 }
 
 /** Cancel an order — customer's own while 'pending', or admin from

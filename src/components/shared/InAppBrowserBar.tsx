@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BottomSheet } from './BottomSheet';
 import { useToast } from '../../hooks/useToast';
+import { useProducts } from '../../contexts/ProductContext';
+import { guestCheckoutOn } from '../../lib/guestCheckout';
 import {
   barClosed,
   chromeAlreadyTried,
@@ -31,6 +33,7 @@ export function InAppBrowserBar() {
   const [hidden, setHidden] = useState(barClosed);
   const [sheetOpen, setSheetOpen] = useState(false);
   const { showToast } = useToast();
+  const { settings } = useProducts();
 
   // The Google login buttons ask for the same help (lib/inAppBrowser.ts).
   useEffect(() => onInAppHelpRequest(() => setSheetOpen(true)), []);
@@ -50,7 +53,8 @@ export function InAppBrowserBar() {
       {showBar && (
         <div className="inapp-bar" role="region" aria-label="Open in your browser" data-testid="inapp-bar">
           <p className="inapp-bar__text">
-            For Google login and faster checkout, open this page in {browser}.{' '}
+            {guestCheckoutOn(settings) ? 'To log in with Google, open this page in' : 'For Google login and faster checkout, open this page in'}{' '}
+            {browser}.{' '}
             <button type="button" className="inapp-bar__how" onClick={() => setSheetOpen(true)} data-testid="inapp-how">
               How?
             </button>

@@ -4,6 +4,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { CheckoutLoginSheet } from '../../components/checkout/CheckoutLoginSheet';
 import { trackInitiateCheckout } from '../../lib/analytics';
 import { useCheckoutState } from './useCheckoutState';
+import { useProducts } from '../../contexts/ProductContext';
+import { guestCheckoutOn } from '../../lib/guestCheckout';
 
 export interface CartCheckout {
   /** The cart's Checkout button: records the start of checkout, then goes
@@ -17,13 +19,15 @@ export interface CartCheckout {
 
 /**
  * The cart's Checkout (Batch 70: shared by the cart page and the side cart,
- * so both run exactly the same steps). Already logged in (customer,
- * wholesaler or admin alike) skips the ask entirely; only a fully
- * logged-out visitor sees the sign-in sheet.
+ * so both run exactly the same steps). Fix 170: with guest ordering on,
+ * everyone goes straight to the delivery step; with it off, a logged-out
+ * visitor sees the sign-in sheet first.
  */
 export function useCartCheckout(): CartCheckout {
   const { items, subtotal } = useCheckoutState();
   const { session } = useAuth();
+  const { settings } = useProducts();
+  const guestOk = guestCheckoutOn(settings);
   const navigate = useAppNavigate();
   const [showLoginSheet, setShowLoginSheet] = useState(false);
 
@@ -42,7 +46,8 @@ export function useCartCheckout(): CartCheckout {
   const checkout = useCallback(
     (beforeSignIn?: (open: () => void) => void) => {
       track();
-      if (session) {
+      // Fix 170: nobody is asked to log in when guest ordering is on.
+      if (session || guestOk) {
         navigate('/checkout/delivery');
         return;
       }
@@ -50,7 +55,7 @@ export function useCartCheckout(): CartCheckout {
       if (beforeSignIn) beforeSignIn(open);
       else open();
     },
-    [track, session, navigate]
+    [track, session, guestOk, navigate]
   );
 
   const loginSheet = (

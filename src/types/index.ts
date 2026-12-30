@@ -276,6 +276,8 @@ export interface AppSettings {
   /** Batch 68: the picture on the Account tab's Intro (before sign-in).
    *  Empty = the built-in /brand/account-intro.jpg. */
   account_intro_image?: string | null;
+  /** Fix 170: 'on' = visitors may order without login (migration-103). */
+  guest_checkout?: string;
   /** Batch 71: the new Home (all optional, JSON or "1"/"0"; read like
    *  account_intro_image). See lib/homeContent.ts. */
   home_tips?: string | null;

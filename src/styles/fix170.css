@@ -1,0 +1,45 @@
+/* Fix 170: the delivery charge line and checkout without login. */
+.dfee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+.dfee svg { width: 18px; height: 18px; flex: none; }
+.dfee b { color: var(--color-text); font-weight: 700; white-space: nowrap; }
+.dfee--side { margin: 0 16px 12px; }
+.dfee--cart { padding: 0 4px; }
+
+.g170-login {
+  min-height: 40px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.g170-keep {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  text-align: left;
+}
+.g170-keep > b { display: block; font-size: 15px; color: var(--color-text); }
+.g170-keep > span { display: block; margin: 4px 0 12px; font-size: 13px; color: var(--color-text-secondary); }
+.g170-keep .form-error { margin: 8px 0 0; }
+
+/* Three or two buttons without "View my order": the first one takes the row. */
+.b70-acts.b70-acts--guest .b69-keep { grid-column: 1 / -1; }
+.b70-acts--guest.b70-acts--no-help .cf-ghost { grid-column: 1 / -1; }

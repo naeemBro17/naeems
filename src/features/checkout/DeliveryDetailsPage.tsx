@@ -15,6 +15,9 @@ import { BD_DIVISIONS, BD_DISTRICTS } from '../../data/bangladeshGeo';
 import { formatTaka } from '../../lib/format';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useAuth } from '../../contexts/AuthContext';
+import { useProducts } from '../../contexts/ProductContext';
+import { guestCheckoutOn } from '../../lib/guestCheckout';
+import '../../styles/fix170.css';
 import { zoneForAddress } from '../../lib/deliveryZones';
 import { tapFeel } from '../../lib/haptics';
 import {
@@ -163,7 +166,10 @@ function replay(el: HTMLElement | null, cls: string): void {
 export function DeliveryDetailsPage() {
   useDocumentTitle("Delivery Details | NAEEM'S");
   const { isEmpty, isCatalogLoading, zoneId, setZoneId, address, setAddress, deliveryFree } = useCheckoutState();
-  const { isCustomer, updateOwnProfile } = useAuth();
+  const { isCustomer, updateOwnProfile, session, isLoading: isAuthLoading, signInWithGoogle } = useAuth();
+  // Fix 170: a visitor without login gets the short form (one "Your area").
+  const { settings } = useProducts();
+  const guest = !session && !isAuthLoading && guestCheckoutOn(settings);
   const book = useSavedAddresses();
   const navigate = useNavigate();
 
@@ -254,7 +260,7 @@ export function DeliveryDetailsPage() {
     mode === 'saved'
       ? ['Welcome back.', 'Deliver to a saved address, or add a new one.']
       : progress === 0
-        ? ['Where should we deliver?', 'Takes less than a minute.']
+        ? ['Where should we deliver?', guest ? 'Takes less than a minute. No login needed.' : 'Takes less than a minute.']
         : progress < 1
           ? ['Looking good so far.', 'Just a few more details.']
           : ['All set.', 'Tap continue when you are ready.'];
@@ -277,11 +283,17 @@ export function DeliveryDetailsPage() {
     if (key === 'fullName') nameRef.current?.focus();
     else if (key === 'phone') phoneRef.current?.focus();
     else if (key === 'fullAddress') addressRef.current?.focus();
+    // Fix 170: a visitor picks the area first; the district only after a
+    // typed area.
+    else if (guest) setOpenPicker(form.thana && !form.district ? 'district' : 'thana');
     else setOpenPicker(key);
+    // Only a new ask moves the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusAsk]);
 
   const divisionOptions = useMemo(() => toOptions(BD_DIVISIONS), []);
   const selectedDivision = BD_DIVISIONS.find((d) => d.name === form.division) ?? null;
+  const allDistrictOptions = useMemo(() => toOptions(BD_DISTRICTS), []);
   const districtOptions = useMemo(() => {
     if (!selectedDivision) return [];
     return toOptions(BD_DISTRICTS.filter((d) => d.divisionId === selectedDivision.id));
@@ -339,6 +351,22 @@ export function DeliveryDetailsPage() {
     }
     updateField({ thana });
     setZoneId(zoneForAddress(form.district || null, thana));
+  };
+
+  // Fix 170: the visitor's one search. A found area brings its district and
+  // division; a typed one leaves them to be picked.
+  const handlePickArea = (thana: string, fromDistrict: string | null) => {
+    const district = BD_DISTRICTS.find((d) => d.name === fromDistrict) ?? null;
+    const division = district ? (BD_DIVISIONS.find((d) => d.id === district.divisionId)?.name ?? '') : '';
+    updateField({ thana, district: district?.name ?? '', division });
+    setZoneId(zoneForAddress(district?.name ?? null, thana));
+  };
+
+  const handlePickTypedDistrict = (option: PickerOption) => {
+    const district = BD_DISTRICTS.find((d) => d.name === option.label) ?? null;
+    const division = district ? (BD_DIVISIONS.find((d) => d.id === district.divisionId)?.name ?? '') : '';
+    updateField({ district: option.label, division });
+    setZoneId(zoneForAddress(option.label, form.thana));
   };
 
   const openForm = (next: { form: DeliveryAddress; country: string }, nextMode: Mode, id: string | null, nextLabel: AddressLabel) => {
@@ -501,7 +529,13 @@ export function DeliveryDetailsPage() {
       <header className="detail-header">
         <BackButton />
         <h1 className="detail-header__title">Delivery Details</h1>
-        <div className="detail-header__actions" />
+        <div className="detail-header__actions">
+          {guest && (
+            <button type="button" className="g170-login" onClick={() => void signInWithGoogle(`${window.location.origin}/checkout/delivery`)} data-testid="guest-login">
+              Log in
+            </button>
+          )}
+        </div>
       </header>
 
       <CheckoutProgressBar currentStep={2} deliveryProgress={progress} />
@@ -642,6 +676,39 @@ export function DeliveryDetailsPage() {
 
           {isFormMode && (
             <div className="block">
+              {guest ? (
+                <>
+                  <div className={cellClass('thana')} ref={thanaCell}>
+                    <i id="delivery-thana-label">Your area</i>
+                    <button
+                      type="button"
+                      id="delivery-thana"
+                      className={`pk${form.thana ? '' : ' none'}`}
+                      aria-labelledby="delivery-thana-label delivery-thana"
+                      onClick={() => setOpenPicker('thana')}
+                    >
+                      {form.thana ? [form.thana, form.district].filter(Boolean).join(', ') : 'Search, like Mirpur or Savar'}
+                    </button>
+                    {CHEVRON_16}
+                  </div>
+                  {form.thana !== '' && (form.district === '' || errors.district) && (
+                    <div className={cellClass('district')} ref={districtCell}>
+                      <i id="delivery-district-label">District</i>
+                      <button
+                        type="button"
+                        id="delivery-district"
+                        className={`pk${form.district ? '' : ' none'}`}
+                        aria-labelledby="delivery-district-label delivery-district"
+                        onClick={() => setOpenPicker('district')}
+                      >
+                        {form.district || 'Select district'}
+                      </button>
+                      {CHEVRON_16}
+                    </div>
+                  )}
+                </>
+              ) : (
+              <>
               <div className={cellClass('division')}>
                 <i id="delivery-division-label">Division</i>
                 <button
@@ -683,6 +750,8 @@ export function DeliveryDetailsPage() {
                 </button>
                 {CHEVRON_16}
               </div>
+              </>
+              )}
               <label className={cellClass('fullAddress')}>
                 <i>House / road / landmark</i>
                 <textarea
@@ -697,9 +766,17 @@ export function DeliveryDetailsPage() {
               </label>
             </div>
           )}
-          {isFormMode && errorsFor(PLACE_FIELDS)}
+          {isFormMode && !guest && errorsFor(PLACE_FIELDS)}
+          {isFormMode && guest && PLACE_FIELDS.some((key) => errors[key]) && (
+            <div className="err" role="alert" data-testid="delivery-error">
+              {(errors.thana || errors.district || errors.division) && (
+                <p>{form.thana && !form.district ? 'Pick your district.' : !form.thana ? 'Search and pick your area.' : ''}</p>
+              )}
+              {errors.fullAddress && <p>{errors.fullAddress}</p>}
+            </div>
+          )}
 
-          {isFormMode && (
+          {isFormMode && !guest && (
             <div className="save">
               <b id="delivery-label-title">Save this address as</b>
               <div className="chips" role="radiogroup" aria-labelledby="delivery-label-title">
@@ -735,7 +812,7 @@ export function DeliveryDetailsPage() {
 
       <div className="go">
         <button type="submit" form="delivery-details-form" className={pulse ? 'pulse' : undefined}>
-          Save and continue
+          {guest && isFormMode ? 'Continue' : 'Save and continue'}
         </button>
       </div>
 
@@ -752,17 +829,18 @@ export function DeliveryDetailsPage() {
         isOpen={openPicker === 'district'}
         onClose={() => setOpenPicker(null)}
         title="Select district"
-        options={districtOptions}
+        options={guest ? allDistrictOptions : districtOptions}
         selectedId={selectedDistrict?.id ?? null}
-        onSelect={handlePickDistrict}
+        onSelect={guest ? handlePickTypedDistrict : handlePickDistrict}
         searchPlaceholder="Search district..."
       />
       <ThanaPickerSheet
         isOpen={openPicker === 'thana'}
         onClose={() => setOpenPicker(null)}
-        district={form.district}
+        district={guest ? '' : form.district}
         selectedThana={form.thana}
-        onPick={handlePickThana}
+        onPick={guest ? handlePickArea : handlePickThana}
+        areaWording={guest}
       />
     </div>
   );

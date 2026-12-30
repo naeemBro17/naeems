@@ -15,6 +15,7 @@ import {
   type TestSession,
 } from './helpers/api';
 import { tryDeleteTestOrders } from './helpers/orderCleanup';
+import { mockGuestCheckoutOff } from './helpers/guestCheckout';
 
 // Batch 24: admin team, activity log, order number format, deleting orders
 // with the Safety Lock, price edits, the customer's delivery status and the
@@ -526,6 +527,8 @@ test('The checkout sign-in note can be edited, and reset to default', async ({ p
     });
     const shopper = await context.newPage();
     await blockAdTracking(shopper);
+    // Fix 170: this note shows only while ordering needs login.
+    await mockGuestCheckoutOff(shopper);
     await shopper.goto('/shop');
     await shopper.waitForSelector('.product-card');
     await shopper.getByRole('button', { name: /^Add .* to cart$/ }).first().click();

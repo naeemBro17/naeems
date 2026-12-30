@@ -11,6 +11,8 @@ interface ThanaPickerSheetProps {
   /** district is set when the thana was picked from another district's
    *  group (a search), null for a typed "Other" thana. */
   onPick: (thana: string, district: string | null) => void;
+  /** Fix 170: checkout without login calls it "area". */
+  areaWording?: boolean;
 }
 
 /**
@@ -19,7 +21,7 @@ interface ThanaPickerSheetProps {
  * order is never blocked by a missing name. Shared by checkout, admin New
  * order and the Edit order sheet (all through AddressFormFields).
  */
-export function ThanaPickerSheet({ isOpen, onClose, district, selectedThana, onPick }: ThanaPickerSheetProps) {
+export function ThanaPickerSheet({ isOpen, onClose, district, selectedThana, onPick, areaWording = false }: ThanaPickerSheetProps) {
   const { list } = useThanaList(isOpen);
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
@@ -40,7 +42,7 @@ export function ThanaPickerSheet({ isOpen, onClose, district, selectedThana, onP
   };
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={close} title="Select thana / upazila" panelClassName="sheet-panel--fixed-height" keyboardAware>
+    <BottomSheet isOpen={isOpen} onClose={close} title={areaWording ? 'Find your area' : 'Select thana / upazila'} panelClassName="sheet-panel--fixed-height" keyboardAware>
       <div className="picker-sheet thana-picker">
         <div className="search-bar picker-sheet__search">
           <svg className="search-bar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -127,7 +129,7 @@ export function ThanaPickerSheet({ isOpen, onClose, district, selectedThana, onP
                   setTyped(query.trim());
                 }}
               >
-                <span className="picker-sheet__row-label">Other: type your thana</span>
+                <span className="picker-sheet__row-label">{areaWording ? 'Not here? Type your area' : 'Other: type your thana'}</span>
                 <svg className="picker-sheet__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 20h9" />
                   <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
