@@ -352,3 +352,30 @@ anything. Choices I made myself:
    choose a district for one customer. The map should update at once.
 
 Pictures of Home may show real money: do not commit those.
+
+======================================================================
+9. CHECK: THE 15:00 UTC RUN OF steadfast-refresh-all (FIX 168)
+======================================================================
+
+Checked at 15:10 UTC on 30 Dec 2026 (9:10 pm Bangladesh time), reading
+only. Nothing was changed.
+
+Result: IT WORKED. This was the first run on Fix 168's new code, and it
+ran just like the runs before it.
+
+- The database's timer started it at 15:00:00 UTC. Status "succeeded",
+  the same as the 12:00 run.
+- The function's own log: version 17 (the Fix 168 code) started at
+  15:00:05 and finished at 15:03:25, about 3 minutes and 20 seconds. That
+  is the same length as the last run on the old code (version 16, 12:00:05
+  to 12:03:25). There were no warning or error lines, and no "meta
+  purchases" line.
+- It really did its job: the Steadfast status of 4 orders was refreshed
+  between 15:00 and 15:05.
+- Facebook: you have already run Fix 168's SQL (the table
+  meta_purchase_events exists). All 422 rows in it are still "before",
+  with 0 send attempts. So nothing was sent to Facebook and nothing
+  failed, exactly as expected while no Facebook token has been added.
+
+Nothing for you to do here, beyond Fix 168's own section 8 (adding the
+Facebook token when you are ready).
