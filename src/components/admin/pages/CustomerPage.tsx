@@ -38,6 +38,17 @@ import { fetchCustomerPayments, type CustomerPayment, type CustomerPaymentsData 
 import { moneyText } from '../../../lib/money/format';
 import '../../../styles/kaarbarMerge.css';
 import '../../../styles/customerTools.css';
+import '../../../styles/fix171.css';
+import { readCopy, writeCopy } from '../../../lib/screenCopy';
+
+interface CustomerPageCopy {
+  customer: CustomerRow;
+  orders: CustomerPageOrder[];
+  due: CustomerDue | null;
+  wallet: number;
+  roles: { delivery: string | null; whatsapp: string | null };
+  payData: CustomerPaymentsData | null;
+}
 import '../../../styles/fix74-1.css';
 import '../../../styles/fix74-3.css';
 import '../../../styles/fix74-4.css';
@@ -126,15 +137,26 @@ function ReminderSheet({
  * previous balance, notes, merge and hide / delete are on the profile page.
  */
 export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, onNewOrder, split = false, onChanged }: CustomerPageProps) {
-  const { can, isAdmin } = useAuth();
+  const { can, isAdmin, session } = useAuth();
   const { settings } = useProducts();
+  // Fix 171: what this page showed last (or, the first time, the row from the
+  // Customers list) appears at once; actions wait for the fresh read.
+  const copyKey = session ? `customer:${session.user.id}:${customerKey}` : null;
+  const [copy] = useState(() => readCopy<CustomerPageCopy>(copyKey));
+  const [listRow] = useState(() =>
+    copy || !session
+      ? null
+      : (readSwr<{ rows: CustomerRow[] }>(`admin-customers:${session.user.id}`)?.data.rows.find((r) => r.key === customerKey) ?? null)
+  );
+  const [ordersFresh, setOrdersFresh] = useState(false);
+  const [moneyFresh, setMoneyFresh] = useState(false);
   const { showToast } = useToast();
-  const [customer, setCustomer] = useState<CustomerRow | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
-  const [orders, setOrders] = useState<CustomerPageOrder[] | null>(null);
-  const [due, setDue] = useState<CustomerDue | null>(null);
-  const [wallet, setWallet] = useState(0);
-  const [roles, setRoles] = useState<{ delivery: string | null; whatsapp: string | null }>({ delivery: null, whatsapp: null });
+  const [customer, setCustomer] = useState<CustomerRow | null>(copy?.customer ?? listRow);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>(copy || listRow ? 'ready' : 'loading');
+  const [orders, setOrders] = useState<CustomerPageOrder[] | null>(copy?.orders ?? null);
+  const [due, setDue] = useState<CustomerDue | null>(copy?.due ?? null);
+  const [wallet, setWallet] = useState(copy?.wallet ?? 0);
+  const [roles, setRoles] = useState<{ delivery: string | null; whatsapp: string | null }>(copy?.roles ?? { delivery: null, whatsapp: null });
   const [search, setSearch] = useState('');
   const [productNames, setProductNames] = useState<Map<string, string> | null>(null);
   const [shown, setShown] = useState(FIRST_ORDERS);
@@ -144,7 +166,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
   const [makingPdf, setMakingPdf] = useState(false);
   const [reload, setReload] = useState(0);
   // Fix 150: the customer payments that paid these orders; each row starts collapsed.
-  const [payData, setPayData] = useState<CustomerPaymentsData | null>(null);
+  const [payData, setPayData] = useState<CustomerPaymentsData | null>(copy?.payData ?? null);
   const [openPays, setOpenPays] = useState<ReadonlySet<string>>(new Set());
   const canSeeMoney = can('view_profit_costs');
   const canOpenOrders = can('view_orders');
@@ -159,7 +181,9 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
       setStatus(found ? 'ready' : 'missing');
       if (!found) return;
       void fetchCustomerPageOrders(found).then((list) => {
-        if (alive) setOrders(list);
+        if (!alive) return;
+        setOrders(list);
+        setOrdersFresh(true);
       });
       void fetchContactRoles(found.key).then((answer) => {
         if (alive) setRoles(answer.roles);
@@ -177,6 +201,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
       if (!alive) return;
       setDue(dues.get(customerKey) ?? null);
       setWallet(w?.balance ?? 0);
+      setMoneyFresh(true);
     });
     return () => {
       alive = false;
@@ -193,6 +218,12 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
       alive = false;
     };
   }, [orders, canOpenOrders]);
+
+  const isStale = !ordersFresh || (canSeeMoney && !moneyFresh);
+  useEffect(() => {
+    if (isStale || !customer || !orders) return;
+    writeCopy<CustomerPageCopy>(copyKey, { customer, orders, due, wallet, roles, payData });
+  }, [isStale, copyKey, customer, orders, due, wallet, roles, payData]);
 
   const login = useCustomerLogin(customerKey, customer?.id !== null && customer !== null);
 
@@ -289,7 +320,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
       {status === 'loading' && <SkeletonRows rows={4} thumb={false} />}
       {status === 'missing' && <p className="adm-fpage__notice">This customer was not found.</p>}
       {customer && (
-        <div className="cx-page">
+        <div className="cx-page" {...(isStale ? { inert: '' } : {})} data-stale={isStale || undefined}>
           <div className="cx-page__left">
             {customer.hidden && (
               <p className="adm-customer__hidden-note" data-testid="customer-hidden-banner">

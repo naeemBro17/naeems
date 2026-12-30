@@ -47,6 +47,9 @@ import steadfastLogo from '../../../assets/steadfast.png';
 import '../../../styles/fix166.css';
 import '../../../styles/fix167.css';
 import '../../../styles/fix169.css';
+import '../../../styles/fix171.css';
+import { readCopy, writeCopy } from '../../../lib/screenCopy';
+import { orderCopyKey, type OrderCopy } from '../../../lib/orderCopy';
 import { fetchTracking, type TrackingAnswer } from '../../../lib/orderSteps';
 import {
   SAVED_STATUS_NAME,
@@ -116,7 +119,7 @@ function addressText(order: OrderWithDetails): string {
 export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const { isAdmin, can } = useAuth();
+  const { isAdmin, can, session } = useAuth();
   const { openUntil } = useSafetyLock();
   const canChangeStatus = can('change_order_status');
   const canBook = can('book_steadfast');
@@ -141,13 +144,18 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // the Payouts page refreshes; a changed courier row re-reads the profit.
   const courierTick = useCourierCostsRefresh();
 
-  const [orderId, setOrderId] = useState<string | null>(null);
+  // Fix 171: what this order showed last (or was read ahead from the list)
+  // appears at once. Every action stays off until the fresh read arrives.
+  const copyKey = orderCopyKey(session?.user.id, orderNumber);
+  const [copy] = useState(() => readCopy<OrderCopy>(copyKey));
+  const [isStale, setIsStale] = useState(copy !== null);
+  const [orderId, setOrderId] = useState<string | null>(copy?.order.id ?? null);
   // Fix 165: back from Edit order the id is already known (no lookup).
   const location = useLocation();
   const [knownId] = useState(() => (location.state as SubPageState | null)?.orderId ?? null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading');
-  const [order, setOrder] = useState<OrderWithDetails | null>(null);
-  const [payments, setPayments] = useState<OrderPayment[] | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>(copy ? 'ready' : 'loading');
+  const [order, setOrder] = useState<OrderWithDetails | null>(copy?.order ?? null);
+  const [payments, setPayments] = useState<OrderPayment[] | null>(copy?.payments ?? null);
   const [tracking, setTracking] = useState<TrackingAnswer | null>(null);
   const [isSavingField, setIsSavingField] = useState<'paid' | null>(null);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
@@ -179,7 +187,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
 
   useEffect(() => {
     let alive = true;
-    setStatus('loading');
+    if (!readCopy(copyKey)) setStatus('loading');
     void (async () => {
       const read = async (id: string | null) =>
         id ? Promise.all([fetchAdminOrderDetail(id), fetchOrderPayments(id)]) : ([null, null] as const);
@@ -195,6 +203,8 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       setOrder(data);
       setPayments(pays);
       setStatus(data ? 'ready' : 'missing');
+      setIsStale(false);
+      if (data) writeCopy<OrderCopy>(copyKey, { order: data, payments: pays });
       if (data?.steadfast_consignment_id) {
         void fetchTracking(data.id).then((answer) => {
           if (alive) setTracking(answer);
@@ -209,7 +219,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
     return () => {
       alive = false;
     };
-  }, [orderNumber, canSeeCosts, knownId]);
+  }, [orderNumber, canSeeCosts, knownId, copyKey]);
 
   useEffect(() => {
     if (!canSeeCosts || !order?.id) return;
@@ -284,8 +294,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
     if (data?.source === 'kaarbar') forgetKaarbarOrders();
     setOrder(data);
     setPayments(pays);
+    if (data) writeCopy<OrderCopy>(copyKey, { order: data, payments: pays });
     onChanged();
-  }, [orderId, onChanged]);
+  }, [orderId, onChanged, copyKey]);
 
   const openEditPage = () => {
     if (!order) return;
@@ -693,10 +704,10 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       testId="admin-order-page"
       guard={false}
       className="adm-opage n67-opage"
-      primary={primary}
+      primary={primary && isStale ? { ...primary, disabled: true } : primary}
       headerExtra={
         canEditOrder && order ? (
-          <button type="button" className="sheet-icon-button adm-opage__pen" onClick={openEditPage} aria-label="Edit order" data-testid="edit-order">
+          <button type="button" className="sheet-icon-button adm-opage__pen" onClick={openEditPage} disabled={isStale} aria-label="Edit order" data-testid="edit-order">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 20h9" />
               <path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
@@ -712,7 +723,12 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       )}
       {status === 'missing' && <p className="adm-fpage__notice">Order {orderNumber} was not found.</p>}
       {order && track && info && (
-        <div className="n67 n67-order">
+        <div className="n67 n67-order" {...(isStale ? { inert: '' } : {})} data-stale={isStale || undefined}>
+          {isStale && (
+            <span className="swr-updating" role="status" data-testid="order-updating">
+              Updating…
+            </span>
+          )}
           {/* 1. Summary: status, date, total, money and the invoice */}
           <section className="n67-card n67-head" aria-label="Status">
             <div className="n67-head__line">
@@ -742,6 +758,14 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                 )}
               </div>
             </div>
+            {order.status === 'cancelled' && (
+              <ReopenCard
+                cancelledAt={lastCancel?.changed_at ?? null}
+                cancelledBy={lastCancel?.changed_by_username ?? null}
+                canReopen={canChangeStatus}
+                onReopen={() => setReopenOpen(true)}
+              />
+            )}
             <OrderInvoiceCard
               orderId={order.id}
               orderNumber={order.order_number}
@@ -757,15 +781,6 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
             <p className="n67-card form-error" role="alert" data-testid="order-screen-total-warning">
               {totalWarning}
             </p>
-          )}
-
-          {order.status === 'cancelled' && (
-            <ReopenCard
-              cancelledAt={lastCancel?.changed_at ?? null}
-              cancelledBy={lastCancel?.changed_by_username ?? null}
-              canReopen={canChangeStatus}
-              onReopen={() => setReopenOpen(true)}
-            />
           )}
 
           {banner && order.steadfast_consignment_id && (

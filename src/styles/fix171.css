@@ -1,0 +1,51 @@
+/* Fix 171: a tap answers at once, and two small admin looks. */
+
+/* A row or button dims the moment the finger touches it. */
+@media (hover: none) {
+  .adm a[href]:active,
+  .adm button:not(:disabled):active,
+  .adm [role='button']:active {
+    opacity: 0.6;
+  }
+}
+
+/* The search box draws its own border; no second ring around the text. */
+.adm .adm-search .adm-search__input:focus-visible {
+  outline: none;
+}
+
+/* Cancelled order: who and when, with a small Reopen beside it. */
+.n67 .n67-reopen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.n67 .n67-reopen__text {
+  color: var(--n-mut);
+  font-size: 13px;
+}
+.n67 .n67-reopen__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--n-edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--n-ink);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.n67 .n67-reopen__btn svg {
+  width: 15px;
+  height: 15px;
+}
+.n67 .swr-updating {
+  display: block;
+  margin-bottom: 6px;
+}

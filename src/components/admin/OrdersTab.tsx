@@ -36,6 +36,8 @@ import { MonthRow, MonthTiles, PrintedMark, StatusPill, StatusRound, useWideList
 import { groupByDay, orderPayMark } from '../../lib/orderRows';
 import '../../styles/fix166.css';
 import '../../styles/fix167.css';
+import '../../styles/fix171.css';
+import { warmOrderCopies } from '../../lib/orderCopy';
 
 // 'due' (Batch 30): orders with money still due, whatever their status.
 type StatusFilter = OrderStatus | 'all' | 'due';
@@ -121,7 +123,7 @@ interface OrdersTabProps {
  */
 export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: OrdersTabProps) {
   const { showToast } = useToast();
-  const { isAdmin, can } = useAuth();
+  const { isAdmin, can, session } = useAuth();
   const { openUntil } = useSafetyLock();
   const { refetch: refetchProducts } = useProducts();
   const canDeleteEarly = can('delete_early_orders');
@@ -223,6 +225,20 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
   useEffect(() => {
     loadPrints();
   }, [orders, loadPrints]);
+
+  // Fix 171: the newest orders are read ahead, so a tap opens them at once.
+  const userId = session?.user.id ?? null;
+  useEffect(() => {
+    if (!userId || websiteOrders.length === 0) return;
+    let stopped = false;
+    const timer = window.setTimeout(() => {
+      void warmOrderCopies(userId, websiteOrders, () => stopped);
+    }, 800);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [userId, websiteOrders]);
 
   useEffect(() => {
     let alive = true;

@@ -12,6 +12,7 @@ import { supabase } from '../lib/supabase';
 import { clearAllDrafts } from '../lib/newOrderDraft';
 import { clearAllPlaces } from '../lib/placeMemory';
 import { clearSwr } from '../lib/swrCache';
+import { clearCopies } from '../lib/screenCopy';
 import type { Profile, StaffMember, StaffPermission } from '../types';
 import { fetchOwnStaffMember, logStaffEvent, staffEmail } from '../lib/staff';
 import { listDevices, needsTwoStepCode, sessionHasVerifiedFactor } from '../lib/mfa';
@@ -192,7 +193,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSessionChecked(true);
         if (_event === 'SIGNED_IN') stripOAuthArtifactsFromUrl();
         // Batch 62: signing out removes every saved copy of the screens.
-        if (_event === 'SIGNED_OUT') clearSwr();
+        if (_event === 'SIGNED_OUT') {
+          clearSwr();
+          clearCopies();
+        }
       }
     );
 
@@ -404,6 +408,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     await supabase.auth.signOut();
     clearSwr();
+    clearCopies();
     // Fix 96: an unfinished New order never stays on the device after sign-out.
     clearAllDrafts();
     // Fix 97: nor any remembered place (scroll, search, filter, last address).
