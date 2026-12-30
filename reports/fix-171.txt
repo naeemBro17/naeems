@@ -1,6 +1,6 @@
 FIX 171 - ADMIN PAGES OPEN AT ONCE, SMALL REOPEN BUTTON, NO BLUE RING ON ORDER SEARCH
 Version 1.171.0 · branch feature/fix-171-speed · 31 Dec 2026
-Pull request: (link added after it is opened)
+Pull request: https://github.com/naeemBro17/naeems/pull/167 (not merged)
 
 This branch starts from the newest main (1.170.0, with Fix 170 merged).
 
@@ -52,8 +52,7 @@ Checks:
   touches; it uses stand-in data and cannot write to the live shop):
   14 of 15 passed, including the cancelled-order one. The 15th, the Orders
   list day groups, failed twice because of the clock, not because of this
-  fix: see section 4. (Result of its re-run after 3:00 am: see the end of
-  this section.)
+  fix: see section 4. Re-run alone at 3:02 am: passed. So all 15 pass.
 - No full browser run, as the prompt asked.
 
 ======================================================================
