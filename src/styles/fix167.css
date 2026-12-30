@@ -39,6 +39,7 @@
   .n66.n66-home .n66-tw__tile--full{grid-column:1/-1}
   .n66.n66-home .n66-tw__tile b{font-size:16px}
   .n66.n66-home .n66-tw__tile span{font-size:11.5px}
+  .n66.n66-home .n66-tw__tile span.n66-long{display:block!important}
   .n66.n66-home .n66-tw__go{right:8px}
   .n66.n66-home .n66-k__go{right:9px;top:11px}
 }
@@ -299,3 +300,15 @@
   .n67-cols{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}
   .n67-col--c{grid-column:3;grid-row:1}
 }
+
+/* The printer of a printed invoice in a row (an icon with a hidden word) */
+.n67-printed{display:inline-flex;flex:none}
+
+/* The order page uses the whole width on a computer (up to 1760px) */
+.adm-fpage.n67-opage .adm-fpage__body{max-width:1760px}
+/* A note line's letter count and its "Sent" line */
+.n67-line__count{margin-right:auto;font-size:12.5px;color:var(--n-mut)}
+.n67-line__meta{display:block;margin-top:2px;font-size:12.5px;color:var(--n-mut)}
+/* The admin's general "space between two sections" would add gaps between
+   the days of the list and between the order page's cards. */
+.adm .n67 section+section{margin-top:0}

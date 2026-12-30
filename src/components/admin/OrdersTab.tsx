@@ -17,7 +17,6 @@ import { useProducts } from '../../contexts/ProductContext';
 import { fetchAdminOrderDetail, fetchOrderNumberById } from '../../lib/adminData';
 import { fetchAllPayments, summarizePayments, type OrderPayment } from '../../lib/payments';
 import { formatTakaBd } from '../../lib/adminNav';
-import { normalizeCollectMode } from '../../lib/paymentPlan';
 import { TRACK_STATUS, fetchLatestSteps, savedTrack, type TrackStatus } from '../../lib/orderTracking';
 import { phoneSearchCore } from '../../lib/phone';
 import { useToast } from '../../hooks/useToast';
@@ -27,13 +26,16 @@ import { invoiceFromOrder } from '../../lib/invoice/invoiceData';
 import { byOrderNumber, fetchInvoicePrints, fetchShippedToday, pickBookedToday } from '../../lib/invoice/invoicePrints';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSafetyLock } from '../../contexts/SafetyLockContext';
-import { ADMIN_SEARCH_DELAY_MS, AdminPageHeader, AdminSearch, BulkBar, ChipRow, EmptyState, type MenuItem } from './ui/AdminUi';
+import { ADMIN_SEARCH_DELAY_MS, AdminSearch, AdminThemeButton, BulkBar, EmptyState, KebabMenu, type MenuItem } from './ui/AdminUi';
+import { BottomSheet } from '../shared/BottomSheet';
 import { AdminIcon } from './ui/AdminIcon';
 import type { Order, OrderStatus } from '../../types';
 import { PAYMENT_METHOD_LABELS } from '../../lib/orderStatus';
 import { dhakaMonthKey, isValidMonthKey, orderMonthStats, shiftMonth } from '../../lib/orderMonth';
-import { MonthBar, PrinterIcon, StatusPill, paymentText, useWideList } from './OrdersListParts';
-import { trackPillProps } from '../orders/orderStatusStyle';
+import { MonthRow, MonthTiles, PrintedMark, StatusPill, StatusRound, useWideList } from './OrdersListParts';
+import { groupByDay, orderPayMark } from '../../lib/orderRows';
+import '../../styles/fix166.css';
+import '../../styles/fix167.css';
 
 // 'due' (Batch 30): orders with money still due, whatever their status.
 type StatusFilter = OrderStatus | 'all' | 'due';
@@ -75,21 +77,32 @@ const PAYMENT_OPTIONS: { value: PaymentFilter; label: string }[] = [
 
 /** Batch 35 Part 4: the common filters as chips; every filter stays in
  *  the "All statuses" menu beside the search. */
-const CHIP_FILTERS: StatusFilter[] = ['all', 'pending', 'shipped', 'due'];
-
-function orderDay(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short' });
-}
-
-/** The small neutral money pill — only when something is still owed. */
-function owedText(order: Order, due: number): string | null {
-  if (order.status === 'cancelled' || order.status === 'returned' || due <= 0) return null;
-  if (order.status === 'delivered') return `${formatTakaBd(due)} due`;
-  if (normalizeCollectMode(order.collect_mode) === 'pay_later') return 'Due, pays later';
-  return `COD ${formatTakaBd(due)}`;
-}
+const CHIP_FILTERS: StatusFilter[] = ['all', 'pending', 'confirmed', 'shipped', 'due'];
 
 const SCROLL_KEY = 'admin-orders-scroll';
+
+/** Fix 167: one group of choices in the phone's filter sheet. */
+function SheetChips<T extends string>({
+  label,
+  options,
+  value,
+  onPick,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onPick: (value: T) => void;
+}) {
+  return (
+    <div className="n67-sheet__wrap" role="group" aria-label={label}>
+      {options.map((opt) => (
+        <button key={opt.value} type="button" className="n67-chip" aria-pressed={value === opt.value} onClick={() => onPick(opt.value)}>
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 interface OrdersTabProps {
   orders: Order[];
@@ -184,6 +197,9 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [selectedForDelete, setSelectedForDelete] = useState<Set<string>>(new Set());
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  // Fix 167: "Select to delete" in the ⋮ menu shows the tick boxes.
+  const [deleteMode, setDeleteMode] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const navigate = useNavigate();
   const [latestSteps, setLatestSteps] = useState<Map<string, TrackStatus>>(() => new Map());
   // Batch 30: every order's payments (null until migration-033 is run —
@@ -436,6 +452,7 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
     const deletedCount = results.filter((r) => r.deleted).length;
     const failed = results.filter((r) => !r.deleted);
     setSelectedForDelete(new Set());
+    setDeleteMode(false);
     // Batch 45: deleted orders give their stock back; refresh the numbers.
     await Promise.all([onReload(), refetchProducts()]);
     if (failed.length === 0) {
@@ -448,6 +465,16 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
     }
   };
 
+  const anyDeletable = filtered.some(canDeleteNow);
+  const startDeleting = () => {
+    setDeleteMode(true);
+    setSelectedForDelete(new Set());
+  };
+  const stopDeleting = () => {
+    setDeleteMode(false);
+    setSelectedForDelete(new Set());
+  };
+
   const menu: MenuItem[] = [];
   if (shippedWithSteadfast.length > 0 && (can('book_steadfast') || can('change_order_status'))) {
     menu.push({
@@ -458,89 +485,307 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
     });
   }
 
-  if (!printMode && orders.length > 0) {
+  if (!printMode && !deleteMode && orders.length > 0) {
     menu.push({ label: 'Print invoices', icon: 'receipt', onSelect: startPrinting });
   }
+  menu.push({ label: 'View site', icon: 'external', onSelect: () => window.open('/', '_blank', 'noopener') });
+  // Fix 167: the delete tick boxes show only in this mode.
+  if (!printMode && !deleteMode && anyDeletable) {
+    menu.push({ label: 'Select to delete', icon: 'trash', danger: true, onSelect: startDeleting });
+  }
 
-  const anyDeletable = !printMode && filtered.some(canDeleteNow);
-  const showChecks = printMode || anyDeletable;
+  const statusChoices = STATUS_OPTIONS.filter((opt) => opt.value !== 'due' || payments !== null);
+  const activeFilters = [statusFilter, sourceFilter, paymentFilter].filter((v) => v !== 'all').length;
+
+  const themeButton = <AdminThemeButton />;
+  const kebab = <KebabMenu label="More actions for Orders" items={menu.filter((m) => !m.disabled)} />;
+  const newOrderButton = can('create_orders') ? (
+    <button
+      type="button"
+      className="adm-btn adm-btn--primary"
+      onClick={() => navigate(adminPath.newOrder(), { state: { fromList: true } })}
+    >
+      <AdminIcon name="plus" />
+      New order
+    </button>
+  ) : null;
+  const monthRow = (
+    <MonthRow
+      month={month}
+      currentMonth={currentMonth}
+      earliestMonth={earliestMonth}
+      onMonth={setMonth}
+      onShift={(delta) => setMonth(shiftMonth(month === 'all' ? currentMonth : month, delta))}
+    />
+  );
+  const tiles = <MonthTiles stats={monthStats} showMoney={canSeeSales} paymentsReady={payments !== null} />;
+  const searchBox = (
+    <AdminSearch
+      value={search}
+      onChange={setSearch}
+      placeholder="Order, name or phone"
+      label="Search orders by order number, name or phone"
+      delayMs={ADMIN_SEARCH_DELAY_MS}
+    />
+  );
+  const chips = (
+    <div className="n67-chips" role="group" aria-label="Common filters">
+      {statusChoices
+        .filter((opt) => CHIP_FILTERS.includes(opt.value))
+        .map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            className="n67-chip"
+            aria-pressed={statusFilter === opt.value}
+            onClick={() => setStatusFilter(opt.value)}
+          >
+            {opt.label} <b>{statusCounts[opt.value] ?? 0}</b>
+          </button>
+        ))}
+    </div>
+  );
+
+  const days = groupByDay(filtered);
+
+  const rowCheck = (order: Order) => {
+    if (printMode) {
+      return (
+        <span className="n67-row__check" onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            className="adm-check"
+            checked={selectedForPrint.has(order.id)}
+            onChange={() => togglePrint(order.id)}
+            aria-label={`Select order ${order.order_number} to print`}
+            data-testid="print-check"
+          />
+        </span>
+      );
+    }
+    if (!deleteMode) return null;
+    return (
+      <span className="n67-row__check" onClick={(e) => e.stopPropagation()}>
+        {canDeleteNow(order) && (
+          <input
+            type="checkbox"
+            className="adm-check admin-order-row__select"
+            checked={selectedForDelete.has(order.id)}
+            onChange={() => toggleSelected(order.id)}
+            aria-label={`Select order ${order.order_number} for deletion`}
+          />
+        )}
+      </span>
+    );
+  };
+
+  const renderRow = (order: Order) => {
+    const summary = allPayments ? summarizePayments(order.total, allPayments.get(order.id) ?? []) : null;
+    const due = summary ? summary.due : order.payment_status === 'paid' ? 0 : order.total;
+    const mark = orderPayMark(order, due);
+    const status = savedTrack(order, { storedStep: latestSteps.get(order.id) ?? null }).status;
+    const label = TRACK_STATUS[status].admin;
+    // The phone's money mark keeps its old test id while money is owed.
+    const markEl = mark && (
+      <span className={`n67-pay${mark.red ? ' n67-pay--due' : ''}`} data-testid={!isWide && due > 0 ? 'order-money-pill' : undefined}>
+        {mark.text}
+      </span>
+    );
+    const sub = (
+      <>
+        {order.order_number}
+        {isKaarbarOrder(order) ? (
+          <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">
+            Kaarbar
+          </span>
+        ) : (
+          <span>{ORDER_SOURCE_LABELS[order.source]}</span>
+        )}
+        {printedAt?.has(order.id) && <PrintedMark />}
+      </>
+    );
+    return (
+      <div
+        key={order.id}
+        role="listitem"
+        className="n67-row"
+        data-testid="order-row"
+        onClick={(e) => {
+          if (isNewTabClick(e)) openInNewTab(adminPath.order(order.order_number));
+          else openOrder(order);
+        }}
+      >
+        {rowCheck(order)}
+        {/* Batch 47: a real link, so Ctrl+click, middle click and a
+            long-press "Open in new tab" work. */}
+        <Link
+          to={adminPath.order(order.order_number)}
+          state={{ fromList: true }}
+          className="n67-row__open"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!isNewTabClick(e)) rememberScroll();
+          }}
+          aria-label={`Open order ${order.order_number}`}
+          data-testid="order-row-link"
+        >
+          {isWide ? (
+            <>
+              <span className="n67-row__who">
+                <span className="n67-row__name">{order.customer_name}</span>
+                <span className="n67-row__sub">{sub}</span>
+              </span>
+              <span>
+                <StatusPill status={status} label={label} />
+              </span>
+              <span data-testid="order-payment">{markEl}</span>
+              <span className="n67-row__total">{formatTakaBd(order.total)}</span>
+            </>
+          ) : (
+            <>
+              <StatusRound status={status} size={36} />
+              <span style={{ minWidth: 0 }}>
+                <span className="n67-row__name">{order.customer_name}</span>
+                <span className="n67-row__sub">
+                  <span className="n67-row__st" data-testid="order-status-pill" data-status={status}>
+                    {label}
+                  </span>
+                  {sub}
+                </span>
+              </span>
+              <span className="n67-row__money">
+                <span className="n67-row__total">{formatTakaBd(order.total)}</span>
+                {markEl}
+              </span>
+            </>
+          )}
+        </Link>
+      </div>
+    );
+  };
 
   return (
-    <section aria-label="Orders" className="adm-orders">
-      <AdminPageHeader
-        title="Orders"
-        menu={menu}
-        primary={
-          can('create_orders') ? (
+    <section aria-label="Orders" className={`adm-orders n67${isWide ? ' n67--wide' : ''}`}>
+      {isWide ? (
+        <>
+          <header className="n67-bar1">
+            <h1>Orders</h1>
+            {monthRow}
+            {tiles}
+            {themeButton}
+            {kebab}
+            {newOrderButton}
+          </header>
+          <div className="n67-bar2">
+            {chips}
+            {searchBox}
+            <select
+              className="adm-select adm-orders__status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              aria-label="Filter by status"
+            >
+              {statusChoices.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.value === 'all' ? 'All statuses' : opt.label} ({statusCounts[opt.value] ?? 0})
+                </option>
+              ))}
+            </select>
+            <select
+              className="adm-select adm-orders__source"
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
+              aria-label="Filter by source"
+            >
+              {SOURCE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <select
+              className="adm-select adm-orders__source"
+              value={paymentFilter}
+              onChange={(e) => setPaymentFilter(e.target.value as PaymentFilter)}
+              aria-label="Filter by payment"
+              data-testid="orders-payment-filter"
+            >
+              {PAYMENT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
+      ) : (
+        <>
+          <header className="n67-top">
+            <h1>Orders</h1>
+            <div className="n67-top__end">
+              {themeButton}
+              {kebab}
+              {newOrderButton}
+            </div>
+          </header>
+          {monthRow}
+          {tiles}
+          <div className="n67-find">
+            {searchBox}
             <button
               type="button"
-              className="adm-btn adm-btn--primary"
-              onClick={() => navigate(adminPath.newOrder(), { state: { fromList: true } })}
+              className="n67-fbtn"
+              onClick={() => setFilterOpen(true)}
+              aria-label={activeFilters > 0 ? `Filters, ${activeFilters} on` : 'Filters'}
+              data-testid="orders-filter-button"
             >
-              <AdminIcon name="plus" />
-              New order
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 7h16M7 12h10M10 17h4" />
+              </svg>
+              {activeFilters > 0 && <i aria-hidden="true">{activeFilters}</i>}
             </button>
-          ) : undefined
-        }
-      />
-
-      <MonthBar
-        month={month}
-        currentMonth={currentMonth}
-        earliestMonth={earliestMonth}
-        onMonth={setMonth}
-        onShift={(delta) => setMonth(shiftMonth(month === 'all' ? currentMonth : month, delta))}
-        stats={monthStats}
-        showMoney={canSeeSales}
-        paymentsReady={payments !== null}
-      />
-
-      <div className="adm-filter-row">
-        <AdminSearch
-          value={search}
-          onChange={setSearch}
-          placeholder="Search order, name or phone"
-          label="Search orders by order number, name or phone"
-          delayMs={ADMIN_SEARCH_DELAY_MS}
-        />
-        <select
-          className="adm-select adm-orders__status"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-          aria-label="Filter by status"
-        >
-          {STATUS_OPTIONS.filter((opt) => opt.value !== 'due' || payments !== null).map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.value === 'all' ? 'All statuses' : opt.label} ({statusCounts[opt.value] ?? 0})
-            </option>
-          ))}
-        </select>
-        <select
-          className="adm-select adm-orders__source"
-          value={sourceFilter}
-          onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
-          aria-label="Filter by source"
-        >
-          {SOURCE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <select
-          className="adm-select adm-orders__source"
-          value={paymentFilter}
-          onChange={(e) => setPaymentFilter(e.target.value as PaymentFilter)}
-          aria-label="Filter by payment"
-          data-testid="orders-payment-filter"
-        >
-          {PAYMENT_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
+          </div>
+          {chips}
+          <BottomSheet isOpen={filterOpen} onClose={() => setFilterOpen(false)} title="Filters">
+            <div className="n67 n67-sheet" data-testid="orders-filter-sheet">
+              <h3>Status</h3>
+              <SheetChips label="Status" options={statusChoices} value={statusFilter} onPick={setStatusFilter} />
+              <h3>Order from</h3>
+              <SheetChips
+                label="Order from"
+                options={SOURCE_OPTIONS.map((o) => (o.value === 'all' ? { ...o, label: 'All' } : o))}
+                value={sourceFilter}
+                onPick={setSourceFilter}
+              />
+              <h3>Payment</h3>
+              <SheetChips
+                label="Payment"
+                options={PAYMENT_OPTIONS.map((o) => (o.value === 'all' ? { ...o, label: 'All' } : o))}
+                value={paymentFilter}
+                onPick={setPaymentFilter}
+              />
+              <div className="n67-sheet__foot">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateUrl((params) => {
+                      params.delete('ostatus');
+                      params.delete('osource');
+                      params.delete('opay');
+                    })
+                  }
+                  data-testid="orders-filter-clear"
+                >
+                  Clear
+                </button>
+                <button type="button" onClick={() => setFilterOpen(false)} data-testid="orders-filter-show">
+                  Show {filtered.length} order{filtered.length === 1 ? '' : 's'}
+                </button>
+              </div>
+            </div>
+          </BottomSheet>
+        </>
+      )}
 
       {printMode && (
         <div className="adm-orders__print-bar" data-testid="print-bar">
@@ -554,21 +799,17 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
         </div>
       )}
 
-      <ChipRow
-        label="Common filters"
-        active={statusFilter}
-        onSelect={(id) => setStatusFilter(id as StatusFilter)}
-        chips={STATUS_OPTIONS.filter((opt) => CHIP_FILTERS.includes(opt.value) && (opt.value !== 'due' || payments !== null)).map(
-          (opt) => ({
-            id: opt.value,
-            label: opt.label,
-            count: statusCounts[opt.value] ?? 0,
-          })
-        )}
-      />
+      {deleteMode && (
+        <div className="adm-orders__print-bar" data-testid="delete-bar">
+          <p>Tick the orders to delete.</p>
+          <button type="button" className="adm-btn adm-btn--ghost adm-btn--sm" onClick={stopDeleting}>
+            Cancel
+          </button>
+        </div>
+      )}
 
       {searching && orders.length > 0 && (
-        <p className="ol-searchnote" data-testid="orders-search-note">
+        <p className="n67-note" data-testid="orders-search-note">
           Showing results from all months
         </p>
       )}
@@ -579,193 +820,22 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
           title={orders.length === 0 ? 'No orders yet' : 'No orders match'}
           hint={orders.length === 0 ? 'New orders from the shop appear here.' : 'Try another month, status or search.'}
         />
-      ) : isWide ? (
-        <div className="ol-list" role="list" aria-label="Orders" data-testid="orders-wide-list">
-          <div className="ol-row ol-head" aria-hidden="true">
-            <span />
-            <span className="ol-cols">
-              <span>Customer</span>
-              <span>Status</span>
-              <span>Payment</span>
-              <span className="ol-head__total">Total</span>
-            </span>
-          </div>
-          {filtered.map((order) => {
-            const summary = allPayments ? summarizePayments(order.total, allPayments.get(order.id) ?? []) : null;
-            const due = summary ? summary.due : order.payment_status === 'paid' ? 0 : order.total;
-            const pay = paymentText(order, due);
-            const status = savedTrack(order, { storedStep: latestSteps.get(order.id) ?? null }).status;
-            return (
-              <div
-                key={order.id}
-                role="listitem"
-                className="ol-row ol-item"
-                data-testid="order-row"
-                onClick={(e) => {
-                  if (isNewTabClick(e)) openInNewTab(adminPath.order(order.order_number));
-                  else openOrder(order);
-                }}
-              >
-                {/* Always there, so every name starts in the same place. */}
-                <span className="ol-check" onClick={(e) => e.stopPropagation()}>
-                  {printMode ? (
-                    <input
-                      type="checkbox"
-                      className="adm-check"
-                      checked={selectedForPrint.has(order.id)}
-                      onChange={() => togglePrint(order.id)}
-                      aria-label={`Select order ${order.order_number} to print`}
-                      data-testid="print-check"
-                    />
-                  ) : (
-                    anyDeletable &&
-                    canDeleteNow(order) && (
-                      <input
-                        type="checkbox"
-                        className="adm-check admin-order-row__select"
-                        checked={selectedForDelete.has(order.id)}
-                        onChange={() => toggleSelected(order.id)}
-                        aria-label={`Select order ${order.order_number} for deletion`}
-                      />
-                    )
-                  )}
-                </span>
-                <Link
-                  to={adminPath.order(order.order_number)}
-                  state={{ fromList: true }}
-                  className="ol-cols ol-open"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (!isNewTabClick(e)) rememberScroll();
-                  }}
-                  aria-label={`Open order ${order.order_number}`}
-                  data-testid="order-row-link"
-                >
-                  <span className="ol-cell">
-                    <span className="ol-name">{order.customer_name}</span>
-                    <span className="ol-sub">
-                      <b>{order.order_number}</b> · {orderDay(order.created_at)}
-                      {isKaarbarOrder(order) ? ' ' : ` · ${ORDER_SOURCE_LABELS[order.source]}`}
-                      {isKaarbarOrder(order) && (
-                        <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">Kaarbar</span>
-                      )}
-                      {printedAt?.has(order.id) && (
-                        <span className="ol-printed" data-testid="order-printed-mark">
-                          <PrinterIcon />
-                          Printed
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  <span className="ol-cell">
-                    <StatusPill status={status} label={TRACK_STATUS[status].admin} />
-                  </span>
-                  <span className="ol-cell" data-testid="order-payment">
-                    <span className={`ol-pay${pay.due ? ' ol-pay--due' : ''}${pay.muted ? ' ol-pay--muted' : ''}`}>{pay.main}</span>
-                    {pay.sub && <span className="ol-pay__sub">{pay.sub}</span>}
-                  </span>
-                  <span className="ol-total">{formatTakaBd(order.total)}</span>
-                </Link>
-              </div>
-            );
-          })}
-        </div>
       ) : (
-        <div className={`adm-list adm-olist2${showChecks ? ' adm-olist2--checks' : ''}`} role="list" aria-label="Orders">
-          {filtered.map((order) => {
-            // Batch 35 Part 4: one status pill, and a money pill only when
-            // something is still owed.
-            const summary = allPayments ? summarizePayments(order.total, allPayments.get(order.id) ?? []) : null;
-            const due = summary ? summary.due : order.payment_status === 'paid' ? 0 : order.total;
-            const owed = owedText(order, due);
-            const trackStatus = savedTrack(order, { storedStep: latestSteps.get(order.id) ?? null }).status;
-            const info = TRACK_STATUS[trackStatus];
-            return (
-              <div
-                key={order.id}
-                role="listitem"
-                className="adm-lrow adm-orow2"
-                data-testid="order-row"
-                onClick={(e) => {
-                  if (isNewTabClick(e)) openInNewTab(adminPath.order(order.order_number));
-                  else openOrder(order);
-                }}
-              >
-                {printMode && (
-                  <span className="adm-orow2__check" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      className="adm-check"
-                      checked={selectedForPrint.has(order.id)}
-                      onChange={() => togglePrint(order.id)}
-                      aria-label={`Select order ${order.order_number} to print`}
-                      data-testid="print-check"
-                    />
-                  </span>
-                )}
-                {anyDeletable && (
-                  <span className="adm-orow2__check" onClick={(e) => e.stopPropagation()}>
-                    {canDeleteNow(order) && (
-                      <input
-                        type="checkbox"
-                        className="adm-check admin-order-row__select"
-                        checked={selectedForDelete.has(order.id)}
-                        onChange={() => toggleSelected(order.id)}
-                        aria-label={`Select order ${order.order_number} for deletion`}
-                      />
-                    )}
-                  </span>
-                )}
-                {/* Batch 47: a real link, so Ctrl+click, middle click and a
-                    long-press "Open in new tab" work. */}
-                <Link
-                  to={adminPath.order(order.order_number)}
-                  state={{ fromList: true }}
-                  className="adm-orow2__open"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (!isNewTabClick(e)) rememberScroll();
-                  }}
-                  aria-label={`Open order ${order.order_number}`}
-                  data-testid="order-row-link"
-                >
-                  <span className="adm-orow2__line">
-                    <span className="adm-orow2__name">{order.customer_name}</span>
-                    <span className="adm-orow2__total adm-price">{formatTakaBd(order.total)}</span>
-                  </span>
-                  <span className="adm-orow2__line">
-                    <span className="adm-orow2__sub">
-                      <span className="adm-orow__number">{order.order_number}</span>
-                      {isKaarbarOrder(order) ? (
-                        <>
-                          {' '}
-                          <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">Kaarbar</span>{' '}
-                          {orderDay(order.created_at)}
-                        </>
-                      ) : (
-                        `, ${orderDay(order.created_at)}, ${ORDER_SOURCE_LABELS[order.source]}`
-                      )}
-                    </span>
-                    <span {...trackPillProps(trackStatus)} data-testid="order-status-pill" data-status={trackStatus}>
-                      {info.admin}
-                    </span>
-                  </span>
-                  {owed && (
-                    <span className="adm-orow2__money" data-testid="order-money-pill">
-                      {owed}
-                    </span>
-                  )}
-                  {printedAt?.has(order.id) && (
-                    <span className="adm-orow2__printed" data-testid="order-printed-mark">
-                      Printed
-                    </span>
-                  )}
-                </Link>
+        <div className="n67-days" data-testid={isWide ? 'orders-wide-list' : 'orders-list'}>
+          {days.map((day) => (
+            <section key={day.key} className="n67-day" data-testid="orders-day">
+              <h2 className="n67-day__date">
+                {day.label}
+                {day.date && <small>{day.date}</small>}
+              </h2>
+              <div className="n67-box" role="list" aria-label={`Orders of ${day.date ?? day.label}`}>
+                {day.orders.map(renderRow)}
               </div>
-            );
-          })}
+            </section>
+          ))}
         </div>
       )}
+
       {filtered.length > 0 && (
         <p className="adm-list-foot">
           {filtered.length} of {orders.length} order{orders.length === 1 ? '' : 's'}
@@ -792,7 +862,7 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
         }}
       />
 
-      {!printMode && selectedOrders.length > 0 && (
+      {deleteMode && selectedOrders.length > 0 && (
         <BulkBar count={selectedOrders.length} onClear={() => setSelectedForDelete(new Set())}>
           <button type="button" className="adm-btn adm-btn--danger adm-btn--sm" onClick={() => setIsConfirmingDelete(true)}>
             Delete selected ({selectedOrders.length})
