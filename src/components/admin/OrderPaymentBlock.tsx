@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MoneyInput } from '../shared/MoneyInput';
 import { BottomSheet } from '../shared/BottomSheet';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -26,6 +26,8 @@ import {
 } from '../../lib/payments';
 import { courierCod } from '../../lib/paymentPlan';
 import type { OrderWithDetails } from '../../types';
+import { formatTakaBd } from '../../lib/adminNav';
+import { formatDhakaDateTime } from '../../lib/orderTracking';
 
 const STATE_TONE: Record<PaymentSummary['state'], 'neutral' | 'info' | 'success' | 'danger'> = {
   unpaid: 'neutral',
@@ -94,6 +96,10 @@ export function OrderPaymentBlock({
   onChanged,
   onConfirmBkash,
   isConfirmingBkash,
+  layout = 'card',
+  totals,
+  finalRow,
+  addIsMain = false,
 }: {
   order: OrderWithDetails;
   payments: OrderPayment[];
@@ -104,6 +110,13 @@ export function OrderPaymentBlock({
   /** The old "Mark as paid" for a bKash TrxID still waiting for a check. */
   onConfirmBkash: () => void;
   isConfirmingBkash: boolean;
+  /** Fix 167: 'n67' is the order page's money card: the totals, each
+   *  payment once, the last row, then Add payment / Mark fully paid. */
+  layout?: 'card' | 'n67';
+  totals?: ReactNode;
+  finalRow?: ReactNode;
+  /** Add payment is the page's one orange button (delivered, money due). */
+  addIsMain?: boolean;
 }) {
   const { showToast } = useToast();
   const [sheet, setSheet] = useState<'add' | 'edit' | 'full' | null>(null);
@@ -177,6 +190,213 @@ export function OrderPaymentBlock({
     showToast('Payment deleted');
     await onChanged();
   };
+
+  const sheets = (
+    <>
+      <BottomSheet
+        isOpen={sheet !== null}
+        onClose={() => {
+          setSheet(null);
+          setEditing(null);
+        }}
+        title={sheet === 'full' ? 'Mark fully paid' : sheet === 'edit' ? 'Edit payment' : 'Add payment'}
+      >
+        <form
+          className="form order-pay__form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          {sheet === 'full' ? (
+            <p className="admin-panel__description">
+              Records one payment of <strong>{formatTaka(summary.due)}</strong> so nothing is due.
+            </p>
+          ) : (
+            <>
+              {sheet === 'add' && isAdmin && (
+                <div className="chip-group" role="group" aria-label="Payment or refund">
+                  <button type="button" className={`chip-select${form.kind === 'payment' ? ' chip-select--on' : ''}`} onClick={() => setForm((f) => ({ ...f, kind: 'payment' }))}>
+                    Payment
+                  </button>
+                  <button type="button" className={`chip-select${form.kind === 'refund' ? ' chip-select--on' : ''}`} onClick={() => setForm((f) => ({ ...f, kind: 'refund' }))}>
+                    Refund
+                  </button>
+                </div>
+              )}
+              <div className="form-field">
+                <label className="form-label" htmlFor="pay-amount">
+                  Amount (৳)
+                </label>
+                <MoneyInput
+                  id="pay-amount"
+                  min="0"
+                  step="0.01"
+                  value={form.amount}
+                  onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
+                />
+                {codLocked && form.method === 'cod_steadfast' && (
+                  <p className="form-helper" data-testid="pay-cod-help">
+                    {STEADFAST_COD_EDIT_HELP}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+          <div className="form-field">
+            <span className="form-label">Method</span>
+            {codLocked ? (
+              <span className="order-pay__method-fixed" data-testid="pay-method-fixed">
+                {PAYMENT_METHOD_NAMES[form.method]}
+              </span>
+            ) : (
+              <MethodChips value={form.method} onChange={(method) => setForm((f) => ({ ...f, method }))} />
+            )}
+          </div>
+          <div className="form-field">
+            <label className="form-label" htmlFor="pay-trx">
+              Transaction ID (optional)
+            </label>
+            <input id="pay-trx" type="text" className="form-input" value={form.trxId} onChange={(e) => setForm((f) => ({ ...f, trxId: e.target.value }))} />
+          </div>
+          {sheet !== 'full' && (
+            <div className="form-field">
+              <label className="form-label" htmlFor="pay-date">
+                Date and time
+              </label>
+              <input id="pay-date" type="datetime-local" className="form-input" value={form.paidAt} onChange={(e) => setForm((f) => ({ ...f, paidAt: e.target.value }))} />
+            </div>
+          )}
+          <div className="form-field">
+            <label className="form-label" htmlFor="pay-note">
+              Note (optional)
+            </label>
+            <input id="pay-note" type="text" className="form-input" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+          </div>
+          <div className="edit-sheet__footer">
+            <button type="button" className="edit-sheet__cancel" onClick={() => setSheet(null)} disabled={isSaving}>
+              Cancel
+            </button>
+            <button type="submit" className="edit-sheet__save" disabled={isSaving}>
+              {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save'}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      <ConfirmDialog
+        isOpen={deleting !== null}
+        title="Delete this payment?"
+        message={
+          deleting
+            ? deleting.method === 'store_wallet'
+              ? `${formatTaka(deleting.amount)} goes back to the customer's wallet. This is logged in History.`
+              : `${PAYMENT_METHOD_NAMES[deleting.method]} ${formatTaka(deleting.amount)} will be removed. This is logged in History.`
+            : ''
+        }
+        confirmLabel="Delete payment"
+        cancelLabel="Keep"
+        danger
+        onConfirm={confirmDelete}
+        onClose={() => setDeleting(null)}
+      />
+    </>
+  );
+
+  const canChange = (p: OrderPayment) => isAdmin && p.method !== 'store_wallet' && !isHistoryPayment(p) && !p.customer_payment_id;
+  const canDelete = (p: OrderPayment) => canChange(p) || (isAdmin && p.method === 'store_wallet' && p.kind === 'payment');
+
+  if (layout === 'n67') {
+    const walletName = isWalletMethod(order.payment_method) ? WALLET_NAMES[order.payment_method] : 'bKash';
+    return (
+      <section className="n67-card n67-c-money" aria-label="Money" data-testid="payment-block">
+        <p className="visually-hidden">
+          Payment <span data-testid="payment-state">{PAYMENT_STATE_LABELS[summary.state]}</span>, due{' '}
+          <span data-testid="payment-due">{formatTaka(summary.due)}</span>
+        </p>
+        <div className="n67-money">
+          {totals}
+          {payments.map((p) => {
+            const title = isHistoryPayment(p)
+              ? historyPaymentTitle(p)
+              : customerPaymentTitle(p)
+                ? `${customerPaymentTitle(p)}, ${PAYMENT_METHOD_NAMES[p.method]}`
+                : p.method === 'store_wallet'
+                  ? p.kind === 'refund'
+                    ? 'Back to the customer’s wallet'
+                    : 'Paid from wallet'
+                  : `${p.kind === 'refund' ? 'Refund' : 'Paid'}, ${PAYMENT_METHOD_NAMES[p.method]}`;
+            const facts = [
+              p.trx_id && !isHistoryPayment(p) ? `TrxID ${p.trx_id}` : null,
+              `${formatDhakaDateTime(p.paid_at)}${p.created_by_username && !isHistoryPayment(p) ? ` by ${p.created_by_username}` : ''}`,
+              p.note && p.source !== 'previous_payment' && !p.customer_payment_id ? p.note : null,
+              p.customer_payment_id ? 'Delete it on the customer’s page' : null,
+            ].filter((f): f is string => f !== null);
+            return (
+              <div key={p.id} className="n67-paid" data-testid="payment-row">
+                <span>
+                  {customerPaymentTitle(p) ? <span data-testid="payment-part-of">{title}</span> : title}
+                  <small>{facts.join('  ')}</small>
+                </span>
+                <span>
+                  {p.kind === 'refund' ? '+' : '−'}
+                  {formatTakaBd(p.amount)}
+                </span>
+                {canDelete(p) && (
+                  <span className="n67-paid__act">
+                    {canChange(p) && (
+                      <button type="button" className="n67-link" onClick={() => openEdit(p)} aria-label={`Edit payment ${formatTaka(p.amount)}`}>
+                        Edit
+                      </button>
+                    )}
+                    <button type="button" className="n67-link" onClick={() => setDeleting(p)} aria-label={`Delete payment ${formatTaka(p.amount)}`}>
+                      Delete
+                    </button>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {finalRow}
+        </div>
+        {summary.overpaid > 0 && (
+          <p className="order-pay__over" data-testid="payment-overpaid">
+            Over-paid {formatTaka(summary.overpaid)}
+          </p>
+        )}
+        {pendingBkash && (
+          <div className="order-pay__pending">
+            <span>
+              {walletName} advance, TrxID {order.bkash_trx_id}
+              {order.bkash_sender ? `, from ${order.bkash_sender}` : ''}
+              <span className="order-pay__pending-tag">Not checked yet</span>
+            </span>
+            {canRecord && (
+              <button type="button" className="n67-btn n67-btn--line" onClick={onConfirmBkash} disabled={isConfirmingBkash}>
+                {isConfirmingBkash ? <span className="spinner" aria-hidden="true" /> : 'Confirm received'}
+              </button>
+            )}
+          </div>
+        )}
+        {order.steadfast_status?.startsWith('partial_delivered') && (
+          <p className="order-pay__note">Partly delivered. Check the amount Steadfast collected, then add it as a payment.</p>
+        )}
+        {canRecord && (
+          <div className="n67-two">
+            <button type="button" className={`n67-btn ${addIsMain ? 'n67-btn--main' : 'n67-btn--line'}`} onClick={openAdd} data-testid="pay-add">
+              Add payment
+            </button>
+            {summary.due > 0 && (
+              <button type="button" className="n67-btn n67-btn--line" onClick={openFull} data-testid="pay-full">
+                Mark fully paid
+              </button>
+            )}
+          </div>
+        )}
+        {sheets}
+      </section>
+    );
+  }
 
   return (
     <section className="order-detail__section order-pay" data-testid="payment-block">
@@ -313,113 +533,7 @@ export function OrderPaymentBlock({
         </div>
       )}
 
-      <BottomSheet
-        isOpen={sheet !== null}
-        onClose={() => {
-          setSheet(null);
-          setEditing(null);
-        }}
-        title={sheet === 'full' ? 'Mark fully paid' : sheet === 'edit' ? 'Edit payment' : 'Add payment'}
-      >
-        <form
-          className="form order-pay__form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          {sheet === 'full' ? (
-            <p className="admin-panel__description">
-              Records one payment of <strong>{formatTaka(summary.due)}</strong> so nothing is due.
-            </p>
-          ) : (
-            <>
-              {sheet === 'add' && isAdmin && (
-                <div className="chip-group" role="group" aria-label="Payment or refund">
-                  <button type="button" className={`chip-select${form.kind === 'payment' ? ' chip-select--on' : ''}`} onClick={() => setForm((f) => ({ ...f, kind: 'payment' }))}>
-                    Payment
-                  </button>
-                  <button type="button" className={`chip-select${form.kind === 'refund' ? ' chip-select--on' : ''}`} onClick={() => setForm((f) => ({ ...f, kind: 'refund' }))}>
-                    Refund
-                  </button>
-                </div>
-              )}
-              <div className="form-field">
-                <label className="form-label" htmlFor="pay-amount">
-                  Amount (৳)
-                </label>
-                <MoneyInput
-                  id="pay-amount"
-                  min="0"
-                  step="0.01"
-                  value={form.amount}
-                  onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
-                />
-                {codLocked && form.method === 'cod_steadfast' && (
-                  <p className="form-helper" data-testid="pay-cod-help">
-                    {STEADFAST_COD_EDIT_HELP}
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-          <div className="form-field">
-            <span className="form-label">Method</span>
-            {codLocked ? (
-              <span className="order-pay__method-fixed" data-testid="pay-method-fixed">
-                {PAYMENT_METHOD_NAMES[form.method]}
-              </span>
-            ) : (
-              <MethodChips value={form.method} onChange={(method) => setForm((f) => ({ ...f, method }))} />
-            )}
-          </div>
-          <div className="form-field">
-            <label className="form-label" htmlFor="pay-trx">
-              Transaction ID (optional)
-            </label>
-            <input id="pay-trx" type="text" className="form-input" value={form.trxId} onChange={(e) => setForm((f) => ({ ...f, trxId: e.target.value }))} />
-          </div>
-          {sheet !== 'full' && (
-            <div className="form-field">
-              <label className="form-label" htmlFor="pay-date">
-                Date and time
-              </label>
-              <input id="pay-date" type="datetime-local" className="form-input" value={form.paidAt} onChange={(e) => setForm((f) => ({ ...f, paidAt: e.target.value }))} />
-            </div>
-          )}
-          <div className="form-field">
-            <label className="form-label" htmlFor="pay-note">
-              Note (optional)
-            </label>
-            <input id="pay-note" type="text" className="form-input" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
-          </div>
-          <div className="edit-sheet__footer">
-            <button type="button" className="edit-sheet__cancel" onClick={() => setSheet(null)} disabled={isSaving}>
-              Cancel
-            </button>
-            <button type="submit" className="edit-sheet__save" disabled={isSaving}>
-              {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save'}
-            </button>
-          </div>
-        </form>
-      </BottomSheet>
-
-      <ConfirmDialog
-        isOpen={deleting !== null}
-        title="Delete this payment?"
-        message={
-          deleting
-            ? deleting.method === 'store_wallet'
-              ? `${formatTaka(deleting.amount)} goes back to the customer's wallet. This is logged in History.`
-              : `${PAYMENT_METHOD_NAMES[deleting.method]} ${formatTaka(deleting.amount)} will be removed. This is logged in History.`
-            : ''
-        }
-        confirmLabel="Delete payment"
-        cancelLabel="Keep"
-        danger
-        onConfirm={confirmDelete}
-        onClose={() => setDeleting(null)}
-      />
+      {sheets}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { noteDateText, noteSeen, setNoteToCustomer } from '../../lib/orderNotes';
 import { useToast } from '../../hooks/useToast';
+import { NoteLine } from './OrderNoteLines';
 
 const MAX = 500;
 
@@ -17,6 +18,7 @@ export function NoteToCustomerCard({
   seenAt,
   canEdit,
   onSaved,
+  asLine = false,
 }: {
   orderId: string;
   note: string | null;
@@ -24,6 +26,8 @@ export function NoteToCustomerCard({
   seenAt: string | null;
   canEdit: boolean;
   onSaved: () => Promise<void> | void;
+  /** Fix 167: a line of the order page's Notes card. */
+  asLine?: boolean;
 }) {
   const { showToast } = useToast();
   const [editing, setEditing] = useState(note === null);
@@ -48,6 +52,44 @@ export function NoteToCustomerCard({
     setEditing(removed);
     setText(removed ? '' : value.trim());
   };
+
+  if (asLine) {
+    return (
+      <NoteLine
+        title="Note to customer"
+        hint="She sees it in My Orders"
+        value={note}
+        canEdit={canEdit}
+        multiline
+        maxLength={MAX}
+        removable
+        placeholder="Write a note for the customer"
+        inputLabel="Note to customer"
+        testId="note-to-customer"
+        textTestId="note-to-customer-text"
+        meta={
+          <small className="n67-line__meta">
+            Sent {noteAt ? noteDateText(noteAt) : ''}
+            {seen && (
+              <b className="adm-cnote__seen" data-testid="note-to-customer-seen">
+                {'  '}Seen
+              </b>
+            )}
+          </small>
+        }
+        onSave={async (value) => {
+          const { error } = await setNoteToCustomer(orderId, value);
+          if (error) {
+            showToast(error, 'error');
+            return false;
+          }
+          await onSaved();
+          showToast(value === '' ? 'Note removed' : 'Note sent');
+          return true;
+        }}
+      />
+    );
+  }
 
   return (
     <section className="adm-ocard adm-cnote" aria-label="Note to customer" data-testid="note-to-customer" data-own-save="">
