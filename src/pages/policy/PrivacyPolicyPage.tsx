@@ -7,8 +7,8 @@ export function PrivacyPolicyPage() {
   return (
     <PolicyLayout title="Privacy policy">
       <p>
-        We use your information only to deliver your orders and to serve you. We never sell it to
-        anyone.
+        We use your information to deliver your orders, to serve you and to improve our ads. We
+        never sell it to anyone.
       </p>
 
       <h2>What we keep</h2>
@@ -24,12 +24,17 @@ export function PrivacyPolicyPage() {
         <li>To process and deliver your orders</li>
         <li>To contact you about your orders</li>
         <li>To fill in your address for your next order</li>
+        <li>To see which of our ads lead to orders</li>
       </ul>
 
       <h2>Who we share it with</h2>
       <ul>
         <li>Steadfast Courier: only your name, phone, address and the COD amount, for delivery</li>
         <li>Facebook and Google: site usage information (through cookies), for advertising</li>
+        <li>
+          Facebook: when you order by chat or phone, your phone number in coded (hashed) form, with
+          the order number, products and total. Never your name, address or messages.
+        </li>
         <li>The relevant authorities, if the law requires it</li>
         <li>No one else</li>
       </ul>

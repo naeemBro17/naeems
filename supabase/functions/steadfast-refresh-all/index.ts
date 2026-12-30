@@ -30,6 +30,7 @@ import { syncSteadfastPayouts, type SyncResult } from '../_shared/steadfastPayou
 import { supabasePayoutStore } from '../_shared/payoutStoreSupabase.ts';
 import { parseTrackingResponse } from '../_shared/steadfastSteps.ts';
 import { trackingEventRows } from '../_shared/orderTracking.ts';
+import { runMetaPurchases } from '../_shared/metaStoreSupabase.ts';
 
 interface ShippedOrder {
   id: string;
@@ -171,8 +172,13 @@ Deno.serve(async (req: Request) => {
     payouts = { ok: false, error: err instanceof Error ? err.message : 'Payouts sync failed.' };
   }
 
+  // Fix 168: tells Facebook about new chat and phone orders. Best effort;
+  // does nothing until META_CAPI_TOKEN is set.
+  const meta = await runMetaPurchases(serviceClient);
+
   return json({
     ok: true,
+    meta,
     payouts,
     checked: shipped.length,
     updated,

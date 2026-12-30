@@ -656,7 +656,7 @@ test.describe('Part 7 — fast Home', () => {
       await expect
         .poll(() =>
           page.evaluate(() =>
-            ((window as unknown as { dataLayer?: unknown[][] }).dataLayer ?? []).some(
+            ((window as unknown as { dataLayer?: ArrayLike<unknown>[] }).dataLayer ?? []).some(
               (args) => args[0] === 'event' && args[1] === 'page_view'
             )
           )

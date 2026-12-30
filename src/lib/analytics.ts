@@ -14,6 +14,9 @@ interface FbQ {
   (...args: unknown[]): void;
   callMethod?: (...args: unknown[]) => void;
   queue: unknown[][];
+  push: FbQ;
+  /** Stops the Pixel counting page changes by itself: we count them. */
+  disablePushState: boolean;
   loaded: boolean;
   version: string;
 }
@@ -122,6 +125,8 @@ function initFbPixel(pixelId: string): void {
       }
     };
     fbq.queue = [];
+    fbq.push = fbq;
+    fbq.disablePushState = true;
     fbq.loaded = true;
     fbq.version = '2.0';
     window.fbq = fbq;
@@ -139,8 +144,12 @@ function initGa(measurementId: string): void {
   gaMeasurementId = measurementId;
 
   window.dataLayer = window.dataLayer ?? [];
-  window.gtag = (...args: unknown[]) => {
-    window.dataLayer?.push(args);
+  // Fix 168: this must push the real `arguments` object, exactly like
+  // Google's own snippet. gtag.js silently ignores a plain array, so with
+  // (...args) => push(args) not one event ever reached Google.
+  window.gtag = function gtag() {
+    // eslint-disable-next-line prefer-rest-params
+    window.dataLayer?.push(arguments);
   };
   // Newer gtag.js builds default analytics_storage to 'denied' (Google's
   // Consent Mode) until a page explicitly grants it — without this, the
