@@ -114,7 +114,8 @@ test('Home: the sections in order; the three optional rows hidden by default', a
   // Signed out: no greeting row.
   await expect(page.getByTestId('home-greeting')).toHaveCount(0);
   await expect(page.getByTestId('home-search')).toHaveText('Search products, brands, concerns');
-  const order = ['home-tip', 'home-search', 'home-banner', 'home-browse', 'brand-row', 'home-best', 'home-expert'];
+  // Fix 167: Best sellers sits right under the banner.
+  const order = ['home-tip', 'home-search', 'home-banner', 'home-best', 'home-browse', 'brand-row', 'home-expert'];
   let last = -1;
   for (const id of order) {
     const y = await top(page.getByTestId(id));
@@ -135,13 +136,13 @@ test('Home: with the rows on, skin types, concerns, combos and videos sit in the
   const skin = page.getByTestId('home-skin-types');
   await expect(skin.locator('.b71-st')).toHaveText(['Normal', 'Oily', 'Combination', 'Dry']);
   await expect(skin.locator('.b71-st').first()).toHaveAttribute('href', '/shop?skin=Normal');
-  await expect(page.getByTestId('home-concerns').locator('.b71-cc b')).toHaveText(['Acne', 'Hyperpigmentation', 'Anti aging', 'Sensitive', 'Dehydrated']);
+  await expect(page.getByTestId('home-concerns').locator('.b71-cc b')).toHaveText(['Acne', 'Dark spots', 'Anti aging', 'Sensitive', 'Dehydrated']);
   const combo = page.getByTestId('home-combo-card');
   await expect(combo).toContainText('Glow starter');
   await expect(combo).toContainText(/3 products · ৳ [\d,]+/);
   await expect(combo).toHaveAttribute('href', `/c/${COMBO_CODE}`);
   await expect(page.getByTestId('home-videos').locator('.b71-sec a')).toHaveText('YouTube');
-  const order = ['brand-row', 'home-skin-types', 'home-concerns', 'home-best', 'home-combos', 'home-videos', 'home-expert'];
+  const order = ['home-best', 'brand-row', 'home-skin-types', 'home-concerns', 'home-combos', 'home-videos', 'home-expert'];
   let last = -1;
   for (const id of order) {
     const y = await top(page.getByTestId(id));
@@ -175,6 +176,7 @@ test('Tip: the label and the orange part; a tap shows the other tip; the next vi
   await homeSettings(page, { home_tips: JSON.stringify(TWO_TIPS) });
   await openHome(page);
   const tip = page.getByTestId('home-tip');
+  // Fix 167: the words are for screen readers only; the refresh icon shows.
   await expect(tip).toContainText('Tap for another');
   const first = await tip.getAttribute('data-tip-id');
   const expectTip = async (id: string | null) => {

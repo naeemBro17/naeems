@@ -63,6 +63,7 @@ import './styles/batch70.css';
 import './styles/batch71.css';
 import './styles/batch72.css';
 import './styles/batch78.css';
+import './styles/fix167-shop.css';
 
 // Admin panel (product editor, CSV import, image editors, banner/bento
 // editors, etc.) is the single biggest chunk of this app's JS — a customer

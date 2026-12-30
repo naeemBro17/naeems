@@ -30,6 +30,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { IMAGE_ACCEPT, isAcceptedImageType, MAX_IMAGE_BYTES, withImageType } from '../../lib/imageResize';
 import type { FormImage } from '../../types';
 import { FileDropArea } from './FileDropArea';
+import { PhotoUploadCover } from './PhotoUploadCover';
+import '../../styles/fix167-photos.css';
 
 interface ImageUploaderProps {
   /** Current images in display order (existing URLs and pending files). */
@@ -55,6 +57,9 @@ interface ImageUploaderProps {
 /** Batch 33: a finger holds this long before a thumbnail lifts, so a normal
  *  swipe still scrolls the row. */
 const TOUCH_HOLD_MS = 200;
+
+/** Fix 167: the upload cover's last slide (450 ms) and a little more. */
+const COVER_LEAVES_MS = 550;
 
 /** The row only moves sideways — keep the lifted thumbnail on its line. */
 const horizontalOnly: Modifier = ({ transform }) => ({ ...transform, y: 0 });
@@ -114,6 +119,31 @@ function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbPr
   const current = candidates[candidate];
   const src = current ? (isPending ? current : withRetry(current, attempt)) : null;
 
+  // Fix 167: the small preview stays under the stored copy, so the tile does
+  // not go empty while that copy loads. (Its address is given back by then,
+  // but a picture already on the screen stays.)
+  const [under, setUnder] = useState<string | null>(null);
+  useEffect(() => {
+    if (image.previewUrl) setUnder(image.previewUrl);
+  }, [image.previewUrl]);
+
+  // The soft cover stays a moment after the end, to slide away.
+  const isGoing = image.status === 'waiting' || image.status === 'uploading';
+  const wasGoing = useRef(isGoing);
+  const [isLeaving, setIsLeaving] = useState(false);
+  useEffect(() => {
+    if (isGoing) {
+      wasGoing.current = true;
+      return;
+    }
+    if (!wasGoing.current || image.status !== 'done') return;
+    wasGoing.current = false;
+    setIsLeaving(true);
+    const timer = window.setTimeout(() => setIsLeaving(false), COVER_LEAVES_MS);
+    return () => window.clearTimeout(timer);
+  }, [isGoing, image.status]);
+  const coverStatus = image.status === 'waiting' || image.status === 'uploading' ? image.status : isLeaving ? 'done' : null;
+
   const handleError = () => {
     if (candidate + 1 < candidates.length) setCandidate(candidate + 1);
     else setFailed(true);
@@ -130,11 +160,10 @@ function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbPr
     transition,
   };
 
-  // Fix 72.9: a photo that could not be added stays as a tile: a small red
-  // mark, its file name, the reason, Try again and Remove.
+  // Fix 72.9 / 167: a photo that could not be added stays as a tile with the
+  // reason, Try again and ×.
   if (image.status === 'failed') {
     const name = image.file?.name ?? `Photo ${index + 1}`;
-    const retryUpload = () => onRetryUpload?.(image.id);
     return (
       <li
         ref={setNodeRef}
@@ -143,23 +172,30 @@ function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbPr
         data-testid="image-uploader-failed"
         data-image-id={image.id}
       >
-        <button type="button" className="image-uploader__failed-body" onClick={retryUpload} aria-label={`Try adding ${name} again`}>
-          <span className="image-uploader__failed-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-              <path d="M12 7v6M12 17h.01" />
-            </svg>
-          </span>
-          <span className="image-uploader__failed-name">{name}</span>
-          <span className="image-uploader__failed-reason" title={image.error ?? undefined}>{image.error ?? 'Could not be added.'}</span>
-        </button>
-        <span className="image-uploader__failed-actions">
-          <button type="button" className="image-uploader__failed-btn" onClick={retryUpload} data-testid="image-uploader-try-again">
-            Try again
-          </button>
-          <button type="button" className="image-uploader__failed-btn" onClick={() => onRemove(image.id)} data-testid="image-uploader-remove-failed">
-            Remove
-          </button>
+        <span className="ph-fail__t">Upload failed</span>
+        <span className="ph-fail__why" title={image.error ?? undefined}>
+          {image.error ?? 'Could not be added.'}
         </span>
+        <button
+          type="button"
+          className="ph-fail__again"
+          onClick={() => onRetryUpload?.(image.id)}
+          aria-label={`Try adding ${name} again`}
+          data-testid="image-uploader-try-again"
+        >
+          Try again
+        </button>
+        <button
+          type="button"
+          className="image-uploader__remove"
+          onClick={() => onRemove(image.id)}
+          aria-label={`Remove ${name}`}
+          data-testid="image-uploader-remove-failed"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
       </li>
     );
   }
@@ -170,7 +206,7 @@ function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbPr
         setNodeRef(node);
         setActivatorNodeRef(node);
       }}
-      className={`image-uploader__item${isDragging ? ' image-uploader__item--dragging' : ''}`}
+      className={`image-uploader__item${under ? ' image-uploader__item--new' : ''}${isDragging ? ' image-uploader__item--dragging' : ''}`}
       style={style}
       data-testid="image-uploader-item"
       data-image-id={image.id}
@@ -220,13 +256,9 @@ function SortableThumb({ image, index, count, onRemove, onRetryUpload }: ThumbPr
           onError={handleError}
         />
       )}
+      {under && <img className="image-uploader__under" src={under} alt="" draggable={false} />}
+      {coverStatus && <PhotoUploadCover id={image.id} status={coverStatus} preview={under} />}
       {index === 0 && <span className="image-uploader__main-tag">Main</span>}
-      {(image.status === 'waiting' || image.status === 'uploading') && (
-        <span className={`image-uploader__state image-uploader__state--${image.status}`} data-testid={`image-uploader-${image.status}`}>
-          {image.status === 'uploading' && <span className="spinner" aria-hidden="true" />}
-          <span>{image.status === 'uploading' ? 'Adding…' : 'Waiting'}</span>
-        </span>
-      )}
       {image.status === 'done' && (
         <span className="image-uploader__done" data-testid="image-uploader-done" role="img" aria-label="Uploaded">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

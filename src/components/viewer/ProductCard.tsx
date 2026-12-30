@@ -9,6 +9,7 @@ import { isOutOfStock } from '../../lib/stockStatus';
 import { productPath } from '../../lib/slugify';
 import { cardImage } from '../../lib/productImages';
 import { useProducts } from '../../contexts/ProductContext';
+import { useAdminEdit } from '../../contexts/AdminEditContext';
 import { useAppNavigate } from '../../hooks/useAppNavigate';
 import { lowestVariantPrice, variantOptionsFor } from '../../lib/variants';
 import { campaignOfProduct, productCampaignPercent } from '../../lib/campaigns';
@@ -64,6 +65,7 @@ export function ProductCard({ product, variant = 'grid', campaignTag }: ProductC
   const navigate = useNavigate();
   const appNavigate = useAppNavigate();
   const { variantsFor } = useProducts();
+  const { isEditMode } = useAdminEdit();
   const [imageFailed, setImageFailed] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const imageWrapRef = useRef<HTMLDivElement>(null);
@@ -180,8 +182,9 @@ export function ProductCard({ product, variant = 'grid', campaignTag }: ProductC
 
           {saleCampaign && saleTag && <CampaignTag campaign={saleCampaign} text={saleTag} />}
 
-          {/* The menu stays functional on out-of-stock cards. */}
-          {isGrid && (
+          {/* Fix 167: the "..." menu shows only in Edit Mode (it holds the
+              admin's edit). Customers share from the product page. */}
+          {isGrid && isEditMode && (
             <CardMenu product={product} copyPrice={fromPrice ?? mainPrice} outOfStock={outOfStock} />
           )}
         </div>

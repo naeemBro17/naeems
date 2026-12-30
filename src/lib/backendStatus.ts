@@ -1,3 +1,5 @@
+import { fetchWithShare } from './uploadProgress';
+
 import { useSyncExternalStore } from 'react';
 
 /* Batch 40 Part 3: when the shop cannot reach Supabase at all (the plan was
@@ -110,7 +112,7 @@ function isFunctionCall(input: RequestInfo | URL): boolean {
 export const watchedFetch: typeof fetch = async (input, init) => {
   const functionCall = isFunctionCall(input);
   try {
-    const response = await fetch(input, init);
+    const response = await fetchWithShare(input, init);
     if (!functionCall) {
       const verdict = judgeAnswer(response.status, true, !firstLoadDone);
       if (verdict === 'down') setDown(true);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { ActionLink } from '../shared/ActionLink';
 import { AdminSearch } from './ui/AdminUi';
 import { adminPath } from '../../lib/adminPages';
@@ -20,6 +21,7 @@ const DEBOUNCE_MS = 300;
 export function AdminUniversalSearch() {
   const { can } = useAuth();
   const navigate = useNavigate();
+  const isPhone = useMediaQuery('(max-width: 767px)');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResults>(EMPTY_SEARCH);
   const [isOpen, setIsOpen] = useState(false);
@@ -96,7 +98,7 @@ export function AdminUniversalSearch() {
           setQuery(v);
           setIsOpen(true);
         }}
-        placeholder="Search products, customers, orders, lots"
+        placeholder={isPhone ? 'Search anything' : 'Search products, customers, orders, lots'}
         label="Search everything"
         trailing={isLoading ? <span className="spinner adm-usearch__spin" aria-hidden="true" /> : undefined}
       />

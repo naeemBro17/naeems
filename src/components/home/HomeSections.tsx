@@ -5,7 +5,7 @@ import { comboPath, comboTotals, fetchCombo, type ComboData } from '../../lib/co
 import { formatTaka } from '../../lib/format';
 import { openExternal, whatsAppUrl } from '../../lib/expertLinks';
 import { youtubeThumbnailUrl } from '../../lib/youtube';
-import { CONCERN_COLOURS, readVideoLink, type HomeConcern, type HomeVideo } from '../../lib/homeContent';
+import { CONCERN_COLOURS, concernTitle, readVideoLink, type HomeConcern, type HomeVideo } from '../../lib/homeContent';
 import type { AppSettings } from '../../types';
 import { concernPath } from '../../lib/categoryFilter';
 
@@ -119,6 +119,8 @@ export function SkinTypes() {
 export function Concerns({ concerns }: { concerns: HomeConcern[] }) {
   const open = useOpen();
   if (concerns.length === 0) return null;
+  const names = concerns.map((c) => c.name);
+  const title = (name: string) => concernTitle(name, names);
   return (
     <section aria-label="Shop by concern" data-testid="home-concerns">
       <SectionHead title="Shop by concern" />
@@ -139,13 +141,13 @@ export function Concerns({ concerns }: { concerns: HomeConcern[] }) {
                 <>
                   <img className="b71-cc__photo" loading="lazy" src={c.photo} alt="" decoding="async" />
                   <span className="b71-cc__text">
-                    <b className="b71-cc__title">{c.name}</b>
+                    <b className="b71-cc__title">{title(c.name)}</b>
                     {c.line !== '' && <span className="b71-cc__sub">{c.line}</span>}
                   </span>
                 </>
               ) : (
                 <>
-                  <b>{c.name}</b>
+                  <b>{title(c.name)}</b>
                   {c.line !== '' && <span>{c.line}</span>}
                 </>
               )}

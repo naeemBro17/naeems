@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import { adminPath } from '../../../lib/adminPages';
@@ -26,6 +26,7 @@ import {
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { AdminThemeButton } from '../ui/AdminUi';
 import '../../../styles/fix166.css';
+import '../../../styles/fix167.css';
 import { ActionLink } from '../../shared/ActionLink';
 import { AdminIcon } from '../ui/AdminIcon';
 import type { AdminUiIconName } from '../ui/AdminIcon';
@@ -418,6 +419,7 @@ function KpiHead({ label, icon }: { label: string; icon: AdminUiIconName }) {
       <span className="hd-kpi__icon" aria-hidden="true">
         <AdminIcon name={icon} className="adm-icon--sm" />
       </span>
+      <GoMark className="n66-k__go" />
     </span>
   );
 }
@@ -445,6 +447,18 @@ function BalanceBadge({ pos }: { pos: MoneyPosition }) {
 }
 
 /* ---------------------------------------------------------- Today's work */
+
+/** Fix 167: the small number tiles (three in a row on a phone). */
+const COUNT_TILES: readonly string[] = ['confirm', 'courier', 'buy'];
+
+/** Fix 167: the "›" that says a card can be tapped. */
+function GoMark({ className }: { className: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 5.5l6.5 6.5L9 18.5" />
+    </svg>
+  );
+}
 
 function TodaysWork({
   counts,
@@ -490,15 +504,21 @@ function TodaysWork({
     tiles.push({ key: 'shortfalls', icon: 'alert', value: String(soldWithoutStock), label: 'Sold without stock', section: 'inventory', params: { inv: 'shortfalls' }, testId: 'home-shortfalls-tile', valueTestId: 'home-shortfalls-count' });
   }
 
+  // Fix 167: on a phone the money tiles stand two in a row; the last one of
+  // an odd number takes the whole row, so no gap is left.
+  const wideTiles = tiles.filter((t) => !COUNT_TILES.includes(t.key));
+  const loneTile = wideTiles.length % 2 === 1 ? wideTiles[wideTiles.length - 1].key : null;
+
   return (
-    <section className="n66-card n66-tw" aria-label="Today's work" style={{ '--n66-tiles': tiles.length } as CSSProperties}>
+    <section className="n66-card n66-tw" aria-label="Today's work">
       {tiles.map((t) => (
-        <ActionLink key={t.key} className="n66-tw__tile" to={sectionPath(t.section, t.params)} onOpen={() => onOpen(t.section, t.params)} data-testid={t.testId}>
+        <ActionLink key={t.key} className={`n66-tw__tile${COUNT_TILES.includes(t.key) ? ' n66-tw__tile--count' : t.key === loneTile ? ' n66-tw__tile--full' : ''}`} to={sectionPath(t.section, t.params)} onOpen={() => onOpen(t.section, t.params)} data-testid={t.testId}>
           <b className={t.red ? 'n66-red' : undefined} data-testid={t.valueTestId}>
             {t.value}
           </b>
           <span className={t.short ? 'n66-long' : undefined}>{t.label}</span>
           {t.short && <span className="n66-short">{t.short}</span>}
+          <GoMark className="n66-tw__go" />
         </ActionLink>
       ))}
     </section>
