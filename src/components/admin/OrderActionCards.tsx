@@ -245,7 +245,7 @@ export function CarefulActionsCard({ actions, bare = false }: { actions: Careful
   if (bare) {
     return (
       <div className="adm-careful adm-careful--bare" data-testid="careful-actions">
-        <p className="adm-ocard__muted">These change the order. You will be asked to confirm.</p>
+        <p>These change the order. You will be asked to confirm.</p>
         {list}
       </div>
     );

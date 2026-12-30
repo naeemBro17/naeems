@@ -377,17 +377,21 @@ test('Part 2: edit a booked order — name, phone, thana, address, items, delive
     const sheet = page.getByTestId('edit-order-page');
     await sheet.getByLabel(/Full name/).fill('E2E Edited Name');
     await sheet.getByLabel(/Phone number/).fill('01712345670');
-    await sheet.getByLabel('Alternative phone (optional)').fill('01812345678');
-    await sheet.getByLabel(/House \/ road \/ landmark/).fill('Road 9 (edited, e2e)');
+    // Fix 169: the box opens from its small link.
+    await sheet.getByTestId('edit-order-add-phone').click();
+    await sheet.getByLabel('Another phone (optional)').fill('01812345678');
+    // Fix 166: the staff forms say "Address".
+    await sheet.getByLabel(/^Address/).fill('Road 9 (edited, e2e)');
     await page.locator('#edit-order-thana').click();
     await page.getByLabel('Search thana').fill('Banani');
     await page.getByTestId('thana-list').getByRole('button', { name: 'Banani' }).first().click();
     await sheet.getByRole('button', { name: `Increase quantity of ${product.name}` }).click();
     await sheet.getByLabel('Add a product').fill(product2.name.slice(0, 18));
     await sheet.locator('.edit-order__results').getByTestId('manual-product-result').filter({ hasText: product2.name }).first().click();
-    await sheet.getByLabel('Delivery fee (৳)').fill('0');
-    await sheet.getByLabel('Discount (৳)').fill('50');
+    await sheet.getByLabel('Delivery fee', { exact: true }).fill('0');
+    await sheet.getByLabel('Discount', { exact: true }).fill('50');
     await sheet.getByLabel('Reason for the discount (optional)').fill('Late delivery');
+    await sheet.getByTestId('edit-order-add-courier-note').click();
     await sheet.getByLabel('Note for the courier (optional)').fill('Call first');
     await sheet.getByRole('button', { name: 'Save changes' }).click();
     // The made-up products have no stock: the shop asks first (Batch 61).

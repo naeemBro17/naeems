@@ -46,6 +46,7 @@ import { NoteLine } from '../OrderNoteLines';
 import steadfastLogo from '../../../assets/steadfast.png';
 import '../../../styles/fix166.css';
 import '../../../styles/fix167.css';
+import '../../../styles/fix169.css';
 import { fetchTracking, type TrackingAnswer } from '../../../lib/orderSteps';
 import {
   SAVED_STATUS_NAME,
@@ -532,7 +533,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       key: 'transit',
       title: 'Mark in transit (other courier)',
       explain: 'Only if you sent it without Steadfast.',
-      button: 'Mark…',
+      button: 'Mark',
       onOpen: () => setTransitOpen(true),
     });
   }
@@ -541,7 +542,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       key: 'deliver',
       title: 'Mark delivered',
       explain: order.steadfast_consignment_id ? "Use only if Steadfast didn't update it." : 'When the customer has the parcel.',
-      button: 'Mark…',
+      button: 'Mark',
       onOpen: () => setDeliverOpen(true),
     });
   }
@@ -554,7 +555,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       explain: order.steadfast_status?.startsWith('cancelled')
         ? 'Steadfast says it is coming back. Goods go back to stock.'
         : 'The parcel came back to you. Goods go back to stock.',
-      button: 'Returned…',
+      button: 'Returned',
       onOpen: () => setReturnOpen(true),
     });
   }
@@ -563,7 +564,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       key: 'cancel',
       title: 'Cancel order',
       explain: order.steadfast_consignment_id ? 'Stock goes back. Booked with Steadfast — cancel there too.' : 'Stock goes back to the shop.',
-      button: 'Cancel…',
+      button: 'Cancel',
       onOpen: () => setCancelOpen(true),
     });
   }
@@ -574,7 +575,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
       key: 'move',
       title: 'Move order to another customer',
       explain: 'For an order in the wrong account. Money, stock and Steadfast stay as they are.',
-      button: 'Move…',
+      button: 'Move',
       onOpen: () => setMoveOpen(true),
     });
   }
@@ -587,7 +588,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
           ? 'Removes it for good. Not booked, so no Safety Lock needed.'
           : 'Removes it for good. The Safety Lock is open.'
         : "Booked or sent orders need the Safety Lock ('Allow deleting orders at any stage').",
-      button: 'Delete…',
+      button: 'Delete',
       disabled: !canDeleteNow,
       onOpen: () => setDeleteOpen(true),
     });

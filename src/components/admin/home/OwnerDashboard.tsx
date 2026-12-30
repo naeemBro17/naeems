@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import { adminPath } from '../../../lib/adminPages';
@@ -27,6 +27,7 @@ import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { AdminThemeButton } from '../ui/AdminUi';
 import '../../../styles/fix166.css';
 import '../../../styles/fix167.css';
+import '../../../styles/fix169.css';
 import { ActionLink } from '../../shared/ActionLink';
 import { AdminIcon } from '../ui/AdminIcon';
 import type { AdminUiIconName } from '../ui/AdminIcon';
@@ -35,6 +36,9 @@ import { AddEntryMenu } from './AddEntryMenu';
 import { YearChart } from './YearChart';
 import { BestSellers } from './BestSellers';
 import { RecentOrders } from './RecentOrders';
+
+// Fix 169: the map's shapes are a file of their own, read after the rest.
+const OrderMap = lazy(() => import('./OrderMap'));
 
 type OpenFn = (section: AdminSection, params?: Record<string, string>) => void;
 
@@ -196,6 +200,12 @@ export function OwnerDashboard(props: Props) {
   const recent = <RecentOrders onOpen={onOpen} />;
   const moneyCard = pos && p ? <MoneyCard pos={pos} p={p} confirmed={s?.confirmed ?? true} onOpen={onOpen} /> : <div className="n66-card n66-k--loading" />;
 
+  const map = (
+    <Suspense fallback={null}>
+      <OrderMap userId={userId} />
+    </Suspense>
+  );
+
   return (
     <div className="hd n66 n66-home" data-testid="dashboard">
       <div className="n66-row1">
@@ -229,7 +239,10 @@ export function OwnerDashboard(props: Props) {
             {chart}
             {best}
           </div>
-          <div className="n66-col">{moneyCard}</div>
+          <div className="n66-col">
+            {moneyCard}
+            {map}
+          </div>
         </div>
       ) : isWide ? (
         <div className="n66-h2x">
@@ -241,6 +254,7 @@ export function OwnerDashboard(props: Props) {
             {chart}
             {best}
             {moneyCard}
+            {map}
           </div>
         </div>
       ) : (
@@ -250,6 +264,7 @@ export function OwnerDashboard(props: Props) {
           {best}
           {recent}
           {moneyCard}
+          {map}
         </div>
       )}
     </div>
