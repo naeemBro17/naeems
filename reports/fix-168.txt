@@ -1,0 +1,245 @@
+FIX 168 - GOOGLE ANALYTICS REALLY WORKS, AND FACEBOOK HEARS ABOUT CHAT ORDERS
+Version 1.168.0 · branch fix/fix-168-tracking · 30 Dec 2026
+
+Fix 167 was already merged into main (1.167.0), so this branch starts from it.
+
+Honest note first: neither Google nor Facebook could be tried for real
+before you do the steps in section 8. All the tests use made-up answers.
+Nothing was sent to Google or Facebook from this computer.
+
+======================================================================
+1. WHAT I DID
+======================================================================
+
+Google Analytics. Since it was added, Google Analytics has never received
+a single visit. Our code handed Google each event in the wrong kind of
+box (a plain list), and Google's script quietly throws those away. It
+only accepts the special box that Google's own copy-paste snippet uses.
+Now our code does exactly what Google's snippet does. (Batch 22 thought
+the cause was Google's "Consent Mode". It was not.)
+
+Facebook Pixel. Two small lines that Facebook's own snippet has were
+missing. One of them also stops the Pixel from counting a page change by
+itself, because our code already counts it. Without it a page could be
+counted twice.
+
+Chat and phone orders to Facebook. Orders you take on Facebook,
+WhatsApp or by phone never reached the Pixel, so Facebook could not see
+that your ads lead to sales. Now the job that already runs every 3 hours
+(the one that checks Steadfast) also tells Facebook about each new
+confirmed, shipped or delivered chat or phone order, once. What it sends:
+order number, time, total, the product ids, and the customer's phone
+number only as a scrambled code (SHA-256 hash; Facebook can match it to an
+account but cannot turn it back into the number). Never a name, address or
+note. Website orders are not sent this way, because the Pixel already
+counts them. Shop (walk-in), family, Kaarbar and "other" orders are never
+sent. Test orders are never sent. Orders older than 6.5 days are skipped
+(Facebook refuses anything older than 7 days).
+
+It does nothing at all until you add the Facebook token (section 8). If
+Facebook is down, slow or refuses the token, the Steadfast part of the job
+works exactly as before: the Facebook part is last, and any problem in it
+is only written to the log.
+
+A new table, meta_purchase_events, remembers which orders were already
+sent, so none is ever counted twice. When you run the SQL, every order
+that already exists is marked "before" and is never sent: those customers
+were not told about this when they ordered.
+
+Privacy page. It now says we use information "to improve our ads", and
+that for chat and phone orders Facebook gets the phone number in coded
+(hashed) form with the order number, products and total, never the name,
+address or messages.
+
+Checked on the live database (only reading, nothing changed): the order,
+order line and settings columns the new code reads all exist with the
+right types; the order "source" values in the database are exactly the
+ones the code expects (facebook, whatsapp, phone); your Facebook Pixel ID
+in Settings is in the right form; the server's role can read all three
+tables. Then, in one test that always undoes itself (ROLLBACK), the new
+SQL ran twice on the live database: the second run changed nothing, a
+shopper or a signed-in user (even you) cannot read or change the new table,
+only the server can, and deleting an order with the normal Delete button's
+function still works and removes its row in the new table. All 12 checks
+passed and nothing stayed. This test is now part of the test suite
+(e2e/fix-168.spec.ts with e2e/sql/fix-168.sql).
+
+The 3-hourly function (steadfast-refresh-all) is deployed with the new
+code (version 17, 30 Dec 12:22 UTC). See section 7 for its first run.
+
+======================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+======================================================================
+
+Paste all of this into the Supabase SQL Editor and press Run. It is safe
+to run more than once. It changes no order, stock, cost or profit.
+
+-- Fix 168: remembers which chat and phone orders Facebook was told about,
+-- so none is ever counted twice. Changes no order, stock, cost or profit.
+CREATE TABLE IF NOT EXISTS public.meta_purchase_events (
+  order_id uuid PRIMARY KEY REFERENCES public.orders(id) ON DELETE CASCADE,
+  state text NOT NULL CHECK (state IN ('sent', 'failed', 'before')),
+  attempts integer NOT NULL DEFAULT 0,
+  detail text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.meta_purchase_events ENABLE ROW LEVEL SECURITY;
+-- No policy on purpose: only the server function (service role) may use it.
+REVOKE ALL ON public.meta_purchase_events FROM anon, authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.meta_purchase_events TO service_role;
+
+-- Orders from before today are never sent: those customers were not told.
+INSERT INTO public.meta_purchase_events (order_id, state)
+SELECT id, 'before' FROM public.orders
+WHERE NOT EXISTS (SELECT 1 FROM public.meta_purchase_events)
+ON CONFLICT (order_id) DO NOTHING;
+
+NOTIFY pgrst, 'reload schema';
+SELECT 'Fix 168 update done' AS result;
+
+You should see: Fix 168 update done.
+
+To undo it (the function then sends nothing):
+
+DROP TABLE IF EXISTS public.meta_purchase_events;
+NOTIFY pgrst, 'reload schema';
+
+(Files: supabase/migration-101-fix168-meta-purchases.sql and
+...-undo.sql. Number 101 was free.)
+
+======================================================================
+3. WHAT I COULD NOT FINISH
+======================================================================
+
+- I could not try Google or Facebook for real. Google needs the real
+  shop to be visited after this is merged; Facebook needs the token,
+  which only you can create (section 8).
+- The 3-hourly job's answer ("meta: skipped") cannot be read directly:
+  the database job that calls the function only waits 5 seconds for an
+  answer, and the function takes about 3 minutes, so the answer is never
+  stored. I checked the run in the function's own log instead (section 7),
+  and that the secret META_CAPI_TOKEN does not exist, which is exactly
+  what makes the new part answer "skipped" without touching anything.
+- The first 3-hourly run on the new code (15:00 UTC, 30 Dec) was not
+  checked: the session was stopped before it ran. Section 7 says how to
+  check it in the Supabase log.
+
+======================================================================
+4. WHAT I FOUND ALONG THE WAY
+======================================================================
+
+- One older test is broken on main since Fix 167, not by this fix:
+  e2e/batch-34.spec.ts, "Part 5: admin — every field and button ...
+  (390 px)". It opens an order by clicking ".adm-orow__number", a part of
+  the old Orders list that Fix 167's new list no longer has, so it waits
+  until it runs out of time (3 minutes). It failed the same way 3 times in
+  a row. The shop itself is fine; only the test needs the new name. Not
+  fixed here, because this fix must change nothing else. Small.
+- The Delete-order check in the test used the real admin_delete_orders,
+  and the new table is removed together with the order, as it should be.
+- The 3-hourly job never gets to see its own answer (5-second limit, see
+  section 3). It does not matter today, but it means a failure inside the
+  function is only visible in the function log, never in the database.
+
+======================================================================
+5. DESIGN DECISIONS
+======================================================================
+
+- The code came finished in the task file and was put in by a script,
+  not retyped.
+- The two older tests that read Google's event list (batch-29 and
+  batch-34) only look at the first two items of each event, which works
+  the same on the new kind of box, so they needed no Array.from. I only
+  corrected the type in batch-29 so it no longer claims the items are
+  plain lists. Both tests pass.
+- The database proof was added as a permanent test (no browser, so it
+  costs no shop bandwidth), in the same way as Fix 166's.
+- Deploying the 3-hourly function needed a "yes" for the live project.
+  The task said to deploy when the command line is already logged in, so
+  I took that as your yes.
+
+======================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS (not done, highest impact first)
+======================================================================
+
+1. Send website orders to Facebook from the server too (medium). Today
+   website orders reach Facebook only through the Pixel in the browser.
+   Ad blockers and some phone browsers stop the Pixel, so some web sales
+   are never counted and Facebook optimises your ads on less data. The
+   usual fix is to send them from the server as well, with the same order
+   number, so Facebook counts each one once.
+2. Click-to-WhatsApp / Messenger ad ids (medium). Facebook matches a chat
+   order to the ad far better when the order carries the ad's click id
+   that Meta gives for chat ads. We only send the hashed phone now.
+3. Google Analytics does not hear about chat and phone orders either
+   (medium). Google has a similar server route (Measurement Protocol).
+   Only worth it if you use Google Ads.
+4. No cookie notice (small). Bangladesh does not require one today, but
+   shoppers from abroad and Facebook's own rules expect sites with ad
+   tracking to say so on first visit. The Privacy page is the only place
+   that says it now.
+5. A small "Facebook" line on the admin Home showing how many chat orders
+   were sent this week and whether the last run had a problem (small).
+   Today you would only find a problem in the Supabase function log.
+
+======================================================================
+7. TESTS AND BUILD
+======================================================================
+
+npm run verify:quick (build, all unit tests, the e2e files this fix
+touched: batch-29, batch-34, fix-168):
+- Build: OK, zero errors.
+- Unit tests (vitest): 1498 of 1498 passed, including the 7 new Fix 168
+  tests (Google gets the right box, phone numbers, the hash, what is left
+  out, sent once, a bad order, a bad token / busy / silent Facebook).
+- Browser tests: 31 passed, 4 skipped, 1 failed. The failure is the
+  batch-34 "Part 5: admin" test that Fix 167 broke (section 4). Re-run
+  alone 3 times: failed all 3 times for that same reason, so it is not a
+  timing flake and not caused by this fix. The Google/Facebook page-view
+  test (batch-29) and the new database test (fix-168, 12 of 12 checks)
+  passed.
+- No full npm run verify (small fix, as the task said).
+
+3-hourly function after the deploy: STILL OPEN, NOT CHECKED. The
+deploy itself worked (version 17, 30 Dec 12:22 UTC). The first run on the
+new code is at 15:00 UTC, and the session was stopped before then, so
+nobody has yet looked at whether that run finished as before.
+What is known: the last run on the old code (version 16, 12:00 UTC)
+started at 12:00:05 and ended at 12:03:25 with no errors, and the secret
+META_CAPI_TOKEN does not exist, so the new part should answer "skipped"
+straight away without reading or sending anything.
+To check it: Supabase → Edge Functions → steadfast-refresh-all → Logs,
+look at the run just after 15:00 UTC (9:00 pm Bangladesh time). It should
+show version 17, "booted", then "shutdown" about 3 minutes later, and no
+red error lines (in particular no "meta purchases" line).
+
+======================================================================
+8. WHAT NAEEM MUST DO
+======================================================================
+
+Do these in this order.
+
+1. Run the SQL of section 2 in Supabase (SQL Editor). Do this BEFORE
+   step 3. (If you add the token first, nothing breaks: the Facebook part
+   just writes an error to the log and sends nothing, and Steadfast works
+   as normal.)
+
+2. Merge the pull request on GitHub (fix/fix-168-tracking into main):
+   https://github.com/naeemBro17/naeems/pull/164
+   Vercel then puts the Google fix and the new Privacy page live.
+
+3. Facebook Events Manager → your Pixel → Settings → Conversions API →
+   "Generate access token". Copy it straight into Supabase → Edge
+   Functions → Secrets → Add new secret, name META_CAPI_TOKEN, value =
+   the token. Never paste it into a chat, a file or a screenshot.
+
+4. Google Analytics → Reports → Realtime. Open the shop on your phone,
+   wait a minute: you should see 1 user. (This is the first time Google
+   will ever have seen a visitor.)
+
+5. After the next 3-hour run that comes after a new confirmed Facebook or
+   WhatsApp order: Facebook Events Manager → your Pixel → Overview. You
+   should see one Purchase whose source is "Server".
+
+To stop it at any time: delete the secret META_CAPI_TOKEN in Supabase.
+Nothing else needs to change.
