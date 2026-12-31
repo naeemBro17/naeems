@@ -1,0 +1,134 @@
+/* Fix 172: the season campaigns, Ramadan and Summer. A painted scene (small
+   WebP files on Vercel, not Supabase): Ramadan is iftar time in light mode
+   and night in dark mode, with tonight's real moon; Summer is a pool by day
+   and by evening. Only transform and opacity move; with reduced motion
+   everything stands still. */
+@font-face { font-family: 'El Messiri'; font-weight: 600; font-display: swap; src: url('/fonts/el-messiri-600.woff2') format('woff2'); }
+
+.ssn--ramadan, .ssn-page--ramadan {
+  --ssn-art: url('/campaign/ramadan-iftar.webp'); --ssn-page-art: url('/campaign/ramadan-page-iftar.webp'); --ssn-page-ink: #FFF1D6;
+  --ssn-ink: #FFF6E4; --ssn-soft: #F3E3DA; --ssn-gold: #FFD98F;
+  --ssn-shade: linear-gradient(100deg, rgba(28, 20, 58, 0.62) 0%, rgba(38, 22, 58, 0.38) 50%, rgba(38, 22, 58, 0) 76%);
+  --ssn-glass: rgba(24, 16, 44, 0.42); --ssn-glass-line: rgba(255, 226, 170, 0.34);
+  --ssn-cta: #FFE7B8; --ssn-cta-text: #2A1830;
+  --ssn-btn: #14503D; --ssn-btn-text: #F7E9C4;
+}
+.ssn--summer, .ssn-page--summer {
+  --ssn-art: url('/campaign/summer-day.webp'); --ssn-page-art: url('/campaign/summer-page-day.webp'); --ssn-page-ink: #03303F;
+  --ssn-ink: #03303F; --ssn-soft: #07404F; --ssn-gold: #03303F;
+  --ssn-shade: linear-gradient(100deg, rgba(178, 243, 244, 0.72) 0%, rgba(150, 234, 238, 0.42) 48%, rgba(150, 234, 238, 0) 66%);
+  --ssn-glass: rgba(255, 255, 255, 0.58); --ssn-glass-line: rgba(255, 255, 255, 0.9);
+  --ssn-cta: #FF7A45; --ssn-cta-text: #2A1002;
+  --ssn-btn: #0B6E86; --ssn-btn-text: #FFFFFF;
+}
+:root[data-theme='dark'] .ssn--ramadan, :root[data-theme='dark'] .ssn-page--ramadan { --ssn-art: url('/campaign/ramadan-night.webp'); --ssn-page-art: url('/campaign/ramadan-page-night.webp'); --ssn-shade: linear-gradient(100deg, rgba(4, 10, 26, 0.6) 0%, rgba(4, 10, 26, 0.25) 55%, rgba(4, 10, 26, 0) 80%); --ssn-btn: #E9C77E; --ssn-btn-text: #1B1522; }
+:root[data-theme='dark'] .ssn--summer, :root[data-theme='dark'] .ssn-page--summer { --ssn-art: url('/campaign/summer-evening.webp'); --ssn-page-art: url('/campaign/summer-page-evening.webp'); --ssn-page-ink: #F2FBFC; --ssn-ink: #F2FBFC; --ssn-soft: #CFE9EC; --ssn-gold: #F2FBFC; --ssn-shade: linear-gradient(100deg, rgba(2, 26, 44, 0.6) 0%, rgba(2, 26, 44, 0.3) 50%, rgba(2, 26, 44, 0) 72%); --ssn-glass: rgba(3, 30, 48, 0.5); --ssn-glass-line: rgba(190, 245, 245, 0.28); --ssn-btn: #35BFCB; --ssn-btn-text: #04252F; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ssn--ramadan, :root:not([data-theme='light']) .ssn-page--ramadan { --ssn-art: url('/campaign/ramadan-night.webp'); --ssn-page-art: url('/campaign/ramadan-page-night.webp'); --ssn-shade: linear-gradient(100deg, rgba(4, 10, 26, 0.6) 0%, rgba(4, 10, 26, 0.25) 55%, rgba(4, 10, 26, 0) 80%); --ssn-btn: #E9C77E; --ssn-btn-text: #1B1522; }
+  :root:not([data-theme='light']) .ssn--summer, :root:not([data-theme='light']) .ssn-page--summer { --ssn-art: url('/campaign/summer-evening.webp'); --ssn-page-art: url('/campaign/summer-page-evening.webp'); --ssn-page-ink: #F2FBFC; --ssn-ink: #F2FBFC; --ssn-soft: #CFE9EC; --ssn-gold: #F2FBFC; --ssn-shade: linear-gradient(100deg, rgba(2, 26, 44, 0.6) 0%, rgba(2, 26, 44, 0.3) 50%, rgba(2, 26, 44, 0) 72%); --ssn-glass: rgba(3, 30, 48, 0.5); --ssn-glass-line: rgba(190, 245, 245, 0.28); --ssn-btn: #35BFCB; --ssn-btn-text: #04252F; }
+}
+
+.ssn { position: relative; display: block; overflow: hidden; isolation: isolate; color: var(--ssn-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.ssn-art { position: absolute; inset: 0; z-index: -2; background: var(--ssn-art) right bottom / cover no-repeat; }
+.ssn-art::after { content: ''; position: absolute; inset: 0; background: var(--ssn-shade); }
+
+/* ---------- Home banner ---------- */
+.ssn-card { margin: 0 0 12px; padding: 18px 18px 18px; border-radius: 22px; }
+.b71-camps .ssn-card { margin: 0 0 12px; }
+.ssn-card:focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 3px; }
+.ssn-txt { display: flex; flex-direction: column; align-items: flex-start; width: 64%; max-width: 330px; }
+.ssn-eyebrow { font-size: 10.5px; font-weight: 800; letter-spacing: 0.16em; color: var(--ssn-gold); }
+.ssn-headline { margin-top: 6px; font-size: 27px; line-height: 1.1; letter-spacing: -0.02em; font-weight: 800; text-wrap: balance; }
+.ssn--ramadan .ssn-headline { font-family: 'El Messiri', Georgia, serif; font-weight: 600; font-size: 29px; line-height: 1.08; letter-spacing: -0.01em; }
+.ssn-sub { margin-top: 8px; font-size: 12.5px; line-height: 1.45; color: var(--ssn-soft); }
+.ssn-ends { margin-top: 14px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: var(--ssn-soft); }
+.ssn-timer { display: flex; margin-top: 6px; padding: 7px 4px; border-radius: 14px; background: var(--ssn-glass); border: 1px solid var(--ssn-glass-line); }
+.ssn-tb { display: flex; flex-direction: column; align-items: center; min-width: 43px; }
+.ssn-tb + .ssn-tb { border-left: 1px solid var(--ssn-glass-line); }
+.ssn-tb b { font-size: 18px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ssn-tb small { font-size: 9px; font-weight: 700; letter-spacing: 0.06em; color: var(--ssn-soft); }
+.ssn-cta { margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--ssn-cta); color: var(--ssn-cta-text); font-size: 14px; font-weight: 800; }
+
+/* Ramadan: the moon and three living stars */
+.ssn-moon { position: absolute; right: 26px; top: 22px; z-index: -1; width: 82px; height: 82px; overflow: visible; filter: drop-shadow(0 0 14px rgba(255, 226, 160, 0.55)); }
+.ssn-star { position: absolute; z-index: -1; width: 3px; height: 3px; border-radius: 50%; background: #FFF6DC; box-shadow: 0 0 6px 1px rgba(255, 240, 200, 0.8); animation: ssn-twinkle 3.4s ease-in-out infinite; }
+.ssn-star--1 { right: 22px; top: 132px; }
+.ssn-star--2 { right: 132px; top: 30px; animation-delay: -1.2s; }
+.ssn-star--3 { right: 96px; top: 150px; animation-delay: -2.3s; }
+@keyframes ssn-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+/* Summer: the palm shadow */
+.ssn-palm { position: absolute; left: -26px; bottom: -34px; z-index: -1; width: 300px; opacity: 0.17; transform-origin: 0 60%; animation: ssn-sway 7s ease-in-out infinite alternate; }
+@keyframes ssn-sway { from { transform: rotate(-3deg); } to { transform: rotate(4deg); } }
+
+/* ---------- Campaign page header ---------- */
+.ssn--summer .ssn-sub { max-width: 188px; }
+.ssn-hero { min-height: 296px; padding: calc(74px + env(safe-area-inset-top, 0px)) 16px 34px; display: flex; flex-direction: column; align-items: flex-start; }
+.ssn-hero .cmp-back { width: 44px; height: 44px; left: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); background: var(--ssn-glass); border: 1px solid var(--ssn-glass-line); color: var(--ssn-ink); }
+.ssn-hero__title { margin: 0; max-width: 66%; font-size: 36px; line-height: 1.04; letter-spacing: -0.03em; font-weight: 800; color: inherit; }
+.ssn--ramadan .ssn-hero__title { font-family: 'El Messiri', Georgia, serif; font-weight: 600; font-size: 42px; line-height: 0.98; letter-spacing: -0.01em; }
+.ssn-hero__line { margin: 10px 0 0; max-width: 58%; font-size: 13px; line-height: 1.45; color: var(--ssn-soft); }
+.ssn-hero__ends { margin-top: 14px; padding: 7px 13px; border-radius: 999px; background: var(--ssn-glass); border: 1px solid var(--ssn-glass-line); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ssn-hero .ssn-moon { top: calc(26px + env(safe-area-inset-top, 0px)); right: 30px; width: 96px; height: 96px; }
+
+/* ---------- Product cards on the campaign page: only the cart button ---------- */
+.ssn-page .cart-button { --cart-btn-bg: var(--ssn-btn); --cart-btn-border: var(--ssn-btn); color: var(--ssn-btn-text); }
+
+/* Campaign page, every style: product cards keep the shop's 16px side margin
+   (they touched the edges of the phone). */
+.cmp-page__grid > .f85-section:not(.cmpb-list) { padding-left: 16px; padding-right: 16px; }
+/* Season pages: the filter row lines up with the cards, without the half frame around it. */
+.ssn-page .f85-bar { margin: 8px 0 0; border: 0; border-radius: 0; }
+.ssn-page .f85-bar .f85-chips { padding: 8px 16px; }
+
+/* The scene behind the whole page, and what drifts over it (SeasonBackdrop). */
+.ssn-page { position: relative; background: transparent; isolation: isolate; }
+.ssn-backdrop { position: fixed; inset: 0; z-index: -3; pointer-events: none; background: var(--ssn-page-art) center / cover no-repeat; }
+.ssn-drift { inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+.ssn-drift--page { position: fixed; }
+.ssn-drift--card { position: absolute; }
+/* The header shares the page's layers: picture, then the drifting things, then the words. */
+.ssn-page .ssn-hero { isolation: auto; }
+/* The header's picture melts into it. */
+.ssn-hero .ssn-art { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent); }
+.ssn-page .f85-heading { color: var(--ssn-page-ink); }
+.ssn-page .cmp-note, .ssn-page .b78-truck { background: color-mix(in srgb, var(--color-surface) 90%, transparent); border-color: transparent; }
+.ssn-page .f85-chips .chip:not(.chip--active):not(.f85-hot) { background: color-mix(in srgb, var(--color-surface) 82%, transparent); border-color: transparent; color: var(--color-text-primary); }
+.ssn-page .f85-bar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* The tag on the product photo */
+.cmp-tag.b78-tag.ssn-tag--ramadan { background: #14503D; color: #F7E9C4; }
+.cmp-tag.b78-tag.ssn-tag--summer { background: #0B6E86; color: #FFFFFF; }
+
+/* ---------- Bottom bar button ---------- */
+.ssn-fire--ramadan { --ssn-ball: #14503D; --ssn-ring: rgba(226, 181, 90, 0.34); --ssn-glow: rgba(20, 80, 61, 0.34); --ssn-name: #14503D; }
+.ssn-fire--summer { --ssn-ball: #FFC43D; --ssn-ring: rgba(255, 196, 61, 0.4); --ssn-glow: rgba(30, 155, 215, 0.32); --ssn-name: #0B5C8A; }
+:root[data-theme='dark'] .ssn-fire--ramadan { --ssn-ball: #0B2A21; --ssn-ring: rgba(226, 181, 90, 0.3); --ssn-glow: rgba(226, 181, 90, 0.4); --ssn-name: #E9C77E; }
+:root[data-theme='dark'] .ssn-fire--summer { --ssn-ring: rgba(255, 196, 61, 0.3); --ssn-glow: rgba(255, 196, 61, 0.45); --ssn-name: #FFC43D; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ssn-fire--ramadan { --ssn-ball: #0B2A21; --ssn-ring: rgba(226, 181, 90, 0.3); --ssn-glow: rgba(226, 181, 90, 0.4); --ssn-name: #E9C77E; }
+  :root:not([data-theme='light']) .ssn-fire--summer { --ssn-ring: rgba(255, 196, 61, 0.3); --ssn-glow: rgba(255, 196, 61, 0.45); --ssn-name: #FFC43D; }
+}
+.b71-nav a.b78-fire.ssn-fire .b78-fire__ball { width: 60px; height: 60px; margin-left: -30px; bottom: 15px; display: grid; place-items: center; background: var(--ssn-ball); box-shadow: 0 0 0 5px var(--ssn-ring), 0 6px 22px 4px var(--ssn-glow); }
+.b71-nav a.b78-fire .ssn-fire__icon { display: block; width: 32px; height: 32px; }
+.b71-nav a.b78-fire .ssn-fire__icon svg { display: block; width: 32px; height: 32px; }
+.ssn-fire--ramadan .ssn-fire__icon { animation: ssn-breathe 3s ease-in-out infinite alternate; }
+.ssn-fire--summer .ssn-fire__icon { animation: ssn-turn 14s linear infinite; }
+.b71-nav a.b78-fire.ssn-fire .b78-fire__label { bottom: -4px; padding: 0; background: none; box-shadow: none; color: var(--ssn-name); font-size: 11px; font-weight: 800; line-height: 14px; letter-spacing: 0.04em; text-transform: uppercase; }
+@keyframes ssn-breathe { to { transform: scale(1.1); } }
+@keyframes ssn-turn { to { transform: rotate(360deg); } }
+
+@media (min-width: 760px) {
+  .ssn-card { padding: 30px 32px; }
+  .ssn--summer .ssn-sub { max-width: none; }
+  .ssn-headline, .ssn--ramadan .ssn-headline { font-size: 38px; }
+}
+@media (max-width: 374px) {
+  .ssn-txt { width: 68%; }
+  .ssn-headline { font-size: 24px; }
+  .ssn--ramadan .ssn-headline { font-size: 26px; }
+  .ssn--summer .ssn-sub { max-width: 172px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ssn-star, .ssn-palm, .ssn-fire__icon { animation: none; }
+}

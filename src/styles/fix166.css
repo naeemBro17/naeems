@@ -15,6 +15,8 @@
 .n66 { color:var(--n-ink); width:100%; max-width:1760px; margin-inline:auto; }
 .n66 *, .n66 *::before, .n66 *::after { box-sizing:border-box; }
 .n66 button { font:inherit; color:inherit; }
+/* Fix 172: orange and red buttons keep their white text. */
+.n66 .adm-btn--primary, .n66 .adm-btn--danger { color:#fff; }
 .n66 .n66-card { position:relative; background:var(--n-card); border:1px solid var(--n-line); border-radius:16px; padding:16px; margin:0; min-width:0; overflow:visible; }
 .n66 .n66-card::before { content:none; display:none; }
 .n66 .n66-h { display:flex; align-items:center; gap:8px; margin-bottom:12px; min-width:0; }

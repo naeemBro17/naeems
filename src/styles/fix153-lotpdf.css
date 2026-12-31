@@ -81,7 +81,8 @@
   cursor: pointer;
 }
 
-.lpm-chip--on {
+/* Fix 172: two classes, so the text colour wins over `.n66 button` (fix166.css). */
+.lpm .lpm-chip--on {
   border-color: var(--adm-text);
   background: var(--adm-text);
   color: var(--adm-card);
@@ -188,7 +189,7 @@
   justify-content: center;
 }
 
-.lpm__add {
+.lpm .lpm__add {
   border-color: var(--adm-text);
   background: var(--adm-text);
   color: var(--adm-card);

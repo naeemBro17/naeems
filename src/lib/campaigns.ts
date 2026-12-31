@@ -17,7 +17,7 @@ import type { ProductListItem, ProductVariant } from '../types';
  * without every caller changing.
  */
 
-export type CampaignStyle = 'plain' | 'glitter' | 'winter';
+export type CampaignStyle = 'plain' | 'glitter' | 'winter' | 'ramadan' | 'summer';
 export type CampaignMode = 'percent' | 'own_price';
 
 export interface LiveCampaignItem {
@@ -130,7 +130,7 @@ export function parseCampaigns(raw: unknown): LiveCampaign[] {
         id: o.id,
         name: String(o.name ?? ''),
         slug: o.slug,
-        style: o.style === 'glitter' || o.style === 'winter' ? o.style : 'plain',
+        style: o.style === 'glitter' || o.style === 'winter' || o.style === 'ramadan' || o.style === 'summer' ? o.style : 'plain',
         discount_mode: o.discount_mode === 'own_price' ? 'own_price' : 'percent',
         percent: o.percent === null || o.percent === undefined ? null : Number(o.percent),
         starts_at: String(o.starts_at),
