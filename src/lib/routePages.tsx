@@ -66,6 +66,7 @@ export const AccountPage = routePage(() => import('../pages/AccountPage'), (m) =
 export const ComboPage = routePage(() => import('../pages/ComboPage'), (m) => m.ComboPage);
 export const WishlistPage = routePage(() => import('../pages/WishlistPage'), (m) => m.WishlistPage);
 export const WalletPage = routePage(() => import('../pages/WalletPage'), (m) => m.WalletPage);
+export const NotificationsPage = routePage(() => import('../pages/NotificationsPage'), (m) => m.NotificationsPage);
 export const MySkinPage = routePage(() => import('../pages/MySkinPage'), (m) => m.MySkinPage);
 export const OrdersListPage = routePage(() => import('../pages/OrdersListPage'), (m) => m.OrdersListPage);
 export const BalancePage = routePage(() => import('../pages/BalancePage'), (m) => m.BalancePage);
@@ -103,6 +104,7 @@ export function pageForPath(pathname: string): RoutePage | null {
     '/orders': OrdersListPage,
     '/wallet': WalletPage,
     '/my-skin': MySkinPage,
+    '/notifications': NotificationsPage,
     '/return-policy': ReturnPolicyPage,
     '/delivery': DeliveryPolicyPage,
     '/terms': TermsPage,

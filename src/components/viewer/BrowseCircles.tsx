@@ -20,6 +20,8 @@ interface BrowseCirclesProps {
   onSelect: (id: string | null) => void;
 }
 
+/** This many circles are on the screen without swiping. */
+const FIT_IN_ROW = 4;
 const NEW_WINDOW_DAYS = 30;
 const NEW_WINDOW_MS = NEW_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
@@ -242,6 +244,8 @@ export function BrowseCircles({
   const { settings, isLoading } = useProducts();
   const { isEditMode } = useAdminEdit();
   const [editorOpen, setEditorOpen] = useState(false);
+  // Fix 174: "See all" opens the whole row in place.
+  const [expanded, setExpanded] = useState(false);
   // Batch 52: each circle is a real link to Home filtered by it (?cat=).
   const categoryHref = (id: string | null): string => {
     const slug = id === null ? null : categories.find((c) => c.id === id)?.slug ?? null;
@@ -355,8 +359,13 @@ export function BrowseCircles({
           className="edit-btn--inline"
           onClick={() => setEditorOpen(true)}
         />
+        {entries.length > FIT_IN_ROW && (
+          <button type="button" className="hm-all" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} data-testid="browse-all">
+            {expanded ? 'Show less' : 'See all'}
+          </button>
+        )}
       </div>
-      <div className="browse__row">
+      <div className={`browse__row${expanded ? ' browse__row--all' : ''}`} data-testid="browse-row">
         {entries.map((entry) => {
           const Icon = entry.icon;
           const isSelected = selectedId === entry.categoryId;

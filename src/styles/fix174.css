@@ -1,0 +1,164 @@
+/* Fix 174: notifications: the bell on Home and its list, the question after
+   an order, the Messenger card, the settings page, "Tell me when it's back"
+   and Admin → Notifications. No orange here except the one "Yes, tell me". */
+
+/* ---- the bell ---- */
+.b71-top .n174-bell { position: relative; margin-left: auto; margin-right: 10px; }
+.n174-bell__n {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 2px solid var(--color-bg);
+  background: var(--color-text-primary);
+  color: var(--color-bg);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* ---- the list ---- */
+.n174-list { padding-bottom: 8px; }
+.n174-list ul { list-style: none; margin: 0; padding: 0; }
+.n174-list li + li { border-top: 1px solid var(--color-border); }
+.n174-list li > button {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 13px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.n174-list li > button:disabled { cursor: default; opacity: 1; }
+.n174-list li i { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; }
+.n174-list li.is-new i { background: var(--color-text-primary); }
+.n174-list li > button > span { flex: 1; min-width: 0; }
+.n174-list li b { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--color-text-primary); }
+.n174-list li b + span { display: block; margin-top: 1px; font-size: 14px; line-height: 1.5; color: var(--color-text-secondary); }
+.n174-list li small { display: block; margin-top: 4px; font-size: 12.5px; color: var(--color-text-secondary); }
+.n174-empty { margin: 0; padding: 26px 12px 30px; text-align: center; font-size: 15px; line-height: 1.5; color: var(--color-text-secondary); }
+.n174-wait { display: grid; place-items: center; padding: 40px 0; }
+
+/* The dark box (cream in dark mode), the same as Fix 173's. */
+.n174-off,
+.n174-chrome { background: var(--inapp-box-bg); color: var(--inapp-box-text); border-radius: 16px; }
+.n174-off { display: flex; align-items: center; gap: 12px; padding: 13px 14px; margin-bottom: 8px; }
+.n174-off div { flex: 1; min-width: 0; }
+.n174-off b { display: block; font-size: 14.5px; font-weight: 600; line-height: 1.4; }
+.n174-off span { display: block; font-size: 13px; line-height: 1.45; color: var(--inapp-box-sub); }
+.n174-off button,
+.n174-chrome button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--inapp-box-btn-bg);
+  color: var(--inapp-box-btn-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.n174-chrome { margin-top: 14px; padding: 15px; text-align: left; }
+.n174-chrome > b { display: block; font-size: 15.5px; font-weight: 600; line-height: 1.5; }
+.n174-chrome > p { margin: 2px 0 12px; font-size: 14px; line-height: 1.6; color: var(--inapp-box-sub); }
+.n174-chrome__row { display: flex; align-items: center; gap: 12px; }
+.n174-chrome__row > div { flex: 1; min-width: 0; }
+.n174-chrome strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.5; }
+.n174-chrome__row span { display: block; font-size: 13px; line-height: 1.5; color: var(--inapp-box-sub); }
+.n174-chrome button svg { width: 17px; height: 17px; }
+
+/* ---- the question after an order ---- */
+.n174-ask .sheet-header { display: none; }
+.n174-ask__body { padding: 12px 4px 4px; }
+.n174-ask__demo { display: flex; gap: 12px; padding: 13px 14px; border-radius: 18px; background: var(--color-bg-secondary); }
+.n174-ask__demo img { flex: none; width: 40px; height: 40px; border-radius: 50%; }
+.n174-ask__demo > div { flex: 1; min-width: 0; }
+.n174-ask__demo small { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--color-text-secondary); }
+.n174-ask__demo b { display: block; margin-top: 1px; font-size: 15px; font-weight: 700; color: var(--color-text-primary); }
+.n174-ask__demo p { margin: 1px 0 0; font-size: 14px; line-height: 1.4; color: var(--color-text-secondary); }
+.n174-ask__title { margin: 20px 0 8px; font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; color: var(--color-text-primary); }
+.n174-ask__text { margin: 0 0 18px; font-size: 15px; line-height: 1.5; color: var(--color-text-secondary); }
+.n174-ask .button--primary { min-height: 50px; border-radius: 999px; }
+.n174-ask__no { display: block; width: 100%; min-height: 46px; margin-top: 6px; border: 0; background: none; color: var(--color-text-secondary); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.n174-ask__foot { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--color-text-secondary); }
+
+/* ---- settings (Account, and the rows the admin page shares) ---- */
+.n174-set { padding-top: 8px; }
+.n174-set__card,
+.n174-adm__card { border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); overflow: hidden; }
+.n174-set__row { display: flex; align-items: center; gap: 14px; padding: 15px 16px; }
+.n174-set__row + .n174-set__row { border-top: 1px solid var(--color-border); }
+.n174-set__row > div { flex: 1; min-width: 0; }
+.n174-set__row b { display: block; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--color-text-primary); }
+.n174-set__row span { display: block; margin-top: 1px; font-size: 13px; line-height: 1.45; color: var(--color-text-secondary); }
+.n174-set__foot { margin: 12px 4px 0; font-size: 13px; line-height: 1.5; color: var(--color-text-secondary); }
+.n174-set__note { margin: 0 0 14px; padding: 15px 16px; border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); font-size: 14.5px; line-height: 1.55; color: var(--color-text-secondary); }
+.n174-switch {
+  position: relative;
+  flex: none;
+  width: 50px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-border-strong);
+  cursor: pointer;
+  transition: background-color 220ms ease;
+}
+.n174-switch::after { content: ''; position: absolute; inset: -8px; }
+.n174-switch i { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--color-surface); transition: transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.n174-switch.is-on { background: var(--color-text-primary); }
+.n174-switch.is-on i { transform: translateX(20px); }
+.n174-switch:disabled { opacity: 0.6; }
+
+a.b68-li[href='/notifications'] { text-decoration: none; }
+
+/* ---- sold-out product ---- */
+.n174-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  margin: 14px 0 0;
+  border: 1.5px solid var(--color-text-primary);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.n174-back.is-on { border-color: var(--color-border-strong); color: var(--color-text-secondary); }
+
+/* ---- Admin → Notifications ---- */
+.n174-adm { max-width: 620px; }
+.n174-adm__nums { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.n174-adm__nums > div { padding: 14px 16px; border: 1px solid var(--color-border); border-radius: 18px; background: var(--color-surface); }
+.n174-adm__nums b { display: block; font-size: 26px; font-weight: 800; line-height: 1.15; color: var(--color-text-primary); }
+.n174-adm__nums span { font-size: 13px; color: var(--color-text-secondary); }
+.n174-adm__h { margin: 18px 4px 8px; font-size: 14px; font-weight: 700; color: var(--color-text-secondary); }
+.n174-adm__test { width: 100%; min-height: 48px; margin: 18px 0 24px; border: 1.5px solid var(--color-border-strong); border-radius: 999px; background: none; color: var(--color-text-primary); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  .n174-switch,
+  .n174-switch i { transition: none; }
+}

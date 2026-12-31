@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useProducts } from '../../contexts/ProductContext';
 import { useWishlist } from '../../contexts/WishlistContext';
+import { usePush } from '../../hooks/usePush';
+import { BellIcon } from '../push/pushIcons';
 import { useToast } from '../../hooks/useToast';
 import { Modal } from '../shared/Modal';
 import { EditDeliveryDetailsSheet } from './EditDeliveryDetailsSheet';
@@ -55,6 +57,7 @@ export function AccountHome({
   const { ids: wishIds, ready: wishReady } = useWishlist();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const push = usePush();
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -249,6 +252,19 @@ export function AccountHome({
               <ChevronIcon size={18} />
             </span>
           </button>
+          {/* Fix 174 */}
+          <Link to="/notifications" className="b68-li" data-testid="account-notifications">
+            <span className="b68-ic">
+              <BellIcon />
+            </span>
+            <span>
+              <b>Notifications</b>
+              <small>{push.status === 'on' ? 'On for this phone' : 'Parcel news and offers'}</small>
+            </span>
+            <span className="b68-chv">
+              <ChevronIcon size={18} />
+            </span>
+          </Link>
           <button type="button" className="b68-li" onClick={onOpenPreorders} data-testid="account-preorders" aria-expanded={preordersOpen}>
             <span className="b68-ic">
               <ClockIcon />

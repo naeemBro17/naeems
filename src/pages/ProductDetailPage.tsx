@@ -9,6 +9,7 @@ import { useProducts, PRODUCT_SELECT, PRODUCTS_VIEW } from '../contexts/ProductC
 import { cardImage, coverImage, productImages, smallImageFor } from '../lib/productImages';
 import { formatTaka } from '../lib/format';
 import { getDisplayPrice } from '../lib/pricing';
+import { BackInStockButton } from '../components/push/BackInStockButton';
 import { isOutOfStock } from '../lib/stockStatus';
 import { siteText } from '../lib/editableTexts';
 import { useSellLimit } from '../hooks/useSellLimit';
@@ -667,6 +668,9 @@ function DetailContent({
               </div>
             )}
           </div>
+
+          {/* Fix 174: sold out: one message when it can be bought again. */}
+          {outOfStock && <BackInStockButton productId={product.id} variantId={lineVariantId} />}
 
           {/* Fix 72.1: stock, delivery and the two trust lines in one 2 x 2
               block (replaces the stock capsule row and the trust plate). */}

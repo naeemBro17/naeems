@@ -8,6 +8,7 @@ import { greetingFor } from '../lib/greeting';
 import { initialsOf } from '../lib/format';
 import { homeGreeting, isOn, parseComboCodes, parseConcerns, parseVideos } from '../lib/homeContent';
 import { ThemeIcon } from '../components/shared/ThemeToggle';
+import { NoticeBell } from '../components/push/NoticeBell';
 import { SiteFooter } from '../components/shared/SiteFooter';
 import { HeroBanner } from '../components/viewer/HeroBanner';
 import { BrowseCircles } from '../components/viewer/BrowseCircles';
@@ -123,6 +124,8 @@ export function HomePage() {
       <CampaignStrip />
       <header className="b71-top">
         <h1 className="b71-mark">NAEEM&apos;S</h1>
+        {/* Fix 174: parcel news and messages. */}
+        <NoticeBell />
         <button
           type="button"
           className="b71-icon-btn"
@@ -155,7 +158,7 @@ export function HomePage() {
       </div>
 
       <div className="b71-banner" data-testid="home-banner">
-        <HeroBanner slides={settings.banner_slides} onScrollToProducts={() => navigate('/shop')} />
+        <HeroBanner slides={settings.banner_slides} />
       </div>
 
       {/* Fix 167: Best sellers right under the banner. While the products

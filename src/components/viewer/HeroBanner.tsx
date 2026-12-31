@@ -1,204 +1,143 @@
-import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from 'react';
 import { useAdminEdit } from '../../contexts/AdminEditContext';
+import { useLiveCampaigns } from '../../contexts/CampaignContext';
 import { useProducts } from '../../contexts/ProductContext';
+import { useAppNavigate } from '../../hooks/useAppNavigate';
+import { bannerState, resolveBanner, type BannerShop } from '../../lib/bannerSlides';
 import { hadContentLastTime, rememberHadContent } from '../../lib/lastSeen';
+import { smallImageFor } from '../../lib/productImages';
+import { ActionLink } from '../shared/ActionLink';
 import { EditButton } from '../admin/EditButton';
 import { BannerEditSheet } from '../admin/edit-sheets/deferred';
+import { BannerFace } from './BannerFace';
 import type { BannerSlide } from '../../types';
 
-interface HeroBannerProps {
-  slides: BannerSlide[];
-  /** Scrolls the page to the All Products grid (the 'scroll_to_products' CTA). */
-  onScrollToProducts: () => void;
-}
-
-/** How often the banner advances on its own. */
-const AUTO_ADVANCE_MS = 5000;
-/** Auto-advance pauses for this long after any manual interaction. */
+/** How often the banner moves on by itself. */
+const AUTO_ADVANCE_MS = 6000;
+/** It waits this long after a finger touched it. */
 const INTERACTION_PAUSE_MS = 10000;
 
-export function HeroBanner({ slides, onScrollToProducts }: HeroBannerProps) {
-  const navigate = useNavigate();
+/**
+ * Home's banners. Fix 174: each one is a link (the whole card, not a button
+ * on top of a picture), the next one peeks in from the side, and one that is
+ * over, not started, sold out or whose page is gone is simply not there.
+ */
+export function HeroBanner({ slides }: { slides: BannerSlide[] }) {
+  const navigate = useAppNavigate();
   const { isEditMode } = useAdminEdit();
+  const { products, brands, categories, variantsFor, isLoading } = useProducts();
+  const campaigns = useLiveCampaigns();
   const [editorOpen, setEditorOpen] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  // Mirrors activeIndex for the interval, which must not read stale state and
-  // must not compute the next slide inside a state updater (StrictMode runs
-  // updaters twice).
+  // Mirrors activeIndex for the timer, which must not read an old value.
   const activeIndexRef = useRef(0);
-  // Timestamp of the last manual swipe/tap; auto-advance stays off until
-  // INTERACTION_PAUSE_MS has elapsed since it.
   const lastInteractionRef = useRef(0);
 
-  const activeSlides = slides.filter((s) => s.is_active);
-  const slideCount = activeSlides.length;
-  const { isLoading } = useProducts();
+  const shown = useMemo(() => {
+    const shop: BannerShop = { products, brands, categories, campaigns, variantsFor };
+    return slides.flatMap((slide) => {
+      const go = bannerState(slide, shop) === 'live' ? resolveBanner(slide, shop) : null;
+      if (!go) return [];
+      // A product's own photo has a small copy: plenty for this size.
+      const product = slide.kind === 'made' && slide.image_url ? products.find((p) => p.id === slide.target_id) : undefined;
+      return [{ slide, go, photo: product && slide.image_url ? smallImageFor(slide.image_url, product, variantsFor(product.id)) : slide.image_url }];
+    });
+  }, [slides, products, brands, categories, campaigns, variantsFor]);
+  const count = shown.length;
 
   useEffect(() => {
-    if (!isLoading) rememberHadContent('hero', slideCount > 0);
-  }, [isLoading, slideCount]);
+    if (!isLoading) rememberHadContent('hero', count > 0);
+  }, [isLoading, count]);
 
-  const goToSlide = useCallback((index: number) => {
+  const goTo = useCallback((index: number) => {
     const track = trackRef.current;
-    if (!track) return;
-    track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' });
+    const card = track?.children[index] as HTMLElement | undefined;
+    if (!track || !card) return;
+    const first = track.children[0] as HTMLElement;
+    track.scrollTo({ left: card.offsetLeft - first.offsetLeft, behavior: 'smooth' });
   }, []);
 
-  // Auto-advance, suspended while the reader has recently interacted.
   useEffect(() => {
-    if (slideCount < 2) return;
+    if (count < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const timer = window.setInterval(() => {
+      const box = trackRef.current?.getBoundingClientRect();
+      if (document.hidden || !box || box.bottom < 0 || box.top > window.innerHeight) return;
       if (Date.now() - lastInteractionRef.current < INTERACTION_PAUSE_MS) return;
-      const next = (activeIndexRef.current + 1) % slideCount;
-      activeIndexRef.current = next;
-      setActiveIndex(next);
-      goToSlide(next);
+      goTo((activeIndexRef.current + 1) % count);
     }, AUTO_ADVANCE_MS);
     return () => window.clearInterval(timer);
-  }, [slideCount, goToSlide]);
+  }, [count, goTo]);
 
   const handleScroll = (e: UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    const index = Math.max(0, Math.min(slideCount - 1, Math.round(el.scrollLeft / el.clientWidth)));
+    const step = count > 1 ? (el.children[1] as HTMLElement).offsetLeft - (el.children[0] as HTMLElement).offsetLeft : el.clientWidth;
+    // The last card stops at the right edge, a little before its own step.
+    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    const index = atEnd ? count - 1 : Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / step)));
     activeIndexRef.current = index;
     setActiveIndex(index);
   };
-
-  const markInteraction = () => {
+  const touched = () => {
     lastInteractionRef.current = Date.now();
-  };
-
-  const handleCta = (slide: BannerSlide) => {
-    markInteraction();
-    if (slide.cta_action === 'open_contact') {
-      navigate('/contact');
-      return;
-    }
-    if (slide.cta_action === 'open_url') {
-      if (slide.cta_url.trim() !== '') {
-        window.open(slide.cta_url, '_blank', 'noopener,noreferrer');
-      }
-      return;
-    }
-    onScrollToProducts();
   };
 
   const editor = (
     <>
-      <EditButton
-        label="Edit banner slides"
-        className="edit-btn--banner"
-        onClick={() => setEditorOpen(true)}
-      />
+      <EditButton label="Edit banners" className="edit-btn--banner" onClick={() => setEditorOpen(true)} />
       <BannerEditSheet isOpen={editorOpen} onClose={() => setEditorOpen(false)} />
     </>
   );
 
-  if (slideCount === 0 && isLoading && hadContentLastTime('hero')) {
-    // The slides arrive with the shop's data: hold the banner's exact box
-    // until then, so the page below never jumps down (Batch 29 Part 7).
+  if (count === 0 && isLoading && hadContentLastTime('hero')) {
+    // Holds the banner's exact place until the shop's data is here.
     return (
-      <section className="hero-banner" aria-hidden="true" data-testid="hero-placeholder">
-        <div className="hero-banner__track">
-          <div className="hero-banner__slide skeleton" />
+      <section className="hero-banner bnrs" aria-hidden="true" data-testid="hero-placeholder">
+        <div className="bnrs__track bnrs__track--one">
+          <span className="bnrs__card">
+            <span className="bnr skeleton" />
+          </span>
         </div>
       </section>
     );
   }
-
-  if (slideCount === 0) {
-    // Nothing for customers; in Edit Mode the admin still needs a way in.
+  if (count === 0) {
     if (!isEditMode) return null;
     return (
       <section className="hero-banner hero-banner--empty" aria-label="Promotions">
-        <p className="hero-banner__empty-text">No active banner slides</p>
+        <p className="hero-banner__empty-text">No banner is showing</p>
         {editor}
       </section>
     );
   }
 
   return (
-    <section className="hero-banner" aria-label="Promotions">
-      <div
-        ref={trackRef}
-        className="hero-banner__track"
-        onScroll={handleScroll}
-        onPointerDown={markInteraction}
-        onTouchStart={markInteraction}
-      >
-        {activeSlides.map((slide, index) => (
-          <article
-            key={slide.id}
-            className={`hero-banner__slide${slide.image_url ? ' hero-banner__slide--photo' : ''}`}
-            aria-label={`Slide ${index + 1} of ${slideCount}`}
-          >
-            {slide.image_url ? (
-              <>
-                <img
-                  className="hero-banner__image"
-                  loading={index === 0 ? 'eager' : 'lazy'}
-                  src={slide.image_url}
-                  alt=""
-                  aria-hidden="true"
-                  // The first slide is this page's Largest Contentful Paint
-                  // element (Batch 15 audit) — fetchPriority tells the
-                  // browser to fetch it ahead of lower-priority resources
-                  // instead of waiting its turn in normal scan order.
-                  fetchPriority={index === 0 ? 'high' : undefined}
-                />
-                {/* Naeem designs the photo with any heading already baked in —
-                    no rendered text or scrim over it, just the CTA. */}
-                {slide.cta_button_text !== '' && (
-                  <button
-                    type="button"
-                    className="hero-banner__shop-now"
-                    onClick={() => handleCta(slide)}
-                  >
-                    {slide.cta_button_text}
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="hero-banner__circle hero-banner__circle--one" aria-hidden="true" />
-                <span className="hero-banner__circle hero-banner__circle--two" aria-hidden="true" />
-                <div className="hero-banner__content">
-                  {slide.eyebrow_text !== '' && (
-                    <p className="hero-banner__eyebrow">{slide.eyebrow_text}</p>
-                  )}
-                  <h2 className="hero-banner__title">{slide.title}</h2>
-                  {slide.cta_button_text !== '' && (
-                    <button
-                      type="button"
-                      className="hero-banner__cta"
-                      onClick={() => handleCta(slide)}
-                    >
-                      {slide.cta_button_text}
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </article>
-        ))}
+    <section className="hero-banner bnrs" aria-label="Promotions">
+      <div ref={trackRef} className={`bnrs__track${count === 1 ? ' bnrs__track--one' : ''}`} onScroll={handleScroll} onPointerDown={touched} onTouchStart={touched} data-testid="banner-track">
+        {shown.map(({ slide, go, photo }, index) => {
+          const face = <BannerFace slide={slide} line={go.line} photo={photo} first={index === 0} />;
+          const label = slide.title !== '' ? slide.title : 'See this offer';
+          return go.external ? (
+            <a key={slide.id} className="bnrs__card" href={go.href} target="_blank" rel="noopener noreferrer" aria-label={label} data-testid="banner">
+              {face}
+            </a>
+          ) : (
+            <ActionLink key={slide.id} className="bnrs__card" to={go.href} onOpen={() => navigate(go.href)} aria-label={label} data-testid="banner">
+              {face}
+            </ActionLink>
+          );
+        })}
       </div>
-
-      {slideCount > 1 && (
-        <div className="hero-banner__dots">
-          {activeSlides.map((slide, index) => (
+      {count > 1 && (
+        <div className="bnrs__bars">
+          {shown.map(({ slide }, index) => (
             <button
-              key={`dot-${slide.title}-${index}`}
+              key={slide.id}
               type="button"
-              className={`hero-banner__dot${
-                index === activeIndex ? ' hero-banner__dot--active' : ''
-              }`}
+              className={index === activeIndex ? 'is-on' : undefined}
               onClick={() => {
-                markInteraction();
-                activeIndexRef.current = index;
-                setActiveIndex(index);
-                goToSlide(index);
+                touched();
+                goTo(index);
               }}
               aria-label={`Go to slide ${index + 1}`}
               aria-current={index === activeIndex}
@@ -206,7 +145,6 @@ export function HeroBanner({ slides, onScrollToProducts }: HeroBannerProps) {
           ))}
         </div>
       )}
-
       {editor}
     </section>
   );

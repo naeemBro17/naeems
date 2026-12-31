@@ -67,14 +67,14 @@ export function BrandRow({ activeProducts, variant = 'row' }: { activeProducts: 
     ? [0, 1, 2, 3].map((i) => <span key={i} className="brand-card brand-card--skeleton skeleton" aria-hidden="true" />)
     : list.map((brand) => <BrandCard key={brand.id} brand={brand} />);
 
-  // Batch 71: the new Home's "Shop by brand" (circles, see batch71.css).
+  // Batch 71: the new Home's "Shop by brand" (wide logo cards, Fix 174).
   if (variant === 'home') {
     return (
       <section className="b71-brands" aria-label="Shop by brand" data-testid="brand-row">
         <div className="b71-sec">
           <h2>Shop by brand</h2>
           <a href="/brands" onClick={seeAll}>
-            All brands
+            See all
           </a>
         </div>
         <div className="b71-hscroll">{cards}</div>
