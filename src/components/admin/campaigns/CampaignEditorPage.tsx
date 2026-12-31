@@ -535,7 +535,7 @@ export function CampaignEditorPage({ campaignId, onBack, onDone, onSaved }: Prop
           <div className="cmpa-field">
             <span className="cmpa-label">Style</span>
             <span className="cmpa-chips" role="radiogroup" aria-label="Style">
-              {(['plain', 'glitter', 'winter'] as const).map((s) => (
+              {(['plain', 'glitter', 'winter', 'ramadan', 'summer'] as const).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -548,12 +548,18 @@ export function CampaignEditorPage({ campaignId, onBack, onDone, onSaved }: Prop
                   }}
                   data-testid={`campaign-style-${s}`}
                 >
-                  {s === 'plain' ? 'Plain' : s === 'glitter' ? 'Glitter' : 'Winter'}
+                  {s === 'plain' ? 'Plain' : s === 'glitter' ? 'Glitter' : s === 'winter' ? 'Winter' : s === 'ramadan' ? 'Ramadan' : 'Summer'}
                 </button>
               ))}
             </span>
             {style === 'winter' && (
               <small className="cmpa-hint">Winter also shows a pop-up once to each visitor on Home and Shop. Put the date in the name, for example "Winter Fest 12.12".</small>
+            )}
+            {style === 'ramadan' && (
+              <small className="cmpa-hint">Ramadan has its own Home banner, page header, product tag and bottom bar button. The name is the big title on the campaign page, for example "Ramadan Edit".</small>
+            )}
+            {style === 'summer' && (
+              <small className="cmpa-hint">Summer has its own Home banner, page header, product tag and bottom bar button. The name is the big title on the campaign page, for example "Summer Shield".</small>
             )}
           </div>
           <div className="cmpa-preview">

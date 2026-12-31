@@ -28,6 +28,7 @@ import { CampaignCard } from '../components/campaign/CampaignCard';
 import { BundleCard } from '../components/campaign/BundleCard';
 import { ProductGrid } from '../components/viewer/ProductGrid';
 import { BackButton } from '../components/shared/BackButton';
+import { SeasonBackdrop } from '../components/campaign/SeasonBackdrop';
 import { WinterBackdrop } from '../components/campaign/WinterBackdrop';
 import '../styles/fix85-campaign.css';
 import type { Category, ProductListItem } from '../types';
@@ -375,8 +376,9 @@ export function CampaignPage() {
 
   const winter = campaign.style === 'winter';
   return (
-    <div className={`viewer-shell cmp-page${winter ? ' f85-winter' : ''}`} data-testid="campaign-page">
+    <div className={`viewer-shell cmp-page${winter ? ' f85-winter' : ''}${campaign.style === 'ramadan' ? ' ssn-page ssn-page--ramadan' : ''}${campaign.style === 'summer' ? ' ssn-page ssn-page--summer' : ''}`} data-testid="campaign-page">
       {winter && <WinterBackdrop />}
+      {(campaign.style === 'ramadan' || campaign.style === 'summer') && <SeasonBackdrop season={campaign.style} />}
       <CampaignCard campaign={campaign} headline={campaignHeadline(campaign, products, variantsFor)} variant="hero" heroBack={back} />
       {campaign.free_delivery_from !== null && (
         <p className="b78-truck" data-testid="campaign-free-delivery">

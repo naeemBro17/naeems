@@ -2,6 +2,7 @@ import { ActionLink } from '../shared/ActionLink';
 import { useAppNavigate } from '../../hooks/useAppNavigate';
 import { playWhoosh } from '../../lib/campaignSound';
 import type { LiveCampaign } from '../../lib/campaigns';
+import { SunIcon } from './SummerCard';
 
 /** The white flame: one tall tip curving a little right, a small lick on
  *  the left, a round bottom. */
@@ -23,6 +24,53 @@ export function FlameButton({ campaign }: { campaign: LiveCampaign }) {
   const navigate = useAppNavigate();
   const to = `/campaign/${campaign.slug}`;
   const label = campaign.button_label;
+  // Fix 172: a Ramadan campaign shows a gold crescent on a green ball.
+  if (campaign.style === 'ramadan') {
+    return (
+      <ActionLink
+        to={to}
+        onOpen={() => {
+          playWhoosh();
+          navigate(to);
+        }}
+        className="b78-fire ssn-fire ssn-fire--ramadan"
+        aria-label={label ? `${campaign.name}, ${label}` : campaign.name}
+        data-testid="campaign-fire"
+      >
+        <span className="b78-fire__ball" aria-hidden="true">
+          <span className="ssn-fire__icon">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M10.27 3.85A9 9 0 1 0 19.69 15.78A7.6 7.6 0 1 1 10.27 3.85Z" fill="#E2B55A" />
+              <circle cx="17.6" cy="7.6" r="1.25" fill="#F7E9C4" />
+            </svg>
+          </span>
+        </span>
+        {label && <span className="b78-fire__label">{label}</span>}
+      </ActionLink>
+    );
+  }
+  // Fix 172: a Summer campaign's shows a dark sun, turning slowly, on a yellow ball.
+  if (campaign.style === 'summer') {
+    return (
+      <ActionLink
+        to={to}
+        onOpen={() => {
+          playWhoosh();
+          navigate(to);
+        }}
+        className="b78-fire ssn-fire ssn-fire--summer"
+        aria-label={label ? `${campaign.name}, ${label}` : campaign.name}
+        data-testid="campaign-fire"
+      >
+        <span className="b78-fire__ball" aria-hidden="true">
+          <span className="ssn-fire__icon">
+            <SunIcon size={32} color="#2B1A00" />
+          </span>
+        </span>
+        {label && <span className="b78-fire__label">{label}</span>}
+      </ActionLink>
+    );
+  }
   return (
     <ActionLink
       to={to}

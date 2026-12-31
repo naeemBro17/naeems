@@ -1,0 +1,80 @@
+FIX 172 - RAMADAN AND SUMMER CAMPAIGNS, AND THE INVISIBLE TEXT IN "MATCH THE PRODUCTS"
+Version 1.172.0 - branch feature/fix-172-season-campaigns
+
+1. WHAT I DID
+
+Two new campaign styles. The campaign editor's Style row now has Ramadan and Summer next to Plain, Glitter and Winter. Each has its own Home banner, campaign page header, photo tag ("Ramadan Price" with a crescent, "Summer Price" with a sun), cart button colour on the campaign page, Home strip icon and bottom bar button. Ramadan shows an iftar sky in light mode and a night sky in dark mode, with the real moon of the day worked out from the date. Summer shows a pool by day (light) or evening (dark) with a slowly swaying palm shadow. The whole campaign page has the mood behind it: rising lanterns and gold dust for Ramadan, floating flowers and sun glints for Summer. It stays behind names, prices and buttons and stands still for people who turn on "reduce motion". Prices stay near-black.
+
+Side margin on every campaign page. Product cards on campaign pages touched both edges of the phone. They now have the shop's normal 16px margin. On the two new styles the filter row lines up with them. Plain, Glitter and Winter change only by that margin.
+
+Invisible text fixed. In New lot, Import from PDF, "Match the products", the picked product and the Add button had text the same colour as their background. The cause was a general rule in fix166.css ("buttons take the colour of their surroundings") that beat their own colour. Their own colour now wins. Orange and red buttons inside those admin pages also get their white text back, for the same reason.
+
+The code was put in exactly as written in the prompt (copied by a script, not retyped), plus the 9 pictures and the font from fix-172-pictures.zip. Build: PASSED with zero errors. Unit tests: PASSED, 1504 of 1504 (including the 2 new moon tests). No browser tests were run, as the prompt asked.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+File: supabase/migration-104-fix172-season-campaigns.sql (number 104 was free). Paste all of this in the Supabase SQL Editor and press Run:
+
+-- Fix 172: two new campaign styles, 'ramadan' and 'summer'.
+-- Paste all of this in the Supabase SQL Editor and Run.
+--
+-- 1. The campaigns table accepts the two styles.
+-- 2. admin_save_campaign() accepts them. The function is changed in place:
+--    only its list of styles grows, everything else in it stays as it is.
+--
+-- Safe to run more than once. All or nothing. No campaign, price or order
+-- changes. Undo: migration-104-fix172-season-campaigns-undo.sql.
+
+BEGIN;
+
+ALTER TABLE public.campaigns DROP CONSTRAINT IF EXISTS campaigns_style_check;
+ALTER TABLE public.campaigns ADD CONSTRAINT campaigns_style_check
+  CHECK (style IN ('plain', 'glitter', 'winter', 'ramadan', 'summer'));
+
+DO $patch$
+DECLARE
+  v_def text := pg_get_functiondef('public.admin_save_campaign(jsonb)'::regprocedure);
+  v_old text := '(''plain'', ''glitter'', ''winter'')';
+  v_new text := '(''plain'', ''glitter'', ''winter'', ''ramadan'', ''summer'')';
+BEGIN
+  IF position(v_new IN v_def) > 0 THEN
+    RETURN;
+  END IF;
+  IF position(v_old IN v_def) = 0 THEN
+    RAISE EXCEPTION 'admin_save_campaign() is not the version this expects. Nothing was changed.';
+  END IF;
+  v_def := replace(v_def, v_old, v_new);
+  v_def := replace(v_def, 'Choose Plain or Glitter.', 'Choose a style.');
+  EXECUTE v_def;
+END;
+$patch$;
+
+COMMIT;
+
+SELECT 'Fix 172: Ramadan and Summer campaigns ready' AS result;
+
+If you ever want to undo it: supabase/migration-104-fix172-season-campaigns-undo.sql (Ramadan and Summer campaigns become Plain; products and prices stay).
+
+3. WHAT I COULD NOT FINISH
+
+Nothing left out. Not tried on the live shop or a real phone, and no browser (Playwright) run, as the prompt said. The pictures were checked by the prompt's author with stand-in data, not by me.
+
+4. WHAT I FOUND ALONG THE WAY
+
+- The SQL patches admin_save_campaign() by finding the text ('plain', 'glitter', 'winter') inside it. The repo's latest version (migration 078) has that exact text, so it should work. If the live function was changed by hand, the SQL stops with "not the version this expects" and changes nothing - safe.
+- Many old test screenshots and sample PDFs in reports/ show as changed on this PC (left over from earlier test runs). I did not commit them.
+
+5. DESIGN DECISIONS
+
+None of my own: the design and words were approved by Naeem from pictures, and were put in unchanged.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+
+- (Small) The Ramadan and Summer banner words ("Calm, hydrated skin all Ramadan", "Made for the Bangladesh sun") are fixed in the code. Letting Naeem edit them in the editor would let him reuse the style each year with fresh wording.
+- (Small) Look at the new campaign page on a real mid-range Android phone once it is live: the moving lanterns/flowers are drawn all the time the page is open, and a slow phone is where any stutter would show.
+
+WHAT NAEEM MUST DO
+1. Merge the pull request.
+2. Run the SQL above in Supabase. Until then the new styles show in the editor but cannot be saved. Everything else works.
+3. Look at New lot, Import from PDF: the picked product and the Add button can be read.
+4. Make a Ramadan campaign when you are ready (Campaigns, Style, Ramadan) and look at the preview in the editor.

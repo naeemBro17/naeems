@@ -4,6 +4,8 @@ import { useFeaturedCampaign } from '../../contexts/CampaignContext';
 import { useProducts } from '../../contexts/ProductContext';
 import { campaignMaxPercent, campaignOfProduct, endsInText, type LiveCampaign } from '../../lib/campaigns';
 import { useCountdown } from './useCountdown';
+import { CrescentIcon } from './RamadanCard';
+import { SunIcon } from './SummerCard';
 
 /** A small solid flame (tags, the Home strip). */
 export function FlameIcon({ size = 10 }: { size?: number }) {
@@ -32,6 +34,24 @@ export function TruckIcon() {
  * own "-X%").
  */
 export function CampaignTag({ campaign, text }: { campaign: LiveCampaign; text?: string }) {
+  // Fix 172: a Ramadan campaign's tag is always "Ramadan Price" with a crescent.
+  if (campaign.style === 'ramadan') {
+    return (
+      <span className="cmp-tag b78-tag ssn-tag ssn-tag--ramadan" data-testid="campaign-tag">
+        <CrescentIcon size={10} />
+        <span className="b78-tag__t">Ramadan Price</span>
+      </span>
+    );
+  }
+  // Fix 172: a Summer campaign's tag is always "Summer Price" with a sun.
+  if (campaign.style === 'summer') {
+    return (
+      <span className="cmp-tag b78-tag ssn-tag ssn-tag--summer" data-testid="campaign-tag">
+        <SunIcon size={10} />
+        <span className="b78-tag__t">Summer Price</span>
+      </span>
+    );
+  }
   return (
     <span className={`cmp-tag b78-tag${campaign.style === 'glitter' ? ' cmp-tag--glitter' : ''}`} data-testid="campaign-tag">
       <FlameIcon />
@@ -56,7 +76,7 @@ function Strip({ campaign }: { campaign: LiveCampaign }) {
   return (
     <ActionLink to={to} onOpen={() => navigate(to)} className="b78-strip" data-testid="campaign-strip">
       <span className="b78-strip__flame" aria-hidden="true">
-        <FlameIcon size={18} />
+        {campaign.style === 'ramadan' ? <CrescentIcon size={18} /> : campaign.style === 'summer' ? <SunIcon size={20} /> : <FlameIcon size={18} />}
       </span>
       <span className="b78-strip__text">
         <b>{campaign.name}</b>
