@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { detectInAppBrowser, inAppAppName, onInAppHelpRequest, reopenInChrome, requestInAppHelp } from './inAppBrowser';
+import { detectInAppBrowser, inAppAppName, onInAppHelpRequest, requestInAppHelp } from './inAppBrowser';
 
 const MESSENGER_ANDROID =
   'Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/128.0.6613.127 Mobile Safari/537.36 [FB_IAB/Orca-Android;FBAV/468.0.0.40.110;]';
@@ -38,10 +38,5 @@ describe('Fix 173: Google login help only opens the sheet, it never leaves the p
     requestInAppHelp();
     expect(seen).toHaveBeenCalledTimes(1);
     expect(window.location.href).toBe(before);
-  });
-
-  it('opening Chrome is a function a tap calls, nothing runs it on its own', () => {
-    expect(typeof reopenInChrome).toBe('function');
-    expect(reopenInChrome.length).toBe(0);
   });
 });

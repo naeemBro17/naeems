@@ -18,7 +18,7 @@
 // it has money; off each time). The wallet pays first; the advance discount
 // works only on the part paid in advance, and only when that part is
 // ৳1,000 or more. place_order_wallet() checks the balance again.
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { PAY_ON_DELIVERY_LABEL } from '../../lib/checkoutCopy';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { BackButton } from '../../components/shared/BackButton';
@@ -58,6 +58,8 @@ import { countPieces, summaryAddressLine } from '../../lib/cartTotals';
 import { useCart, type CartBundle } from '../../contexts/CartContext';
 import { fetchLiveBundlesOrNull } from '../../lib/campaignBundles';
 import { BUNDLE_COUPON_NOTE, bundlePieces, bundleProblemText, liveBundleProblem } from '../../lib/cartBundles';
+import { useAuth } from '../../contexts/AuthContext';
+import { FIRST_ORDER_CODE, fetchMyFirstOrderCoupon, firstOrderApplies, isFirstOrderCode, takaTight, type FirstOrderCoupon } from '../../lib/firstOrder';
 import '../../styles/batch81.css';
 
 type CheckoutPaymentMethod = 'cod' | WalletMethod;
@@ -182,6 +184,40 @@ export function OrderSummaryPage() {
   const cartBundles = bundles.map((b) => b.bundle);
   const bundleProblem = bundles.find((b) => b.problem !== null)?.problem ?? null;
   const navigate = useNavigate();
+
+  // Fix 175: the first-order coupon comes off by itself for a customer who
+  // may have it (the database decides, for this account and this number), and
+  // goes again when the cart gets too small. A code she typed stays.
+  const { isCustomer } = useAuth();
+  const [firstOrder, setFirstOrder] = useState<FirstOrderCoupon | null | undefined>(undefined);
+  const deliveryPhone = address.phone;
+  useEffect(() => {
+    if (!isCustomer) {
+      setFirstOrder(null);
+      return undefined;
+    }
+    let live = true;
+    setFirstOrder(undefined);
+    void fetchMyFirstOrderCoupon(deliveryPhone).then((coupon) => {
+      if (live) setFirstOrder(coupon);
+    });
+    return () => {
+      live = false;
+    };
+  }, [isCustomer, deliveryPhone]);
+  const hasFirstOrder = isFirstOrderCode(promo?.code);
+  useEffect(() => {
+    if (firstOrder === undefined || isCatalogLoading) return;
+    const applies = firstOrderApplies(firstOrder, subtotal, promoBase);
+    if (applies && firstOrder && !promo) {
+      setPromo({
+        code: FIRST_ORDER_CODE,
+        discountType: 'fixed',
+        discountAmount: firstOrder.amount,
+        computedDiscount: Math.min(firstOrder.amount, promoBase),
+      });
+    } else if (!applies && hasFirstOrder) setPromo(null);
+  }, [firstOrder, subtotal, promoBase, promo, hasFirstOrder, isCatalogLoading, setPromo]);
 
   const [promoInput, setPromoInput] = useState('');
   const [promoError, setPromoError] = useState<string | null>(null);
@@ -353,6 +389,11 @@ export function OrderSummaryPage() {
 
     if (result.error || !result.orderId || !result.orderNumber) {
       setPlaceError(result.error ?? 'Could not place your order. Please try again.');
+      // Fix 175: the coupon is not hers after all: the total without it.
+      if (hasFirstOrder && /promo code is no longer valid/i.test(result.error ?? '')) {
+        setFirstOrder(null);
+        setPlaceError('This coupon is not available for this order. Please check your new total.');
+      }
       // Batch 60: the balance changed somewhere else; show the new one.
       if (fromStore > 0) void reloadStore();
       return;
@@ -544,8 +585,8 @@ export function OrderSummaryPage() {
                 <CheckIcon size={18} />
               </span>
               <span className="b67-promo__tx">
-                {promo.code} applied
-                <small>Tap to change</small>
+                {hasFirstOrder ? `${takaTight(promoPart)} off your first order` : `${promo.code} applied`}
+                <small>{hasFirstOrder ? 'Applied for you' : 'Tap to change'}</small>
               </span>
               <span className="b67-promo__amt">&minus;{formatTaka(promoPart)}</span>
             </button>

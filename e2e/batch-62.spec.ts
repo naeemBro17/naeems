@@ -72,9 +72,9 @@ async function noSideScroll(page: Page): Promise<void> {
 
 /** The words of an element's first paragraph, line by line, as drawn. */
 async function lineBreaks(page: Page, selector: string): Promise<string[]> {
-  // Both pages draw Bangla with Noto Sans Bengali once it has loaded.
+  // Both pages draw Bangla with Hind Siliguri once it has loaded.
   await page.evaluate(async () => {
-    await document.fonts.load('400 13.5px "Noto Sans Bengali"', 'কখগ');
+    await document.fonts.load('400 13.5px "Hind Siliguri"', 'কখগ');
     await document.fonts.load('400 13.5px "Plus Jakarta Sans"', 'abc');
     await document.fonts.ready;
   });

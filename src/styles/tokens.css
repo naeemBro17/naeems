@@ -1,9 +1,10 @@
 /* Fix 101: the taka sign (৳, U+09F3) alone, cut from Noto Sans Bengali
    (SIL Open Font License, public/fonts/OFL-NotoSansBengali.txt), under
-   1 kB a weight. Listed before Noto Sans Bengali in every font stack, so a
-   price takes ৳ from here and the full Bengali font (about 45 kB a weight)
+   1 kB a weight. Listed before Hind Siliguri in every font stack, so a
+   price takes ৳ from here and the full Bengali font (Fix 175: Hind
+   Siliguri, about 70 kB a weight)
    downloads only when real Bengali text is on the screen. The same glyph
-   as before; 400 / 600 / 700 are the weights Noto Sans Bengali is loaded in. */
+   as before, in the weights 400 / 600 / 700. The invoice PDF keeps Noto. */
 @font-face {
   font-family: 'Naeems Taka';
   src: url('/fonts/naeems-taka-400.woff2') format('woff2');
@@ -114,12 +115,12 @@
   --radius-xl:     28px;
   --radius-pill:   999px;
 
-  --font-sans:     'Plus Jakarta Sans', 'Naeems Taka', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  --font-sans:     'Plus Jakarta Sans', 'Naeems Taka', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
   /* Prices: digits in Plus Jakarta Sans; the taka sign (৳) has no glyph
      there, so it comes from the tiny 'Naeems Taka' (Fix 101, above), and
-     Bengali digits from Noto Sans Bengali (Bengali subset only — Latin
+     Bengali digits from Hind Siliguri (Bengali subset only — Latin
      never downloads it). */
-  --font-price:    'Plus Jakarta Sans', 'Naeems Taka', 'Noto Sans Bengali', system-ui, sans-serif;
+  --font-price:    'Plus Jakarta Sans', 'Naeems Taka', 'Hind Siliguri', system-ui, sans-serif;
 
   --transition-fast: 100ms ease;
   --transition-base: 150ms ease;

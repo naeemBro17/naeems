@@ -24,6 +24,9 @@ import { ShopDownGate } from './components/shared/ShopDown';
 import { InAppBrowserBar } from './components/shared/InAppBrowserBar';
 import { GuestOrderClaim } from './components/shared/GuestOrderClaim';
 import { PushTracker } from './components/push/PushTracker';
+import { AppOffersAsk } from './components/push/AppOffersAsk';
+import { InAppInvite } from './components/shared/InAppInvite';
+import { CartArrival } from './components/shared/CartArrival';
 import { PageTransition } from './components/shared/PageTransition';
 import { ResumeLocation } from './components/shared/ResumeLocation';
 import { ViewerPage } from './pages/ViewerPage';
@@ -177,6 +180,9 @@ export default function App() {
                     <GuestOrderClaim />
                     {/* Batch 52 Part 4: only inside Facebook / Messenger / Instagram. */}
                     <InAppBrowserBar />
+                    <InAppInvite />
+                    {/* Fix 175: the cart that came along from Messenger. */}
+                    <CartArrival />
                     {/* Fix 174: this phone's notifications, kept right quietly. */}
                     <PushTracker />
                     <PageTransition>
@@ -253,6 +259,8 @@ export default function App() {
                     <CustomerOrderNotePopup />
                     {/* Fix 74.5: the Winter campaign pop-up, once per campaign. */}
                     <WinterPopup />
+                    {/* Fix 175: the installed app asks about offers, twice at most. */}
+                    <AppOffersAsk />
                   </ShopDownGate>
                 </AdminEditProvider>
               </CheckoutStateProvider>

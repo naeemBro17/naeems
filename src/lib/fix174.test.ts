@@ -11,13 +11,13 @@ describe('Fix 174: what came in with the address', () => {
   const code = 'a'.repeat(64);
 
   it('takes the private parts out and keeps the rest', () => {
-    expect(readArrival('/', `?inbox=1&n=${id}`)).toEqual({ clean: '/?inbox=1', tapped: id, follow: null });
+    expect(readArrival('/', `?inbox=1&n=${id}`)).toEqual({ clean: '/?inbox=1', tapped: id, follow: null, cart: null });
     expect(readArrival(`/orders/${id}`, `?n=${id}`).clean).toBe(`/orders/${id}`);
-    expect(readArrival('/', `?inbox=1&follow=${code}`)).toEqual({ clean: '/?inbox=1', tapped: null, follow: code });
+    expect(readArrival('/', `?inbox=1&follow=${code}`)).toEqual({ clean: '/?inbox=1', tapped: null, follow: code, cart: null });
   });
 
   it('ignores anything that does not look right', () => {
-    expect(readArrival('/', '?n=1&follow=<script>')).toEqual({ clean: '/', tapped: null, follow: null });
+    expect(readArrival('/', '?n=1&follow=<script>')).toEqual({ clean: '/', tapped: null, follow: null, cart: null });
   });
 });
 

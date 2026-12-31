@@ -584,9 +584,11 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   if (order && isAdmin) {
     addCareful({
       key: 'move',
-      title: 'Move order to another customer',
-      explain: 'For an order in the wrong account. Money, stock and Steadfast stay as they are.',
-      button: 'Move',
+      title: order.customer_id ? 'Move order to another customer' : 'Add this order to an account',
+      explain: order.customer_id
+        ? 'For an order in the wrong account. Money, stock and Steadfast stay as they are.'
+        : 'It was placed without login. Accounts with the same number are found for you.',
+      button: order.customer_id ? 'Move' : 'Add',
       onOpen: () => setMoveOpen(true),
     });
   }
@@ -1359,6 +1361,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
           orderId={order.id}
           orderNumber={order.order_number}
           currentOwnerId={order.customer_id}
+          phone={order.customer_phone}
           onClose={() => setMoveOpen(false)}
           onMoved={async (to) => {
             setMoveOpen(false);

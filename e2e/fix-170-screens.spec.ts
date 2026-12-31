@@ -73,7 +73,14 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('delivery-fee-line').first()).toContainText(/Delivery ৳\s?\d+ in Dhaka, ৳\s?\d+ outside/, { timeout: 15_000 });
     await page.screenshot({ path: `${SHOTS}/${theme}-01-cart.png`, fullPage: true });
 
+    // Fix 175: she is asked to log in first; closed once, "without login" is there.
     await page.getByRole('button', { name: 'Checkout' }).click();
+    await expect(page.getByTestId('login-invite')).toBeVisible();
+    await expect(page.getByTestId('login-invite-skip')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('login-invite')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Checkout' }).click();
+    await page.getByTestId('login-invite-skip').click();
     await expect(page).toHaveURL(/\/checkout\/delivery/, { timeout: 15_000 });
     await expect(page.getByText('Almost done!')).toHaveCount(0);
     await expect(page.getByTestId('delivery-page')).not.toHaveAttribute('data-mode', 'loading', { timeout: 30_000 });

@@ -4,6 +4,7 @@ import { useAppNavigate } from '../../hooks/useAppNavigate';
 import { useLiveCampaigns } from '../../contexts/CampaignContext';
 import { useProducts } from '../../contexts/ProductContext';
 import { campaignHeadline } from '../../lib/campaigns';
+import { inviteOpen, subscribeInviteOpen } from '../../lib/inAppBrowser';
 import { orderNoteGate, subscribeOrderNoteGate } from '../../lib/orderNotes';
 import { splitWinterName } from '../../lib/winterName';
 import { WINTER_GIRL, WinterSnow } from './WinterCard';
@@ -23,6 +24,11 @@ function wasSeen(id: string): boolean {
   }
 }
 
+/** Fix 175: this campaign's pop-up already had its turn here. */
+export function winterPopupSeen(id: string): boolean {
+  return wasSeen(id);
+}
+
 function markSeen(id: string): void {
   try {
     window.localStorage.setItem(seenKey(id), '1');
@@ -40,6 +46,8 @@ export function WinterPopup() {
   const campaigns = useLiveCampaigns();
   const { products, variantsFor } = useProducts();
   const gate = useSyncExternalStore(subscribeOrderNoteGate, orderNoteGate);
+  // Fix 175: inside Messenger the invitation goes first.
+  const invited = useSyncExternalStore(subscribeInviteOpen, inviteOpen);
   const { pathname } = useLocation();
   const navigate = useAppNavigate();
   const [ready, setReady] = useState(false);
@@ -68,7 +76,7 @@ export function WinterPopup() {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const onShopPage = path === '/' || path === '/shop';
   const noteFree = gate === 'off' || gate === 'none';
-  const visible = camp !== null && ready && imgReady && onShopPage && noteFree && camp.id !== closedId && !wasSeen(camp.id);
+  const visible = camp !== null && ready && imgReady && onShopPage && noteFree && !invited && camp.id !== closedId && !wasSeen(camp.id);
 
   const close = (then?: () => void) => {
     if (!camp || leaving) return;

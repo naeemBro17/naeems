@@ -5,7 +5,8 @@ import { useAppNavigate } from '../../hooks/useAppNavigate';
 import { usePush } from '../../hooks/usePush';
 import { useToast } from '../../hooks/useToast';
 import { badgeText, fetchNotices, markReadUpTo, mayHaveNotices, readUpTo, timeAgo, unreadCount, type Notice } from '../../lib/notices';
-import { followWithCode, turnOnProblem, turnOnPush, waitingFollowCode } from '../../lib/push';
+import { followWithCode, turnOnAll, turnOnProblem, waitingFollowCode } from '../../lib/push';
+import { LoginInvite } from '../checkout/LoginInvite';
 import { BottomSheet } from '../shared/BottomSheet';
 import { BellIcon, GearIcon } from './pushIcons';
 import { PushAskSheet } from './PushAskSheet';
@@ -27,6 +28,8 @@ export function NoticeBell() {
   const [upTo, setUpTo] = useState(readUpTo);
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
+  // Fix 175: an order came along from Messenger and nobody is signed in.
+  const [loginAsk, setLoginAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const signedIn = session !== null;
 
@@ -58,6 +61,10 @@ export function NoticeBell() {
     if (!wanted || isLoading || status === 'unknown') return;
     replace('/', { replace: true });
     if (waitingFollowCode()) {
+      if (!signedIn) {
+        setLoginAsk(true);
+        return;
+      }
       if (status === 'off') {
         setAsking(true);
         return;
@@ -71,7 +78,7 @@ export function NoticeBell() {
       }
     }
     void show();
-  }, [wanted, isLoading, status, replace, show, showToast]);
+  }, [wanted, isLoading, signedIn, status, replace, show, showToast]);
 
   const close = () => {
     setOpen(false);
@@ -80,7 +87,7 @@ export function NoticeBell() {
 
   const turnOn = async () => {
     setBusy(true);
-    const result = await turnOnPush();
+    const result = await turnOnAll();
     setBusy(false);
     const problem = turnOnProblem(result);
     if (result === 'on') showToast("Done. We'll keep you posted.");
@@ -116,6 +123,19 @@ export function NoticeBell() {
         )}
       </button>
 
+      <LoginInvite
+        kind="order"
+        isOpen={loginAsk}
+        redirectTo={`${window.location.origin}/?inbox=1`}
+        onClose={() => {
+          setLoginAsk(false);
+          // Once the sheet has slid away (one sheet in the history at a time).
+          window.setTimeout(() => {
+            if (status === 'off') setAsking(true);
+            else void show();
+          }, 400);
+        }}
+      />
       <PushAskSheet isOpen={asking} onClose={() => setAsking(false)} />
 
       <BottomSheet
@@ -145,7 +165,7 @@ export function NoticeBell() {
             <div className="n174-off">
               <div>
                 <b>Phone alerts are off</b>
-                <span>Turn on to get parcel updates.</span>
+                <span>Turn on for offers and parcel news.</span>
               </div>
               <button type="button" onClick={() => void turnOn()} disabled={busy} data-testid="notices-turn-on">
                 Turn on

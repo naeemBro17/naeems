@@ -253,7 +253,7 @@ test('Parts 4 and 5: Enter adds no gap, Enter twice keeps one empty line, Justif
   expect(shop.lineHeight).toBe('22.95px');
 });
 
-test('Part 6: ৳ and Bengali text are drawn with Noto Sans Bengali; Latin stays Plus Jakarta Sans', async ({ page }) => {
+test('Part 6: Bengali text is drawn with Hind Siliguri, ৳ with the tiny Naeems Taka; Latin stays Plus Jakarta Sans', async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/product/${a.slug}`);
@@ -263,20 +263,19 @@ test('Part 6: ৳ and Bengali text are drawn with Noto Sans Bengali; Latin stays
     await document.fonts.ready;
   });
   await expect
-    .poll(() => page.evaluate(() => document.fonts.check('16px "Noto Sans Bengali"', '৳১')), { timeout: 15_000 })
+    .poll(() => page.evaluate(() => document.fonts.check('16px "Hind Siliguri"', '১')), { timeout: 15_000 })
     .toBe(true);
 
   const priceFonts = await renderedFonts(page, '[data-testid="buy-bar-price"]');
-  // "৳1,290": the ৳ from Noto Sans Bengali, the digits Plus Jakarta Sans.
-  expect(priceFonts['Noto Sans Bengali']).toBe(1);
+  // "৳1,290": the ৳ from the tiny font (cut from Noto), the digits Plus Jakarta Sans.
   expect(priceFonts['Plus Jakarta Sans']).toBeGreaterThan(0);
   expect(Object.keys(priceFonts).some((f) => /Hind/i.test(f))).toBe(false);
-  // "বাংলা লেখা ১২৩": every Bengali letter and digit in Noto Sans Bengali;
+  // "বাংলা লেখা ১২৩": every Bengali letter and digit in Hind Siliguri;
   // only the two spaces come from Plus Jakarta Sans.
   const bengaliFonts = await renderedFonts(page, '[data-testid="pdp-about"] p:nth-of-type(4)');
-  expect(bengaliFonts['Noto Sans Bengali']).toBeGreaterThan(0);
+  expect(bengaliFonts['Hind Siliguri']).toBeGreaterThan(0);
   expect(bengaliFonts['Plus Jakarta Sans'] ?? 0).toBe(2);
-  expect(Object.keys(bengaliFonts).sort()).toEqual(['Noto Sans Bengali', 'Plus Jakarta Sans']);
+  expect(Object.keys(bengaliFonts).sort()).toEqual(['Hind Siliguri', 'Plus Jakarta Sans']);
   const latinFonts = await renderedFonts(page, '[data-testid="pdp-about"] p:nth-of-type(1)');
   expect(Object.keys(latinFonts)).toEqual(['Plus Jakarta Sans']);
 
