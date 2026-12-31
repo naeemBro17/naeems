@@ -152,7 +152,7 @@ Horizontally swipeable elements on this site have repeatedly broken vertical pag
 - After any such change, verify vertical page scroll still works with a finger resting on that element.
 
 ### General
-- No emoji characters in UI. Use SVG icons.
+- No emoji characters in UI. Use SVG icons. One exception (Fix 173): the small helper messages for visitors inside the Facebook / Messenger / Instagram browser (`InAppBrowserBar`) use emoji on purpose, at the owner's request.
 - Mobile first. Check every layout at phone width before considering it done.
 - No dead ends: every screen must have a visible way back or out.
 

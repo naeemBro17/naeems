@@ -533,7 +533,7 @@ async function inAppPage(browser: Browser, userAgent: string, theme: 'light' | '
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`iPhone inside Facebook (${theme}): the calm bar, How? sheet, Copy link, ✕ hides it; Google login shows the help instead`, async ({ browser }) => {
+  test(`iPhone inside Facebook (${theme}): the dark box, How? sheet, Copy link, ✕ hides it; Google login shows the help instead`, async ({ browser }) => {
     test.setTimeout(120_000);
     const page = await inAppPage(browser, IPHONE_FB, theme);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -541,13 +541,13 @@ for (const theme of ['light', 'dark'] as const) {
     await mockGuestCheckoutOff(page);
     await page.goto('/shop');
     const bar = page.getByTestId('inapp-bar');
-    await expect(bar).toContainText('For Google login and faster checkout, open this page in Safari.', { timeout: 30_000 });
-    await expect(page.getByTestId('inapp-how')).toHaveText('How?');
+    await expect(bar).toContainText('সাফারিতে খুলুন', { timeout: 30_000 });
+    await expect(page.getByTestId('inapp-how')).toHaveText('কীভাবে?');
     await expect(page.locator('.product-card').first()).toBeVisible({ timeout: 30_000 });
     await page.screenshot({ path: `${SHOTS}/${theme}-08-iphone-bar.png` });
 
     await page.getByTestId('inapp-how').click();
-    await expect(page.getByTestId('inapp-sheet')).toContainText('Tap ••• in the corner of the screen, then choose Open in browser.');
+    await expect(page.getByTestId('inapp-sheet')).toContainText('Open in browser');
     await page.waitForTimeout(350);
     await page.screenshot({ path: `${SHOTS}/${theme}-09-iphone-sheet.png` });
     await page.getByTestId('inapp-copy').click();
@@ -569,24 +569,27 @@ for (const theme of ['light', 'dark'] as const) {
       if (/accounts\.google\.com|\/auth\/v1\/authorize/.test(r.url())) toGoogle.push(r.url());
     });
     await google.click();
-    await expect(page.getByTestId('inapp-sheet')).toBeVisible();
+    await expect(page.getByTestId('inapp-sheet')).toContainText('সাফারি');
     expect(toGoogle).toEqual([]);
     await page.context().close();
   });
 }
 
-test('Android inside Facebook: reopens in Chrome once (no loop); if that fails, the bar says Chrome', async ({ browser }) => {
+test('Android inside Facebook: no jump to Chrome on arrival; the box has a button, and the steps show if Chrome does not open', async ({ browser }) => {
   const page = await inAppPage(browser, ANDROID_FB, 'light');
-  // The jump to Chrome interrupts the page's load event here (the test
-  // browser has no Chrome app), so wait only for the page to start.
-  await page.goto('/', { waitUntil: 'commit' });
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('nph_inapp_chrome_tried')), { timeout: 15_000 }).toBe('1');
-  // The test browser has no Chrome app to open, so it stays: the bar shows.
-  await expect(page.getByTestId('inapp-bar')).toContainText('open this page in Chrome', { timeout: 30_000 });
-  // Once per visit: a reload does not try again (no loop), the bar stays.
+  await page.goto('/');
+  const start = page.url();
+  await expect(page.getByTestId('inapp-bar')).toContainText('ক্রোমে খুলুন', { timeout: 30_000 });
+  // Fix 173: nothing was opened by itself, the visitor is still on the shop.
+  await page.waitForTimeout(1500);
+  expect(page.url()).toBe(start);
+  // A reload shows the box again (nothing was remembered, nothing loops).
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('inapp-bar')).toBeVisible({ timeout: 30_000 });
-  expect(await page.evaluate(() => sessionStorage.getItem('nph_inapp_chrome_tried'))).toBe('1');
+  // The button is the only thing that tries Chrome. The test browser has no
+  // Chrome app, so the page stays and the steps sheet comes up.
+  await page.getByTestId('inapp-open').click();
+  await expect(page.getByTestId('inapp-sheet')).toContainText('Open in browser', { timeout: 10_000 });
   await page.context().close();
 });
 
@@ -595,5 +598,4 @@ test('a normal phone browser sees nothing different', async ({ page }) => {
   await page.goto('/shop');
   await expect(page.locator('.product-card').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('inapp-bar')).toHaveCount(0);
-  expect(await page.evaluate(() => sessionStorage.getItem('nph_inapp_chrome_tried'))).toBeNull();
 });

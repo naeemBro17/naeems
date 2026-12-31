@@ -2,9 +2,11 @@
  * Batch 52 Part 4 — leaving Facebook's in-app browser.
  *
  * Links opened from Facebook, Messenger or Instagram open inside their own
- * browser, where Google login does not work (Google blocks it). On Android
- * the page reopens itself in Chrome once, on arrival; iPhone does not allow
- * that, so a small bar explains how to open it in Safari.
+ * browser, where Google login does not work (Google blocks it). Fix 173: the
+ * page no longer jumps to Chrome by itself (that made the app ask "You're
+ * leaving our app" the moment a visitor arrived). Instead a calm box at the
+ * top, and the Google login help, invite the visitor to open Chrome on
+ * Android (a button) or Safari on iPhone (a short how-to).
  */
 
 export type InAppPlatform = 'android' | 'ios' | 'other';
@@ -29,6 +31,15 @@ export function detectInAppBrowser(userAgent: string): InAppInfo {
   return { inApp, platform };
 }
 
+export type InAppApp = 'Messenger' | 'Facebook' | 'Instagram';
+
+/** Which app the visitor is inside, so the box can name it. */
+export function inAppAppName(userAgent: string): InAppApp {
+  if (/Instagram/i.test(userAgent)) return 'Instagram';
+  if (/Messenger|Orca/i.test(userAgent)) return 'Messenger';
+  return 'Facebook';
+}
+
 /**
  * An Android "intent" link that opens the same address in Chrome; if
  * Chrome is not there, the phone goes to the normal address instead.
@@ -43,9 +54,7 @@ export function androidChromeIntentUrl(href: string): string {
   );
 }
 
-/** Set before the jump to Chrome, so it is tried only once per visit. */
-const TRIED_KEY = 'nph_inapp_chrome_tried';
-/** The iPhone bar was closed (hidden for the rest of the visit). */
+/** The box was closed (hidden for the rest of the visit). */
 const CLOSED_KEY = 'nph_inapp_bar_closed';
 
 function readFlag(key: string): boolean {
@@ -69,16 +78,9 @@ export function currentInApp(): InAppInfo {
   return detectInAppBrowser(navigator.userAgent);
 }
 
-export function chromeAlreadyTried(): boolean {
-  return readFlag(TRIED_KEY);
-}
-
-/** Opens this address in Chrome (Android). Returns false if already tried. */
-export function reopenInChrome(force = false): boolean {
-  if (!force && readFlag(TRIED_KEY)) return false;
-  writeFlag(TRIED_KEY);
+/** Opens this address in Chrome (Android). Only ever from a tap. */
+export function reopenInChrome(): void {
   window.location.href = androidChromeIntentUrl(window.location.href);
-  return true;
 }
 
 export function barClosed(): boolean {
@@ -87,16 +89,6 @@ export function barClosed(): boolean {
 
 export function closeBar(): void {
   writeFlag(CLOSED_KEY);
-}
-
-/**
- * Run once at start-up, before the app draws anything: inside Facebook's
- * browser on Android, jump to Chrome (once per visit, so never a loop).
- */
-export function leaveInAppBrowserOnStart(): void {
-  const info = currentInApp();
-  if (!info.inApp || info.platform !== 'android') return;
-  reopenInChrome();
 }
 
 /* The help sheet can be asked for from anywhere (the Google login buttons). */
@@ -111,15 +103,9 @@ export function onInAppHelpRequest(listener: Listener): () => void {
 }
 
 /**
- * Google login was tapped inside an in-app browser: Android tries Chrome
- * again; otherwise (iPhone, or Chrome did not open) the help sheet shows.
+ * Google login was tapped inside an in-app browser: the help sheet opens
+ * (it explains why, and on Android has the button that opens Chrome).
  */
 export function requestInAppHelp(): void {
-  const info = currentInApp();
-  if (info.platform === 'android') {
-    reopenInChrome(true);
-    window.setTimeout(() => listeners.forEach((l) => l()), 1500);
-    return;
-  }
   listeners.forEach((l) => l());
 }
