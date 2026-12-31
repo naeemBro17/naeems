@@ -8,6 +8,7 @@ import { trackInputModality } from './lib/inputModality';
 import { dropOtherVersions } from './lib/swrCache';
 import { prunePlaces } from './lib/placeMemory';
 import { installChunkReload } from './lib/chunkReload';
+import { captureArrival } from './lib/push';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/orderTracking.css';
@@ -28,6 +29,10 @@ import './styles/fix91-footer.css';
 import './styles/fix149-delivery.css';
 // Fix 72.1: last, after app.css (App.tsx's own stylesheets load before it).
 import './styles/fix72-1.css';
+
+// Fix 174: a tapped notification or "Open in Chrome": read what came with the
+// address and take it out again before anything else sees it.
+captureArrival();
 
 // Batch 62: saved screen copies from another app version are removed.
 dropOtherVersions();

@@ -1,4 +1,5 @@
-import { BannerSlidesPanel, ExpertSettingsPanel } from './SettingsTab';
+import { ExpertSettingsPanel } from './SettingsTab';
+import { BannersPanel } from './banners/BannersPanel';
 import { TextsPanel } from './SettingsExtraPanels';
 import { SubPages, type SubPage } from './ui/SubPages';
 import { AccountIntroPicturePanel } from './AccountIntroPicturePanel';
@@ -12,7 +13,7 @@ import { MySkinConcernsPanel, RoutinePanel } from './RoutinePanel';
  */
 export function BannerTextsTab() {
   const pages: SubPage[] = [
-    { id: 'banner', group: 'HOME PAGE', label: 'Banner slides', icon: 'bento', render: () => <BannerSlidesPanel /> },
+    { id: 'banner', group: 'HOME PAGE', label: 'Banner slides', icon: 'bento', render: () => <BannersPanel /> },
     { id: 'expert', group: 'HOME PAGE', label: 'Expert page (Talk to an Expert)', icon: 'profile', render: () => <ExpertSettingsPanel /> },
     // Batch 71: the new Home's own content.
     { id: 'home-tips', group: 'HOME PAGE', label: 'Skin tips', icon: 'design', render: () => <SkinTipsPanel /> },

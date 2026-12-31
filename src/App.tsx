@@ -23,6 +23,7 @@ import { ProtectedRoute } from './components/shared/ProtectedRoute';
 import { ShopDownGate } from './components/shared/ShopDown';
 import { InAppBrowserBar } from './components/shared/InAppBrowserBar';
 import { GuestOrderClaim } from './components/shared/GuestOrderClaim';
+import { PushTracker } from './components/push/PushTracker';
 import { PageTransition } from './components/shared/PageTransition';
 import { ResumeLocation } from './components/shared/ResumeLocation';
 import { ViewerPage } from './pages/ViewerPage';
@@ -48,6 +49,7 @@ import {
   BalancePage,
   WalletPage,
   MySkinPage,
+  NotificationsPage,
   NotFoundPage,
   ReturnPolicyPage,
   DeliveryPolicyPage,
@@ -65,6 +67,8 @@ import './styles/batch71.css';
 import './styles/batch72.css';
 import './styles/batch78.css';
 import './styles/fix167-shop.css';
+import './styles/fix174.css';
+import './styles/fix174-home.css';
 
 // Admin panel (product editor, CSV import, image editors, banner/bento
 // editors, etc.) is the single biggest chunk of this app's JS — a customer
@@ -173,6 +177,8 @@ export default function App() {
                     <GuestOrderClaim />
                     {/* Batch 52 Part 4: only inside Facebook / Messenger / Instagram. */}
                     <InAppBrowserBar />
+                    {/* Fix 174: this phone's notifications, kept right quietly. */}
+                    <PushTracker />
                     <PageTransition>
                       <Suspense fallback={<RouteFallback />}>
                         <Routes>
@@ -206,6 +212,8 @@ export default function App() {
                           <Route path="/wallet" element={<WalletPage />} />
                           {/* Batch 72: My skin (signed-in customers; others go to /account). */}
                           <Route path="/my-skin" element={<MySkinPage />} />
+                          {/* Fix 174: this phone's notification settings (no login needed). */}
+                          <Route path="/notifications" element={<NotificationsPage />} />
                           <Route path="/orders/:orderId" element={<OrderDetailPage />} />
                           {/* Fix 94: the due reminder's link (every unpaid order of one customer). */}
                           <Route path="/balance/:token" element={<BalancePage />} />

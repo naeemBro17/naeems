@@ -135,6 +135,12 @@ const PATHS: Record<AdminUiIconName, ReactNode> = {
       <path d="M19 2.5v3M17.5 4h3" />
     </>
   ),
+  notifications: (
+    <>
+      <path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+    </>
+  ),
   promo: (
     <>
       <path d="M19 5L5 19" />

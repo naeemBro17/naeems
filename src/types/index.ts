@@ -186,25 +186,32 @@ export interface WholesalerAccount {
   approved_at: string | null;
 }
 
-/** What a hero banner slide's CTA button does when tapped. */
-export type BannerCtaAction = 'scroll_to_products' | 'open_contact' | 'open_url';
+/** Where a Home banner takes the customer (Fix 174). */
+export type BannerTarget = 'shop' | 'product' | 'brand' | 'category' | 'campaign' | 'contact' | 'url';
 
-/** One hero banner slide, stored in app_settings under the 'banner_slides' key. */
+/** One Home banner, stored in app_settings under the 'banner_slides' key. */
 export interface BannerSlide {
-  /** Stable id, generated client-side — doubles as the slide's image storage
-   *  path (banners/{id}.webp) so replacing the photo overwrites in place
-   *  rather than leaving the old upload orphaned in Storage. */
   id: string;
-  eyebrow_text: string;
-  /** Headline — clamped to 2 lines in the banner. */
+  /** 'made': the shop puts words, colour and photo together.
+   *  'picture': Naeem's own finished picture, always shown whole. */
+  kind: 'made' | 'picture';
+  /** The words on it (a picture: only with show_words; else its name). */
   title: string;
-  cta_button_text: string;
-  cta_action: BannerCtaAction;
-  /** Destination for cta_action 'open_url'; ignored otherwise. */
-  cta_url: string;
-  /** Optional photo behind the slide's text; null shows the plain default
-   *  background exactly as before this field existed. */
+  /** The small line under them; '' = the discount by itself. */
+  line: string;
+  target: BannerTarget;
+  /** Product, brand, category or campaign id; the address for 'url'. */
+  target_id: string;
   image_url: string | null;
+  /** Which side the photo is on ('made' only). */
+  side: 'right' | 'left';
+  /** Colour behind the words, taken from the photo. */
+  colour: string;
+  show_arrow: boolean;
+  show_words: boolean;
+  /** First and last day it shows (Bangladesh date, 2026-12-31); '' = open. */
+  starts_on: string;
+  ends_on: string;
   is_active: boolean;
 }
 

@@ -204,7 +204,7 @@ for (const theme of ['light', 'dark'] as const) {
     const card = page.locator(`[data-testid="brand-row"] [data-brand-slug="${ALPHA.slug}"]`);
     await expect(card).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('[data-testid="brand-row"] .b71-sec h2')).toHaveText('Shop by brand');
-    await expect(page.locator('[data-testid="brand-row"] .b71-sec a')).toHaveText('All brands');
+    await expect(page.locator('[data-testid="brand-row"] .b71-sec a')).toHaveText('See all');
 
     const browse = await page.getByTestId('home-browse').boundingBox();
     const row = await page.locator('[data-testid="brand-row"]').boundingBox();

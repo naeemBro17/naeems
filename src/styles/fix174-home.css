@@ -1,0 +1,49 @@
+/* Fix 174: Home's banners, the wide brand cards, "See all" in place and the
+   skin type names that no longer leave their box. */
+
+/* ---- one banner (Home, the admin's list and the preview) ---- */
+.bnr { position: relative; display: block; width: 100%; height: 206px; border-radius: 24px; overflow: hidden; background: var(--bnr, #2A2724); color: #fff; text-align: left; isolation: isolate; container-type: inline-size; }
+.bnr.skeleton { background: var(--color-bg-secondary); }
+.bnr .bnr__photo { inset: 0 0 0 auto; width: 57%; height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent, #000 32%); mask-image: linear-gradient(90deg, transparent, #000 32%); }
+.bnr--left .bnr__photo { inset: 0 auto 0 0; -webkit-mask-image: linear-gradient(270deg, transparent, #000 32%); mask-image: linear-gradient(270deg, transparent, #000 32%); }
+.bnr__text { position: absolute; z-index: 2; top: 20px; bottom: 18px; left: 18px; width: 47%; display: flex; flex-direction: column; align-items: flex-start; }
+.bnr--left .bnr__text { left: auto; right: 8px; width: 45%; }
+.bnr--plain .bnr__text { left: 20px; right: 20px; width: auto; }
+.bnr__text b { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; font-size: 20px; font-weight: 800; line-height: 1.18; letter-spacing: -0.02em; overflow-wrap: break-word; }
+@container (min-width: 350px) { .bnr__text b { font-size: 23px; } }
+.bnr__text > span { margin-top: 6px; font-size: 14px; font-weight: 500; line-height: 1.35; }
+.bnr__go { display: grid; place-items: center; flex: none; width: 42px; height: 42px; margin-top: auto; border-radius: 50%; background: #FBF8F0; color: #25221C; }
+.bnr__go svg { width: 20px; height: 20px; }
+.bnr .bnr__own--whole { object-fit: contain; }
+.bnr__blur { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); max-width: none; object-fit: cover; filter: blur(22px) brightness(0.8); }
+.bnr--picture .bnr__text { right: 20px; width: auto; justify-content: flex-end; pointer-events: none; }
+.bnr--picture .bnr__go { margin-top: 10px; }
+.bnr--shade::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, rgba(20, 16, 10, 0.78), transparent 75%); }
+
+/* ---- the row of them ---- */
+.b71-banner .bnrs { position: relative; margin: 0 -16px; }
+.bnrs__track { display: flex; gap: 10px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+.bnrs__track::-webkit-scrollbar { display: none; }
+.bnrs__card { flex: 0 0 calc(100% - 28px); min-width: 0; scroll-snap-align: start; border-radius: 24px; text-decoration: none; -webkit-tap-highlight-color: transparent; transition: transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bnrs__track--one .bnrs__card { flex-basis: 100%; }
+.bnrs__card:active { transform: scale(0.985); }
+.bnrs__bars { display: flex; justify-content: center; margin-top: 2px; }
+.bnrs__bars button { display: grid; place-items: center; width: 32px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.bnrs__bars button::after { content: ''; width: 18px; height: 3px; border-radius: 2px; background: var(--color-border-strong); transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.bnrs__bars button.is-on::after { background: var(--color-text-primary); transform: scaleX(1.55); }
+@media (prefers-reduced-motion: reduce) { .bnrs__card, .bnrs__bars button::after { transition: none; } }
+
+/* ---- "See all" that opens the row in place ---- */
+.hm-all { margin: -8px -8px -8px auto; padding: 8px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--color-text-secondary); cursor: pointer; white-space: nowrap; }
+.b71-browse .browse__row--all { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 4px; margin: 0; padding: 0 0 4px; overflow: visible; }
+.b71-browse .browse__row--all .browse-item { width: auto; min-width: 0; }
+.hm-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+.hm-grid2 .b71-cc { width: auto; min-width: 0; }
+
+/* ---- Shop by brand: wide cards, so they are not Browse's circles again ---- */
+.b71-brands .brand-card { width: 138px; height: 72px; aspect-ratio: auto; padding: 14px 20px; border-radius: 18px; }
+.b71-brands .brand-card__name { font-size: 14px; }
+
+/* ---- "Combination" fits ---- */
+.b71-sts { grid-template-columns: 1fr 1fr 1.34fr 1fr; gap: 7px; }
+.b71-st { padding: 12px 2px 10px; }

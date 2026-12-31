@@ -39,6 +39,7 @@ import { bundlePieces } from '../../lib/cartBundles';
 import { useAuth } from '../../contexts/AuthContext';
 import { GoogleSignInButton } from '../../components/shared/GoogleSignInButton';
 import { currentInApp } from '../../lib/inAppBrowser';
+import { ParcelNews } from '../../components/push/ParcelNews';
 import '../../styles/fix170.css';
 
 /** Names longer than this use the smaller hero size. */
@@ -355,6 +356,8 @@ export function OrderSuccessPage() {
               </button>
             )}
           </div>
+          {/* Fix 174: "Want to know when your parcel moves?" */}
+          <ParcelNews orderId={lastOrder.orderId} />
           {canLogIn && (
             <section className="g170-keep" data-testid="guest-keep">
               <b>Keep this order in your account</b>

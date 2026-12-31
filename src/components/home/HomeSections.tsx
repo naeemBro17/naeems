@@ -19,11 +19,25 @@ function useOpen() {
   };
 }
 
-export function SectionHead({ title, link }: { title: string; link?: { label: string; to: string; external?: boolean } }) {
+export function SectionHead({
+  title,
+  link,
+  expand,
+}: {
+  title: string;
+  link?: { label: string; to: string; external?: boolean };
+  /** Fix 174: "See all" / "Show less" opens the row in place. */
+  expand?: { open: boolean; onToggle: () => void; testId: string };
+}) {
   const open = useOpen();
   return (
     <div className="b71-sec">
       <h2>{title}</h2>
+      {expand && (
+        <button type="button" className="hm-all" onClick={expand.onToggle} aria-expanded={expand.open} data-testid={expand.testId}>
+          {expand.open ? 'Show less' : 'See all'}
+        </button>
+      )}
       {link &&
         (link.external ? (
           <a href={link.to} target="_blank" rel="noopener noreferrer">
@@ -118,13 +132,17 @@ export function SkinTypes() {
 
 export function Concerns({ concerns }: { concerns: HomeConcern[] }) {
   const open = useOpen();
+  const [expanded, setExpanded] = useState(false);
   if (concerns.length === 0) return null;
   const names = concerns.map((c) => c.name);
   const title = (name: string) => concernTitle(name, names);
   return (
     <section aria-label="Shop by concern" data-testid="home-concerns">
-      <SectionHead title="Shop by concern" />
-      <div className="b71-hscroll">
+      <SectionHead
+        title="Shop by concern"
+        expand={concerns.length > 2 ? { open: expanded, onToggle: () => setExpanded((v) => !v), testId: 'concerns-all' } : undefined}
+      />
+      <div className={expanded ? 'hm-grid2' : 'b71-hscroll'}>
         {concerns.map((c) => {
           const colour = CONCERN_COLOURS[c.colour];
           const style = { '--cc-bg': colour.bg, '--cc-ink': colour.ink } as CSSProperties;

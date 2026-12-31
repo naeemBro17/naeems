@@ -20,3 +20,9 @@ verify_jwt = false
 # refuses everything else with 401.
 [functions.notify-telegram-order]
 verify_jwt = false
+
+# Fix 174: called by the database (push_kick(), migration-105) with a random
+# shared secret from Vault in x-push-secret, not a Supabase login token. The
+# function checks that secret itself (constant time) and refuses the rest.
+[functions.push-send]
+verify_jwt = false

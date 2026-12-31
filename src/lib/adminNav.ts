@@ -23,6 +23,7 @@ export type AdminSection =
   | 'import-export'
   | 'promo-codes'
   | 'campaigns'
+  | 'notifications'
   | 'wholesalers'
   | 'reviews'
   | 'design'
@@ -49,6 +50,7 @@ export type AdminIconName =
   | 'import'
   | 'promo'
   | 'campaigns'
+  | 'notifications'
   | 'wholesalers'
   | 'reviews'
   | 'bento'
@@ -122,6 +124,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // Batch 66: timed sales; same permission as Promo Codes (Super Admin,
   // is_admin() in the database).
   { id: 'campaigns', label: 'Campaigns', icon: 'campaigns', group: 'sales' },
+  // Fix 174: messages to customers' phones; Super Admin (is_admin()).
+  { id: 'notifications', label: 'Notifications', icon: 'notifications', group: 'sales' },
   { id: 'wholesalers', label: 'Wholesalers', icon: 'wholesalers', group: 'sales' },
   { id: 'reviews', label: 'Reviews', icon: 'reviews', group: 'sales' },
   { id: 'design', label: 'Banner & Texts', moreLabel: 'Banner, Expert page, Texts', icon: 'design', group: 'design' },

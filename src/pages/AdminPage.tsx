@@ -23,6 +23,7 @@ import { BrandsTab } from '../components/admin/BrandsTab';
 import { PayoutsTab } from '../components/admin/PayoutsTab';
 import { ShoppingListTab } from '../components/admin/ShoppingListTab';
 import { CombosTab } from '../components/admin/CombosTab';
+import { NotificationsTab } from '../components/admin/NotificationsTab';
 import { CampaignsTab } from '../components/admin/campaigns/CampaignsTab';
 import { CampaignEditorPage } from '../components/admin/campaigns/CampaignEditorPage';
 import { fetchShoppingList, type ShoppingLoad } from '../lib/shoppingList';
@@ -413,6 +414,7 @@ function AdminPageContent({ sub, onBack }: { sub: AdminSubPage | null; onBack: (
           />
         )}
         {active === 'combos' && <CombosTab />}
+        {active === 'notifications' && <NotificationsTab />}
         {active === 'products' && <ProductList />}
         {active === 'categories' && (
           <>

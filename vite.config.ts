@@ -124,12 +124,16 @@ export default defineConfig({
           '**/assets/BrowseEditSheet-*.{js,css}',
           '**/assets/ExpertEditSheet-*.{js,css}',
           '**/assets/ProductEditSheet-*.{js,css}',
+          'push-sw.js',
+          'icons/badge-96.png',
           'og-image.png',
           'icons/icon-512.png',
           'icons/icon-maskable-512.png',
           'icons/icon-splash-512.png',
         ],
         navigateFallback: '/index.html',
+        // Fix 174: showing a notification and opening the shop on a tap.
+        importScripts: ['/push-sw.js'],
         // Batch 40: the helper takes charge of the page on the very first
         // visit (once it has installed, a few seconds after load), so the
         // pictures that load after that are kept from the first visit on,
