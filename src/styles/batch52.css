@@ -16,8 +16,11 @@
   --combo-share-bg:       #FFFFFF;
   --combo-tick-bg:        #1C1C1E;
   --combo-tick-fg:        #FFFFFF;
-  --inapp-bar-bg:         #F5F5F7;
-  --inapp-bar-border:     #E5E5EA;
+  --inapp-box-bg:         #2A2724;
+  --inapp-box-text:       #F3EDDF;
+  --inapp-box-sub:        #CFC8B8;
+  --inapp-box-btn-bg:     #F3EDDF;
+  --inapp-box-btn-text:   #1F1D1A;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -30,8 +33,11 @@
     --combo-share-bg:       #2C2C2E;
     --combo-tick-bg:        #FFFFFF;
     --combo-tick-fg:        #1C1C1E;
-    --inapp-bar-bg:         #1C1C1E;
-    --inapp-bar-border:     #38383A;
+    --inapp-box-bg:         #EFE7D3;
+    --inapp-box-text:       #1F1D1A;
+    --inapp-box-sub:        #5A5549;
+    --inapp-box-btn-bg:     #1F1D1A;
+    --inapp-box-btn-text:   #F3EDDF;
   }
 }
 
@@ -44,8 +50,11 @@
   --combo-share-bg:       #2C2C2E;
   --combo-tick-bg:        #FFFFFF;
   --combo-tick-fg:        #1C1C1E;
-  --inapp-bar-bg:         #1C1C1E;
-  --inapp-bar-border:     #38383A;
+  --inapp-box-bg:         #EFE7D3;
+  --inapp-box-text:       #1F1D1A;
+  --inapp-box-sub:        #5A5549;
+  --inapp-box-btn-bg:     #1F1D1A;
+  --inapp-box-btn-text:   #F3EDDF;
 }
 
 /* Prices: normal digits, near-black (white in dark), bold. */
@@ -843,46 +852,83 @@
 /* ------------------------------------- Facebook in-app browser (Part 4) */
 
 .inapp-bar {
+  position: relative;
+  padding: 14px 16px 14px;
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+  background: var(--inapp-box-bg);
+  color: var(--inapp-box-text);
+}
+
+.inapp-bar__title {
+  margin: 0 28px 12px 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.inapp-bar__row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 8px 8px 16px;
-  padding-top: calc(8px + env(safe-area-inset-top, 0px));
-  background: var(--inapp-bar-bg);
-  border-bottom: 1px solid var(--inapp-bar-border);
+  gap: 12px;
 }
 
-.inapp-bar__text {
+.inapp-bar__copy {
   flex: 1;
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--color-text-primary);
+  min-width: 0;
 }
 
-.inapp-bar__how {
-  padding: 0;
+.inapp-bar__ask,
+.inapp-bar__sub {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.inapp-bar__ask {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.inapp-bar__sub {
+  font-size: 13px;
+  color: var(--inapp-box-sub);
+}
+
+.inapp-bar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 16px;
   border: none;
-  background: none;
+  border-radius: 999px;
+  background: var(--inapp-box-btn-bg);
+  color: var(--inapp-box-btn-text);
   font: inherit;
-  font-weight: 700;
-  color: var(--color-text-primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
+.inapp-bar__btn svg {
+  width: 17px;
+  height: 17px;
+}
+
 .inapp-bar__close {
+  position: absolute;
+  top: calc(4px + env(safe-area-inset-top, 0px));
+  right: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
   width: 36px;
   height: 36px;
   border: none;
   border-radius: 50%;
   background: none;
-  color: var(--color-text-secondary);
+  color: var(--inapp-box-sub);
   cursor: pointer;
 }
 
@@ -898,11 +944,78 @@
   padding-bottom: var(--space-2);
 }
 
+.sheet-panel.inapp-panel {
+  background: var(--inapp-box-bg);
+  color: var(--inapp-box-text);
+}
+
+.inapp-panel .sheet-title {
+  color: var(--inapp-box-text);
+}
+
+.inapp-panel .sheet-close {
+  color: var(--inapp-box-sub);
+}
+
 .inapp-sheet__text {
   margin: 0;
   font-size: 15px;
-  line-height: 1.5;
-  color: var(--color-text-primary);
+  line-height: 1.6;
+  color: var(--inapp-box-sub);
+}
+
+.inapp-sheet__strong {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--inapp-box-text);
+}
+
+.inapp-sheet__steps {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--inapp-box-text);
+}
+
+.inapp-sheet__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  border: none;
+  border-radius: 999px;
+  background: var(--inapp-box-btn-bg);
+  color: var(--inapp-box-btn-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inapp-sheet__btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.inapp-sheet__btn--line {
+  background: transparent;
+  color: var(--inapp-box-text);
+  border: 1px solid var(--inapp-box-sub);
+}
+
+.inapp-sheet__skip {
+  min-height: 44px;
+  border: none;
+  background: none;
+  color: var(--inapp-box-sub);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }
 
 /* ------------------------------------------- real links (Part 2) */

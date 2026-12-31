@@ -5,7 +5,6 @@ import App from './App';
 import { appHistory } from './lib/appHistory';
 import { pageForPath, preloadShopPages } from './lib/routePages';
 import { trackInputModality } from './lib/inputModality';
-import { leaveInAppBrowserOnStart } from './lib/inAppBrowser';
 import { dropOtherVersions } from './lib/swrCache';
 import { prunePlaces } from './lib/placeMemory';
 import { installChunkReload } from './lib/chunkReload';
@@ -29,11 +28,6 @@ import './styles/fix91-footer.css';
 import './styles/fix149-delivery.css';
 // Fix 72.1: last, after app.css (App.tsx's own stylesheets load before it).
 import './styles/fix72-1.css';
-
-// Batch 52 Part 4: opened inside Facebook / Messenger / Instagram on
-// Android → reopen this same address in Chrome, once, before anything is
-// drawn or tapped (Google login does not work in their browser).
-leaveInAppBrowserOnStart();
 
 // Batch 62: saved screen copies from another app version are removed.
 dropOtherVersions();

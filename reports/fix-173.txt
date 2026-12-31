@@ -1,0 +1,42 @@
+FIX 173 — MESSENGER / FACEBOOK VISITORS: A CALM INVITATION TO OPEN CHROME
+Version 1.173.0 · branch fix/fix-173-open-in-chrome-invite
+
+1. WHAT I DID
+
+No more jump to Chrome. Until now, when someone opened a shop link inside Messenger, Facebook or Instagram on an Android phone, the page sent them to Chrome straight away, before they had even looked at it. The app then asked "You're leaving our app", and many people tapped "back". That jump is gone. The page stays where it is.
+
+A dark box at the top instead. Inside those apps a dark box shows at the top of the page (cream in dark mode, so it always stands out). It names the app ("Messenger-এর ভেতরে কিছু সুবিধা বন্ধ থাকে 😭"), then "ক্রোমে খুলুন 👉 / সব সুবিধা পাবেন 🫰" and a button. On Android the button opens Chrome, but only when the visitor taps it. On iPhone the button says "কীভাবে?" and shows the two steps to open the page in Safari. The X hides the box for the rest of the visit.
+
+Google login help. Tapping "Continue with Google" inside these apps now opens a help sheet in Bangla that explains why it does not work there. On Android it has a "ক্রোমে খুলুন" button. If Chrome does not open within 1.5 seconds, a second sheet shows the two steps and a "লিংক কপি করুন" button. The old Google error line under the button is unchanged.
+
+Normal browsers (Chrome, Safari) see nothing different. The emoji are on purpose and only in these helper messages. The code and one line in CLAUDE.md say so.
+
+Checks: the build passed. All 1,508 unit tests passed. Both browser test files passed (batch-52 and batch-68, 37 tests). I looked at the saved pictures of the box and the iPhone sheet, in light and dark, at phone width. They look right.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+None needed.
+
+3. WHAT I COULD NOT FINISH
+
+Nothing in scope is left. Not checked: a real phone inside Messenger, and the live shop. Only you can check those (see "WHAT NAEEM MUST DO").
+
+4. WHAT I FOUND ALONG THE WAY
+
+Nothing new.
+
+5. DESIGN DECISIONS
+
+None. The pictures and every word were approved before the work started. I copied them exactly.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+
+- Count how many visitors arrive inside Messenger / Facebook and how many tap "খুলুন". That would show whether the box gets people to Chrome. Small.
+
+WHAT NAEEM MUST DO
+
+1. On an Android phone, send yourself a link to the shop in Messenger and open it there. Check that the page stays in Messenger (no jump, no "You're leaving our app") and that the dark box shows at the top.
+2. Tap the box's button. Chrome should open on the same page.
+3. Open the link inside Messenger again, go to the Account page and tap "Continue with Google". The help sheet should show.
+
+Please note: the "Get parcel updates" card after an order is NOT in this fix. It comes later with the notification work.
