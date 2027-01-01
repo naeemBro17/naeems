@@ -1,0 +1,236 @@
+FIX 178 - one full test of the whole shop, old tests brought up to date
+Version 1.178.0 - branch fix/fix-178-full-test - 2 January 2027
+
+==================================================================
+THE ANSWER
+==================================================================
+Does anything in the live shop really fail?  YES, one thing.
+
+  1. Admin > Activity Log does not open. It says "Could not load the
+     activity log." Every time, on phone and computer. (Details below,
+     section 4, bug B1.) Orders, checkout, money and stock are not
+     affected.
+
+First full run:  FAILED  (53 failed, 681 passed, 306 skipped, 75.9 min)
+Second full run: SKIPPED (you asked me to skip it on 2 January)
+
+The 53 failures of the first run:
+  - Old test (shop is right, test looked for the old screen): 29
+  - Live data or the date (1 January broke tests with "this month"): 15
+  - Timing (passed when the file ran alone): 7
+  - Real bug: 1 (the Activity Log)
+  - Test tools only (not the shop): 1
+
+After my repairs, still failing (run alone):
+  - batch-24 Safety Lock log check: fails BECAUSE of bug B1 (left red
+    on purpose)
+  - batch-34 admin focus rings (old test + one small finding, below)
+  - batch-45 New lot rows at 390 px (Fix 166 Part A layout; not repaired,
+    not confirmed by eye)
+  - fix-96 "Computer: two columns" on New order (Fix 166 Part B layout;
+    was hidden behind another failure; not repaired, not confirmed)
+  - fix-73-1 (checks the test tools themselves, see section 4)
+  - batch-40 every live photo check: timed out after 3 minutes in the
+    full run; not run again (no time). Not decided.
+
+Skipped tests: 306 in the first run. A skipped test is NOT a passed
+test. Main reasons: (1) in a "serial" file, once one test fails the
+rest of that file does not run and counts as skipped - so some old
+failures were hiding behind others (I found several this way); (2)
+tests that skip by design when something is not set up (for example a
+database step, or no product in stock). Because the second full run
+was skipped, more hidden failures may still be waiting in files I did
+not run again in full.
+
+No test order was left on the live shop (checked at the end: "no
+leftover test orders"). FIRST-ORDER times_used: 0 at the start, 0 at
+the end (no change). npm run build: PASSED, zero errors.
+
+==================================================================
+1. WHAT I DID
+==================================================================
+The power cut stopped the first full run halfway, so I ran it again
+from the start (75.9 minutes). Then I sorted all 53 failures, one file
+at a time, in your order: checkout, cart, orders, payments, money,
+stock, then the rest.
+
+Most failures were tests still looking for screens that Fixes 158 to
+177 redesigned on purpose (the new owner Home, Orders list, order page,
+New order, New lot, brand cards, the Expert card, the first-order
+coupon, the TrxID check, ordering without login). I changed those tests
+to check the new screen just as strictly. No test was deleted or
+skipped, and no check was made vague.
+
+Many others broke only because it was 1 January: tests that made up
+"this month" sample data assumed the month already had a week of
+days, or that December was this month. I made them work on any day.
+
+Four database tests assumed a fresh database, but on the live shop
+the update had already run (for example the 53 districts you saved on
+the map, and the merged expense categories). They now measure from
+what is already there. All still run inside a transaction that is
+always undone.
+
+I found one real bug (the Activity Log) and did not repair it, because
+the repair needs SQL (rule of this task). Details in section 4.
+
+Nothing in the shop itself changed: no file under src/ was touched.
+
+==================================================================
+2. SQL NAEEM MUST RUN IN SUPABASE
+==================================================================
+None needed.
+
+==================================================================
+3. WHAT I COULD NOT FINISH
+==================================================================
+- The second full run: skipped, as you asked.
+- batch-45, fix-96 (computer layout), batch-34: not quick to repair;
+  left failing and listed above.
+- batch-40 (every live photo there): not run again.
+- The 7 "timing" tests passed once when run alone. The rule says up to
+  3 runs; I ran each only once (time), so they are NOT proven to be
+  only timing.
+- Some repaired files were run alone only in part (the failing test and
+  what follows it), not always the whole file.
+
+==================================================================
+4. WHAT I FOUND ALONG THE WAY
+==================================================================
+B1. REAL BUG - Admin > Activity Log never loads.
+  What goes wrong: the page asks the database for the page of entries
+  AND the exact number of all entries. The activity log now has about
+  42,700 rows, and the rule "only the Super Admin may read it" is
+  checked again for every single row while counting. That takes longer
+  than Supabase allows (8 seconds), so the database stops it and the
+  page shows "Could not load the activity log." Without the count, the
+  first page loads in 0.4 seconds. The "Safety" filter fails even
+  without the count.
+  Who notices: you (Super Admin), any time you open Activity Log.
+  How to see it on your phone: Admin > More > Activity Log. Picture:
+  reports/fix-178/activity-log-390.png
+  What I suggest (a future fix, it needs SQL): make the read rule check
+  "is this the admin?" once per request instead of once per row, and
+  let the page count roughly instead of exactly. Small fix. Test
+  batch-24 stays red until then.
+
+B2. Much of the activity log is test noise. The e2e tests write their
+  actions (products made and deleted, etc.) into the live activity log.
+  This is part of why it grew so big. Suggest keeping test entries out
+  or clearing them (medium).
+
+B3. Small: the New order search boxes (customer and product) show only
+  a very faint glow when reached with the keyboard (Tab), weaker than
+  the shop's usual focus ring. Admin only, computer keyboard only.
+  (Fix 166 Part B.)
+
+B4. Small: if you open the profile from the Home "Who is behind
+  NAEEM'S?" card and press Back within 0.9 seconds, the photo flies
+  back as part of the change instead of the usual plain fade. Harmless.
+
+B5. fix-73-1 (a test of the test tools): after a reload the shop made
+  no new reads of the shop data at all, so the test's "answered from
+  memory" count did not go up. The shop reading less is good; the
+  test needs a new way to prove its point.
+
+B6. The full test run itself rewrites about 30 sample pictures/PDFs
+  under reports/ and public/sitemap.xml every time. I put them back
+  before every commit. They could be written to a folder git ignores
+  (small).
+
+==================================================================
+5. DESIGN DECISIONS
+==================================================================
+- Tests about one discount (the advance-payment discount, a typed
+  promo code) answer "this customer has ordered before" in the browser
+  only, so the FIRST-ORDER coupon does not hide what they test. The
+  coupon itself is tested in fix-175 / fix-176.
+- The Fix 149 guest screens are tested with ordering without login
+  answered Off in the browser (the Fix 170 guest form is tested in
+  fix-170).
+- The Orders list tests pin the browser clock to the 15th of last month,
+  2 pm Dhaka, so "today, yesterday ... 6 days ago" is always one month.
+- Four test route handlers no longer fail a test that has already
+  ended ("route.fetch: Test ended").
+
+==================================================================
+6. INDUSTRY-LEVEL SUGGESTIONS
+==================================================================
+1. Activity log: fix B1 and keep test entries out of the live log.
+   An audit log you cannot open is no audit log. Small.
+2. A separate test copy of the database (Supabase branch or a second
+   project) for the browser tests, so tests never read or write the live
+   shop. Today every test run touches real data and real bandwidth.
+   Medium-large.
+3. Date-proof tests: run the suite once with the clock set to the 1st
+   of a month and to 1 January, so date bugs in tests show up before the
+   real date comes. Small.
+4. Serial test files hide failures behind the first one. Splitting
+   them into independent tests where possible gives an honest count.
+   Medium.
+
+==================================================================
+TABLE - every failure of the first run
+==================================================================
+Group: A old test, B real bug, C live data/date, D timing, T test tools.
+"Now" = result when run alone after this fix.
+
+File | Test | What went wrong | Group | Why | Now
+batch-24 | Safety Lock | log read timed out | B | bug B1 | FAIL (kept)
+batch-25 | 5 bottom tabs / pages | Home greeting, Orders title moved | A | Fix 166 C, Fix 167 A, Fix 174 sidebar | pass
+batch-26 | Shop by brand | card 138 px, not 72 circle | A | Fix 174 | pass
+batch-27 | You may also like Back | position read too early | D | page still settling | pass (1 run)
+batch-28 | buy bar follows button | handler ended late | D | passes alone | pass (1 run)
+batch-29 | note under info block | delivery line in between | A | Fix 170 | pass
+batch-29 | floating cart | "route.fetch: Test ended" | D | unguarded handler | pass
+batch-29 | buy bar Undo | bar not shown | D | passes alone | pass (1 run)
+batch-30 | bKash advance TrxID | ", TrxID" and TrxID shape | A | Fix 167 C, Fix 177 | pass
+batch-31 | fraud hint | compact card | A | Fix 166 B | pass
+batch-32 | Admin Home 390 | greeting, due tile | A | Fix 166 C | pass
+batch-33 | two carts | total off by 50 | A | Fix 175 coupon from 1500 | pass
+batch-34 | admin focus rings | boxes moved, faint glow | A | Fix 166 B, Fix 167 | FAIL (B3)
+batch-35 | greeting by time | greeting moved | A | Fix 166 C | pass
+batch-40 | every live photo there | timed out | C | not decided | not run
+batch-42 | dashboard | sold without stock is a tile | A | Fix 166 C | pass
+batch-45 | New lot rows 390 | row layout | A | Fix 166 A | FAIL (not repaired)
+batch-47 | Ctrl+click order | no order in January yet | C | date | pass
+batch-48 | Nagad order | TrxID shape; coupon | A | Fix 175-177 | pass
+batch-51 | database | give-back fills waiting order | A | Fix 158 | pass
+batch-53 | admin hero | no hero card | A | Fix 166 C | pass
+batch-58 | bill paid from | ". " not " · " | A | Fix 167 C | pass
+batch-63 | under the Total | "Pay later", Paste button | A | Fix 166 B | pass
+batch-67 | summary promo | FIRST-ORDER in the promo row | A | Fix 175 | pass
+batch-75-1 | owner dashboard | sample's "this month" was Dec | C | date | pass
+batch-80 | bundle card width | product grid got 16 px | A | Fix 172 | pass
+fix-149-dropzones | upload boxes | - | D | passes alone | pass (1 run)
+fix-149 (2) | guest form | guest ordering is On live | A | Fix 170 | pass
+fix-150 | database | test's own orders counted in profit | C | test data | pass
+fix-153-screens (3) | supplier box | placeholder now "Pick or type" | A | Fix 166 A | pass
+fix-155 | database | migration already ran live | C | live data | pass
+fix-155 (4) | Expenses page | 1 January sample data | C | date | pass
+fix-167 (3) | Orders list | sample week crossed into Dec | C | date | pass
+fix-168 | database | new orders rightly unmarked | C | live data | pass
+fix-169 | database | 53 saved districts | C | live data | pass
+fix-73-1 | test cache | no reads on reload | T | B5 | FAIL
+fix-74-6 | Home search | no hero card | A | Fix 166 C | pass
+fix-95 | Inventory screens | - | D | passes alone | pass (1 run)
+fix-96 | movements | given-back sales have no chip | C | live data | pass
+fix-97 | slow data Back | - | D | passes alone | pass (1 run)
+back-known-good (2) | Expert card | new card, morph name 0.9 s | A | Fix 176 | pass
+fix-order-actions | careful actions | two Cancel buttons | A | Fix 167 | pass
+one-transition-system (2) | Home-Expert | new card | A | Fix 176 | pass
+
+Found later (hidden behind the failures above, all repaired unless
+said): batch-25 (sidebar Notifications, needs-attention row, private
+note text), batch-26 (brand link box), batch-42 (P&L and Excel in
+January), batch-51 (admin Home), batch-63 (Paste button), fix-155
+(bars in January), fix-96 (computer layout - NOT repaired).
+
+==================================================================
+WHAT NAEEM MUST DO
+==================================================================
+1. Look at the pull request "Fix 178: full test of the shop, old tests
+   up to date" and merge it if you are happy (only tests changed).
+2. Schedule a small fix for the Activity Log (bug B1). It needs one
+   short SQL step that I was not allowed to write in this task.
+3. Nothing to run in Supabase for this fix.
