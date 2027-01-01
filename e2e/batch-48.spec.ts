@@ -305,10 +305,13 @@ test('Task 2 + 5: Payment step at 360 px — slim stepper on one line, Cash on D
   expect(orange).toBe(1);
 });
 
+const TRX = { bkash: '9ak2xyz1ab', nagad: '7ab2xyz1' } as const;
+
 async function placeAndCheck(page: Page, calls: PlacedCall[], method: 'cod' | 'bkash' | 'nagad', p: Product, orderNumber: string) {
   if (method !== 'cod') {
     await payWithWallet(page, method, p);
-    await page.locator('#wallet-trx-id').fill('9ak2xyz1ab');
+    // Fix 177: it must look real: bKash 10 letters and digits, Nagad 8 (made up, lower case is cleaned).
+    await page.locator('#wallet-trx-id').fill(TRX[method]);
     await page.locator('#wallet-sender').fill('01812345678');
   }
   await page.getByRole('button', { name: /Place order/i }).click();
@@ -321,7 +324,7 @@ async function placeAndCheck(page: Page, calls: PlacedCall[], method: 'cod' | 'b
   if (method === 'cod') {
     expect(body.p_bkash_trx_id).toBeNull();
   } else {
-    expect(body.p_bkash_trx_id).toBe('9AK2XYZ1AB');
+    expect(body.p_bkash_trx_id).toBe(TRX[method].toUpperCase());
     expect(body.p_bkash_sender).toBe('01812345678');
   }
 

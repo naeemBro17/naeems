@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import type { CDPSession, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { select } from './helpers/api';
+import { mockGuestCheckoutOff } from './helpers/guestCheckout';
 import { E2E_ADMIN_EMAIL, E2E_EMAIL } from './helpers/env';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
 
@@ -104,6 +105,9 @@ async function swipe(cdp: CDPSession, x: number, y: number, dy: number): Promise
 }
 
 test('guest: first visit fills the form (headline, van, country code), the address is remembered as a card, Edit / Add / Delete work, Continue goes to Payment', async ({ page }) => {
+  // Fix 170: these are the Fix 149 guest screens (saved cards), not the
+  // order-without-login form, so that switch is answered Off here.
+  await mockGuestCheckoutOff(page);
   test.setTimeout(180_000);
   const productId = await inStockProductId();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -272,6 +276,9 @@ test('guest: first visit fills the form (headline, van, country code), the addre
 });
 
 test('guest: a foreign number is saved with its country code and comes back on the card', async ({ page }) => {
+  // Fix 170: these are the Fix 149 guest screens (saved cards), not the
+  // order-without-login form, so that switch is answered Off here.
+  await mockGuestCheckoutOff(page);
   test.setTimeout(120_000);
   const productId = await inStockProductId();
   await page.setViewportSize({ width: 390, height: 844 });
