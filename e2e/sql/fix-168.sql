@@ -24,6 +24,7 @@ DECLARE
   v_role    text;
   v_err     text;
   v_deleted boolean;
+  v_pre     bigint;
 BEGIN
   SELECT id INTO v_admin FROM auth.users WHERE lower(email) = lower('{{ADMIN_EMAIL}}');
   IF v_admin IS NULL THEN
@@ -38,7 +39,12 @@ BEGIN
   --    'before' exactly once (the second run added nothing).
   SELECT count(*) INTO v_orders FROM orders;
   SELECT count(*) INTO v_rows FROM meta_purchase_events;
-  PERFORM pg_temp.ck('1 Two runs: one before row per existing order', v_rows = v_orders, v_rows || ' rows / ' || v_orders || ' orders');
+  -- On a new database the first run marks every order. Where the table was
+  -- already there (the live shop), the two runs must add nothing (Fix 178).
+  SELECT n INTO v_pre FROM t_pre;
+  PERFORM pg_temp.ck('1 Two runs: one before row per existing order, nothing added to a filled table',
+    CASE WHEN v_pre IS NULL THEN v_rows = v_orders ELSE v_rows = v_pre AND v_rows <= v_orders END,
+    v_rows || ' rows / ' || v_orders || ' orders / ' || COALESCE(v_pre::text, 'new') || ' before the runs');
   SELECT count(*) INTO v_rows FROM meta_purchase_events WHERE state <> 'before' OR attempts <> 0;
   PERFORM pg_temp.ck('1 Every old order is before, never sent', v_rows = 0, v_rows || ' other rows');
   PERFORM pg_temp.ck('1 Row security is on', (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.meta_purchase_events'::regclass), '');

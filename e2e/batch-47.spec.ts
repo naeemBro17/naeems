@@ -140,7 +140,9 @@ test('Task 2: typing a long product description keeps the same editor focused th
 
 test('Task 3: Ctrl+click on an order row opens that order in a new tab; order, product, customer and lot rows are real links', async ({ page, context }) => {
   test.setTimeout(120_000);
-  await adminAt(page, '/admin?tab=orders');
+  // Fix 72.4 / 167: the list opens on this month, which may have no order yet
+  // (the 1st of a month), so every month is shown.
+  await adminAt(page, '/admin?tab=orders&month=all');
   const link = page.getByTestId('order-row-link').first();
   await expect(link).toBeVisible({ timeout: 20_000 });
   const href = await link.getAttribute('href');

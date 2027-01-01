@@ -31,6 +31,11 @@ CREATE FUNCTION pg_temp.snap(p_tag text) RETURNS void LANGUAGE sql AS $$
   ON CONFLICT (tag) DO UPDATE SET nums = EXCLUDED.nums, diff = EXCLUDED.diff, cats = EXCLUDED.cats
 $$;
 
+-- The live shop already ran migration-095, and its undo table holds the
+-- real merge. Undo it first (inside this rolled-back transaction), so the
+-- test always starts from the shop as it was before Fix 155 (Fix 178).
+{{UNDO}}
+
 DO $setup$
 DECLARE
   v_admin uuid;

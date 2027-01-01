@@ -174,9 +174,12 @@ test.describe('phone, 360px', () => {
     for (const p of ADMIN_PAGES) {
       await page.goto(`/admin${p.query}`);
       // Batch 32 Part 5: Home's title is "Good morning/afternoon/evening, <name>".
+      // Fix 166 Part C: on the owner's new Home it is the greeting line (.n66-hi__name).
       const pattern =
         p.name === 'Home' ? '^Good (morning|afternoon|evening), E2E' : `^${p.name.replace(/[()&/.]/g, '\\$&')}`;
-      await expect(page.locator('.adm-page-header__title')).toHaveText(new RegExp(pattern), {
+      // Fix 167 Part A: the Orders list has its own bar with a plain <h1>Orders</h1>.
+      const title = p.name === 'Home' ? '.n66-hi__name' : p.name === 'Orders' ? 'section.adm-orders h1' : '.adm-page-header__title';
+      await expect(page.locator(title)).toHaveText(new RegExp(pattern), {
         timeout: 15_000,
       });
       await page.waitForTimeout(300);
@@ -196,7 +199,8 @@ test('computer, 1280px: sidebar groups in the mockup order', async ({ page }) =>
   expect((await page.locator('.adm-sidebar__label').allInnerTexts()).map((t) => t.trim())).toEqual([
     'Home', 'Orders', 'Shopping list', 'Combos', 'Steadfast payouts', 'Money', 'Reports', 'Customers',
     'Products', 'Inventory', 'Suppliers', 'Categories', 'Brands', 'Import / Export',
-    'Promo Codes', 'Campaigns', 'Wholesalers', 'Reviews',
+    // Fix 174: Notifications (phone notifications) after Campaigns.
+    'Promo Codes', 'Campaigns', 'Notifications', 'Wholesalers', 'Reviews',
     'Banner & Texts',
     'Team', 'Activity Log', 'Import from Kaarbar', 'Settings',
   ]);
@@ -332,9 +336,8 @@ test('Home numbers match the database; money only with "See sales figures"', asy
   await expect(page.getByTestId('kpi-confirm-count')).toHaveText(String(expected.to_confirm), { timeout: 15_000 });
   await expect(page.getByTestId('kpi-way-count')).toHaveText(String(expected.on_the_way));
   await expect(page.getByTestId('dash-sales-value')).toContainText('৳', { timeout: 15_000 });
-  await expect(page.locator('.adm-row', { hasText: 'waiting to confirm' }).locator('.adm-row__count')).toHaveText(
-    String(expected.to_confirm)
-  );
+  // Fix 166 Part C: the owner's Needs attention rows are .n66-at, the count in bold.
+  await expect(page.locator('.n66-at', { hasText: 'waiting to confirm' }).locator('b')).toHaveText(String(expected.to_confirm));
 
   // Staff without "See sales figures": counts, but no money on Home.
   const staff = await staffSession();
@@ -410,8 +413,9 @@ test('no emoji anywhere in the rendered admin', async ({ page }) => {
   await useSessionInPage(page, admin);
   for (const p of ADMIN_PAGES) {
     await page.goto(`/admin${p.query}`);
-    // Batch 51: Home's header is the hero card.
-    await expect(page.locator('.adm-page-header, .adm-hero').first()).toBeVisible({ timeout: 15_000 });
+    // Batch 51: Home's header is the hero card. Fix 166 Part C: the owner's
+    // Home opens with the greeting row; Fix 167 Part A: Orders has its own bar.
+    await expect(page.locator('.adm-page-header, .adm-hero, .n66-hi, section.adm-orders h1').first()).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(400);
     // Batch 33: what customers wrote (review quotes) is their own text and
     // may hold emoji; only the admin's own words are checked.
@@ -465,7 +469,8 @@ test('admin notes and internal history are private: the customer cannot read the
   await page.goto(`/admin?tab=orders&order=${order.id}`);
   // (Batch 35: the order is a page; its History is folded until tapped.)
   const orderPage = page.getByTestId('admin-order-page');
-  await expect(orderPage.getByPlaceholder('Private note, customer never sees this')).toHaveValue(note, { timeout: 15_000 });
+  // Fix 167 Part C: a saved note shows as text (the box opens only to edit it).
+  await expect(orderPage.getByTestId('order-private-note-text')).toHaveText(note, { timeout: 15_000 });
   await orderPage.getByTestId('history-toggle').click();
   await expect(orderPage.getByText('E2E internal step note').first()).toBeVisible();
   await expect(orderPage.getByText('by e2e.admin').first()).toBeVisible();

@@ -36,6 +36,7 @@ DECLARE
   v_diff0  numeric;
   v_round0 numeric;
   v_prof0  jsonb;
+  v_prof1  jsonb;
   v_pos    jsonb;
   v_today  date := money_dhaka_date(now());
 BEGIN
@@ -320,6 +321,9 @@ BEGIN
           100, 100, 'cash', 'unpaid', 'delivered', 'kaarbar', now() - interval '3 hours')
   RETURNING id INTO v_k1;
   PERFORM set_config('app.kaarbar_convert', '', true);
+  -- The delivered test orders of H count in today's sales, so profit is
+  -- measured again now that every test order is there (Fix 178).
+  v_prof1 := money_profit_parts(v_today, v_today);
   v_key4 := store_wallet_order_key(v_k1);
   v_n := (SELECT count(*) FROM customer_payments);
   v_err := NULL;
@@ -408,9 +412,10 @@ BEGIN
   PERFORM pg_temp.ck('I At the end: Money check difference and rounding unchanged',
     (v_pos ->> 'difference')::numeric = v_diff0 AND (v_pos ->> 'rounding')::numeric = v_round0,
     format('difference %s → %s, rounding %s → %s', v_diff0, v_pos ->> 'difference', v_round0, v_pos ->> 'rounding'));
-  PERFORM pg_temp.ck('I At the end: profit unchanged',
-    money_profit_parts(v_today, v_today) ->> 'net_profit' = v_prof0 ->> 'net_profit',
-    format('%s → %s', v_prof0 ->> 'net_profit', money_profit_parts(v_today, v_today) ->> 'net_profit'));
+  PERFORM pg_temp.ck('I At the end: profit unchanged since the last test order',
+    money_profit_parts(v_today, v_today) ->> 'net_profit' = v_prof1 ->> 'net_profit'
+      AND money_profit_parts(v_today, v_today) ->> 'sales' = v_prof1 ->> 'sales',
+    format('%s → %s', v_prof1 ->> 'net_profit', money_profit_parts(v_today, v_today) ->> 'net_profit'));
 END
 $test$;
 SELECT 'TEST_RESULT' AS tag, json_agg(json_build_object('name', name, 'ok', ok, 'detail', detail) ORDER BY n)::text AS results FROM t_res;

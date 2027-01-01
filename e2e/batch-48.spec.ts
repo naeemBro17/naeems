@@ -131,6 +131,13 @@ async function openPaymentStep(page: Page, p: Product, rule: Rule, orderNumber: 
   await page.setViewportSize({ width: WIDTH, height: 780 });
   await signInAsTestCustomer(page);
   await withAdvanceSettings(page, rule);
+  // Fix 175 / 176: the test customer has no kept orders, so the FIRST-ORDER
+  // coupon would be on, and with it the advance discount is off. These tests
+  // are about the advance discount, so the customer is answered as one who
+  // has ordered before (no coupon), in the browser only.
+  await page.route(/\/rest\/v1\/rpc\/my_first_order_coupon(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: 'null' })
+  );
   const cart = [{ productId: p.id, variantId: null, variantLabel: null, quantity: 2, priceAtAdd: p.price }];
   await page.addInitScript(
     ([c, s]) => {

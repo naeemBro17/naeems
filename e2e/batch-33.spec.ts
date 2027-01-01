@@ -535,6 +535,11 @@ test('Part 3: two carts, one last unit — the second gets "just sold out", the 
   // the total is read once the fresh ones (this test's) are in.
   await page.waitForLoadState('networkidle');
   const before = await totalShown(page);
+  // Fix 175: the test customer has no kept orders, so the FIRST-ORDER coupon
+  // (from ৳1,500, lib/firstOrder.ts) may be on this ৳2,200 cart. It is read
+  // from the bill, and it must go with the line, since ৳700 is under ৳1,500.
+  const promoRow = page.getByTestId('summary-promo-row');
+  const promoBefore = (await promoRow.count()) > 0 ? Number((await promoRow.innerText()).replace(/^[\s\S]*?([\d,.]+)\s*$/, '$1').replace(/,/g, '')) : 0;
 
   // Someone else buys the last unit first.
   table.set(last.id, { name: last.name, stock: 0 });
@@ -547,7 +552,8 @@ test('Part 3: two carts, one last unit — the second gets "just sold out", the 
   const lines = page.getByTestId('summary-item');
   await expect(lines.filter({ hasText: last.name })).toHaveCount(0);
   await expect(lines.filter({ hasText: other.name })).toHaveCount(1);
-  await expect.poll(() => totalShown(page)).toBe(before - 1500);
+  await expect(promoRow).toHaveCount(0);
+  await expect.poll(() => totalShown(page)).toBe(before - 1500 + promoBefore);
   await expect(page.getByText(/left in stock|out of stock/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Place order/i })).toBeEnabled();
 });

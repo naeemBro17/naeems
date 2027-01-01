@@ -205,13 +205,17 @@ test.describe('Phone back — clean switch, nothing plays afterwards', () => {
     expect(await collectStrayAnimations(page, { delayMs: 0, windowMs: 1500 })).toEqual([]);
   });
 
-  // Batch 71: the "Talk with Naeem" card is on the new Home.
+  // Batch 71: the expert card is on the new Home. Fix 176: it is the "Who is behind NAEEM'S?" card.
   test('Expert -> Home: no slide, nothing afterwards', async ({ page }) => {
     await recordViewTransitions(page);
     await page.goto('/');
-    await page.getByRole('link', { name: /Talk with Naeem/ }).click();
+    await page.getByRole('link', { name: /Who is behind/ }).click();
     await expect(page).toHaveURL('/contact');
     await waitForViewTransitionsToFinish(page);
+    // Fix 176: for 0.9 s after opening from the Home card the profile photo
+    // keeps the shared morph name (ContactExpertPage); Back is the plain
+    // crossfade once it has gone, so the test waits for that, as a reader would.
+    await expect.poll(() => page.locator('.exp-hero').evaluate((el) => (el as HTMLElement).style.viewTransitionName)).toBe('');
     const transitionsBefore = (await readViewTransitions(page)).length;
 
     await page.goBack();
@@ -273,10 +277,10 @@ test.describe('In-app back arrow — reverse hero (restored from Batch 21)', () 
 test.describe('Expert page', () => {
   test('opens at the very top, even from a scrolled Home, and closes with a crossfade', async ({ page }) => {
     await recordViewTransitions(page);
-    // Batch 71: the "Talk with Naeem" card is near the bottom of the new Home.
+    // Batch 71: the expert card is near the bottom of the new Home. Fix 176: it is the "Who is behind NAEEM'S?" card.
     await page.goto('/');
     await expect(page.getByTestId('home-page')).toBeVisible();
-    const expertTile = page.getByRole('link', { name: /Talk with Naeem/ });
+    const expertTile = page.getByRole('link', { name: /Who is behind/ });
     await expertTile.scrollIntoViewIfNeeded();
     await scrollBy(page, 120);
     await expertTile.scrollIntoViewIfNeeded();
@@ -288,6 +292,10 @@ test.describe('Expert page', () => {
     await waitForViewTransitionsToFinish(page);
     expect(await scrollY(page)).toBe(0);
     await expect(page.locator('.exp-header')).not.toHaveClass(/exp-header--collapsed/);
+    // Fix 176: for 0.9 s after opening from the Home card the profile photo
+    // keeps the shared morph name (ContactExpertPage); Back is the plain
+    // crossfade once it has gone, so the test waits for that, as a reader would.
+    await expect.poll(() => page.locator('.exp-hero').evaluate((el) => (el as HTMLElement).style.viewTransitionName)).toBe('');
 
     const before = (await readViewTransitions(page)).length;
     await goBack(page, 'in-app');

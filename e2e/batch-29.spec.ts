@@ -120,11 +120,17 @@ async function cartLines(page: Page): Promise<CartLine[]> {
 /** Changes one product's note in every products_view answer (this page only). */
 async function patchNote(page: Page, productId: string, note: string | null): Promise<void> {
   await page.route(/\/rest\/v1\/products_view\?/, async (route: Route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as unknown;
-    const patch = (row: { id?: string; note?: string | null }) => (row.id === productId ? { ...row, note } : row);
-    const json = Array.isArray(body) ? body.map(patch) : patch(body as { id?: string });
-    await route.fulfill({ response, json });
+    // Fix 178: a read still on its way when the test ends must not fail the
+    // next test ("route.fetch: Test ended"), as in shopReadCache.
+    try {
+      const response = await route.fetch();
+      const body = (await response.json()) as unknown;
+      const patch = (row: { id?: string; note?: string | null }) => (row.id === productId ? { ...row, note } : row);
+      const json = Array.isArray(body) ? body.map(patch) : patch(body as { id?: string });
+      await route.fulfill({ response, json });
+    } catch {
+      await route.abort('failed').catch(() => undefined);
+    }
   });
 }
 
@@ -211,7 +217,16 @@ test.describe('Part 2 — stock and note', () => {
     const buyBox = await box(page.getByTestId('pdp-buy'));
     const infoBox = await box(page.getByTestId('pdp-info'));
     expect(Math.abs(infoBox.y - (buyBox.y + buyBox.height) - 14)).toBeLessThanOrEqual(2);
-    expect(Math.abs(noteBox.y - (infoBox.y + infoBox.height) - 10)).toBeLessThanOrEqual(2);
+    // Fix 170: the delivery charge line sits between the block (12 px) and the
+    // note (10 px); with free delivery it is hidden and the note follows the block.
+    const fee = page.getByTestId('delivery-fee-line');
+    if ((await fee.count()) > 0) {
+      const feeBox = await box(fee);
+      expect(Math.abs(feeBox.y - (infoBox.y + infoBox.height) - 12)).toBeLessThanOrEqual(2);
+      expect(Math.abs(noteBox.y - (feeBox.y + feeBox.height) - 10)).toBeLessThanOrEqual(2);
+    } else {
+      expect(Math.abs(noteBox.y - (infoBox.y + infoBox.height) - 10)).toBeLessThanOrEqual(2);
+    }
 
     const occurrences = await page.evaluate((text) => document.body.innerText.split(text).length - 1, NOTE);
     expect(occurrences).toBe(1);

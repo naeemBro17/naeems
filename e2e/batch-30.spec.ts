@@ -624,7 +624,8 @@ test('Part 3: an existing bKash advance TrxID shows as the first payment; Due fi
     p_address_line: '123 Test Road (e2e)',
     p_delivery_zone: 'inside_dhaka',
     p_payment_method: 'bkash',
-    p_bkash_trx_id: 'E2EB30TRX',
+    // Fix 177: a TrxID that looks real (bKash: 10 letters and digits), made up.
+    p_bkash_trx_id: 'EB30TRX7K2',
     p_bkash_sender: '01712345678',
   });
   expect(placed.ok, placed.error ?? '').toBe(true);
@@ -632,9 +633,11 @@ test('Part 3: an existing bKash advance TrxID shows as the first payment; Due fi
   createdOrderIds.push(id);
   await openAdminOrder(page, id);
   const block = page.getByTestId('payment-block');
-  await expect(block).toContainText('bKash advance · TrxID E2EB30TRX', { timeout: 15_000 });
+  // Fix 167 Part C: 'bKash advance, TrxID …, from …'.
+  await expect(block).toContainText('bKash advance, TrxID EB30TRX7K2', { timeout: 15_000 });
+  await expect(block).not.toContainText('does not look like');
   await block.getByRole('button', { name: 'Confirm received' }).click();
-  await expect(block.getByTestId('payment-row').first()).toContainText('bKash · TrxID E2EB30TRX', { timeout: 15_000 });
+  await expect(block.getByTestId('payment-row').first()).toContainText(/Paid, bKash\s*TrxID EB30TRX7K2/, { timeout: 15_000 });
   await expect(block.getByTestId('payment-state')).toHaveText('Paid');
 
   // Due filter: a partly paid order is listed.

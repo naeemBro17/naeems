@@ -74,19 +74,21 @@ for (const theme of ['light', 'dark'] as const) {
   test(`admin home hero (${theme}): no clock, the greeting fits the card at 320–430 px and 1280 px`, async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, theme, HERO_WIDTHS[0], admin, '/admin');
-    await expect(page.locator('.adm-hero__greeting')).toBeVisible({ timeout: 30_000 });
+    // Fix 166 Part C: the owner's greeting and date (.n66-hi) open the new
+    // Home's first row; that row is the card they must fit in.
+    await expect(page.locator('.n66-hi__name')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('admin-clock')).toHaveCount(0);
     for (const width of HERO_WIDTHS) {
       await page.setViewportSize({ width, height: width > 1000 ? 900 : 844 });
       const fit = await page.evaluate(() => {
-        const hero = (document.querySelector('[data-testid="admin-hero"]') as HTMLElement).getBoundingClientRect();
-        const text = (document.querySelector('.adm-hero__text') as HTMLElement).getBoundingClientRect();
+        const hero = (document.querySelector('[data-testid="dashboard"] .n66-row1') as HTMLElement).getBoundingClientRect();
+        const text = (document.querySelector('.n66-hi') as HTMLElement).getBoundingClientRect();
         return { heroLeft: hero.left, heroRight: hero.right, textLeft: text.left, textRight: text.right };
       });
       expect(fit.textLeft, `at ${width} px the greeting starts inside the card`).toBeGreaterThanOrEqual(fit.heroLeft);
       expect(fit.textRight, `at ${width} px the greeting ends inside the card`).toBeLessThanOrEqual(fit.heroRight + 0.5);
       if (width < 1000) await noSidewaysScroll(page);
-      await page.getByTestId('admin-hero').screenshot({ path: `${SHOTS}/${theme}-hero-${width}.png` });
+      await page.locator('[data-testid="dashboard"] .n66-row1').screenshot({ path: `${SHOTS}/${theme}-hero-${width}.png` });
     }
   });
 }

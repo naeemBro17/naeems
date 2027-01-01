@@ -78,6 +78,7 @@ async function openAt(page: Page, path: string, width: number, theme: 'dark' | '
     }
   }, theme);
   await page.emulateMedia({ colorScheme: theme });
+  await page.clock.setFixedTime(NOW);
   if (admin) await useSessionInPage(page, admin);
   await page.goto(path);
 }
@@ -122,7 +123,14 @@ async function orangeButtons(page: Page, scope: string): Promise<number> {
 /* ------------------------------------------------------------ sample data */
 
 const DAY = 86_400_000;
-const NOW = Date.now();
+// Fix 178: the list shows one month, and the sample spans a week, so on the
+// 1st–6th of a month part of it fell in last month. "Now" is the 15th of last
+// month, 2 pm in Dhaka, in the sample and in the browser (openAt); in the
+// past, so the test login is never seen as expired.
+const NOW = (() => {
+  const today = new Date();
+  return Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 15, 8, 0, 0);
+})();
 const ago = (days: number, hours = 0) => new Date(NOW - days * DAY - hours * 3_600_000).toISOString();
 let seq = 0;
 const uid = () => `00000000-0000-4000-8167-${String(++seq).padStart(12, '0')}`;

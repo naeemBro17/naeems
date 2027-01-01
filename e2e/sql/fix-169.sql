@@ -37,6 +37,7 @@ DECLARE
   v_hash2    text;
   v_err      text;
   v_fn       text;
+  v_places0  bigint;
 BEGIN
   SELECT id INTO v_admin FROM auth.users WHERE lower(email) = lower('{{ADMIN_EMAIL}}');
   SELECT id INTO v_cust FROM auth.users WHERE lower(email) = lower('{{CUSTOMER_EMAIL}}');
@@ -60,7 +61,10 @@ BEGIN
     NOT (has_table_privilege('anon', 'public.order_map_places', 'SELECT') OR has_table_privilege('anon', 'public.order_map_places', 'INSERT')
       OR has_table_privilege('authenticated', 'public.order_map_places', 'SELECT') OR has_table_privilege('authenticated', 'public.order_map_places', 'INSERT')
       OR has_table_privilege('authenticated', 'public.order_map_places', 'UPDATE') OR has_table_privilege('authenticated', 'public.order_map_places', 'DELETE')), '');
-  PERFORM pg_temp.ck('1 The table starts empty', NOT EXISTS (SELECT 1 FROM order_map_places), '');
+  -- Since Fix 169 Naeem saves real districts here, so every count below is
+  -- measured from the rows already on the live shop (Fix 178).
+  SELECT count(*) INTO v_places0 FROM order_map_places;
+  PERFORM pg_temp.ck('1 The rows already saved can be counted', v_places0 IS NOT NULL, v_places0 || ' rows');
 
   -- 2. The Super Admin gets an answer that adds up to every order that is
   --    not cancelled or returned.
@@ -118,7 +122,7 @@ BEGIN
     RESET ROLE;
     PERFORM pg_temp.ck('3 anon refused: ' || split_part(v_fn, '(', 1), v_err LIKE 'permission denied%', COALESCE(v_err, 'it answered'));
   END LOOP;
-  PERFORM pg_temp.ck('3 Nothing was kept by the refused calls', NOT EXISTS (SELECT 1 FROM order_map_places), '');
+  PERFORM pg_temp.ck('3 Nothing was kept by the refused calls', (SELECT count(*) FROM order_map_places) = v_places0, '');
 
   -- 4. Choosing a district moves only that customer's orders out of missing.
   v_row := v_missing -> 0;
@@ -151,20 +155,21 @@ BEGIN
           AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_missing2) b WHERE b ->> 'key' = a ->> 'key' AND b ->> 'orders' = a ->> 'orders')),
       jsonb_array_length(v_missing) || ' -> ' || jsonb_array_length(v_missing2) || ' customers');
     PERFORM pg_temp.ck('4 One row kept, with who saved it', (SELECT count(*) FROM order_map_places WHERE place_key = v_key AND updated_by = v_admin) = 1
-      AND (SELECT count(*) FROM order_map_places) = 1, '');
+      AND (SELECT count(*) FROM order_map_places) = v_places0 + 1, '');
     -- Choosing again changes the row; an empty district takes it away.
     PERFORM set_config('request.jwt.claims', c_admin, true);
     SET LOCAL ROLE authenticated;
     PERFORM admin_set_order_map_place(v_key, 'Sylhet');
     RESET ROLE;
     PERFORM pg_temp.ck('4 Choosing again changes the same row', (SELECT district FROM order_map_places WHERE place_key = v_key) = 'Sylhet'
-      AND (SELECT count(*) FROM order_map_places) = 1, '');
+      AND (SELECT count(*) FROM order_map_places) = v_places0 + 1, '');
     PERFORM set_config('request.jwt.claims', c_admin, true);
     SET LOCAL ROLE authenticated;
     PERFORM admin_set_order_map_place(v_key, '');
     v_map2 := admin_order_map();
     RESET ROLE;
-    PERFORM pg_temp.ck('4 An empty district takes it away again', NOT EXISTS (SELECT 1 FROM order_map_places) AND v_map2 = v_map, '');
+    PERFORM pg_temp.ck('4 An empty district takes it away again', NOT EXISTS (SELECT 1 FROM order_map_places WHERE place_key = v_key)
+      AND (SELECT count(*) FROM order_map_places) = v_places0 AND v_map2 = v_map, '');
   END IF;
 
   -- 5. No order row changed at all.

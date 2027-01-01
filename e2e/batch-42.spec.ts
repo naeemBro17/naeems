@@ -290,7 +290,11 @@ test('Dashboard (phone): Your profit with ▲ %, You took, Left in the business,
   await expect(page.getByTestId('dash-balance-ok').first()).toHaveText('All figures match');
   // Needs attention: the new lines (each taps to its screen).
   await expect(page.getByText('products expiring before they sell')).toBeVisible();
-  await expect(page.getByText('sold without stock (still open)')).toBeVisible();
+  // Fix 166 Part C: for the owner "sold without stock" (1 here) is the tile in
+  // Today's work, so Needs attention leaves that row out.
+  await expect(page.getByTestId('home-shortfalls-count')).toHaveText('1');
+  await expect(page.getByTestId('home-shortfalls-tile')).toContainText('Sold without stock');
+  await expect(page.getByText('sold without stock (still open)')).toHaveCount(0);
   await expect(page.getByText('customers owing for over 30 days (৳4,600)')).toBeVisible();
   // Batch 45: weight is no longer part of cost, so Home has no "no weight" alert.
   await expect(page.getByText('products with no weight')).toHaveCount(0);

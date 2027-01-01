@@ -550,7 +550,8 @@ const ADMIN_CONTROLS: Control[] = [
   { name: 'Admin: New order → customer search', open: goto('/admin/orders/new', (p) => p.locator('#manual-order-customer')) },
   // Fix 96: on a phone a tap on the product search opens the full-screen
   // search (it covers the form), so it is checked after the customer search.
-  { name: 'Admin: New order → product search', open: goto('/admin/orders/new', (p) => p.getByPlaceholder('Search product name', { exact: true })) },
+  // Fix 166 Part B: the placeholder goes while the phone's search sheet is open, so the box is found by its label.
+  { name: 'Admin: New order → product search', open: goto('/admin/orders/new', (p) => p.locator('#n66-field-items')) },
   { name: 'Admin: Settings field', open: goto('/admin?tab=settings&sset=order-number', (p) => p.locator('.adm .form-input').first()) },
   { name: 'Admin: Settings → Security Set up button', open: goto('/admin?tab=settings&sset=security', (p) => p.getByTestId('two-step-card').getByRole('button').first()) },
   { name: 'Admin: page menu (kebab) button', open: goto('/admin?tab=orders', (p) => p.locator('.adm-kebab').first()) },
@@ -568,8 +569,10 @@ test('Part 5: admin — every field and button: tap shows no box, keyboard shows
       name: 'Admin: order page Back button',
       leaves: true,
       open: async (p) => {
-        await p.goto('/admin?tab=orders');
-        await p.locator('.adm-orow__number').first().click();
+        // Fix 167 Part B: rows open through their link; every month, since
+        // this month may have no order yet.
+        await p.goto('/admin?tab=orders&month=all');
+        await p.getByTestId('order-row-link').first().click();
         return p.getByRole('button', { name: 'Back to orders' }).first();
       },
     },

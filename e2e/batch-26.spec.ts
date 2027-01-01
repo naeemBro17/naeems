@@ -223,9 +223,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator(`[data-testid="brand-row"] [data-brand-slug="${HIDDEN.slug}"]`)).toHaveCount(0);
     await expect(page.locator(`[data-testid="brand-row"] [data-brand-slug="${EMPTY.slug}"]`)).toHaveCount(0);
 
-    // A 72 px circle.
+    // Fix 174: a wide 138 × 72 px card, so it is not Browse's circle again.
     const cardBox = await card.boundingBox();
-    expect(Math.round(cardBox!.width)).toBe(72);
+    expect(Math.round(cardBox!.width)).toBe(138);
     expect(Math.round(cardBox!.height)).toBe(72);
   });
 }
@@ -356,7 +356,9 @@ test('admin: add a brand with a logo — the stored logo has no empty border', a
   await expect(page.locator('.adm-page-header__title')).toHaveText('Brands', { timeout: 15_000 });
   await page.locator('.adm-page-header').getByRole('button', { name: 'Add brand' }).click();
   await page.locator('#bf-name').fill(UPLOADED);
-  await expect(page.locator('[data-testid="brand-link-preview"]')).toContainText('/brand/e2e-brand-upload');
+  // Fix 166 Part D: the link is "<host>/brand/" with the made-from-the-name part in its own box.
+  await expect(page.locator('[data-testid="brand-link-preview"]')).toContainText('/brand/');
+  await expect(page.locator('#bf-slug')).toHaveValue('e2e-brand-upload');
   await page.locator('[data-testid="brand-logo-input"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: borderedLogo() });
   await expect(page.locator('[data-testid="brand-logo-img"]')).toBeVisible({ timeout: 20_000 });
   // Live preview on a light and a dark card before saving.

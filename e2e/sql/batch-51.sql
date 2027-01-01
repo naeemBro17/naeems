@@ -276,11 +276,16 @@ BEGIN
   EXECUTE 'SET LOCAL ROLE authenticated';
   v_int := pg_temp.to_buy(v_pk);
   EXECUTE 'RESET ROLE';
-  PERFORM pg_temp.ck('Shopping list (On): a cancelled order drops out (8 → 6)', v_int = 6, v_int::text);
-  PERFORM pg_temp.ck('On: cancelling gives the 1 lot unit back',
-    (SELECT stock_quantity FROM products WHERE id = v_pk) = 1);
+  -- Since Fix 158 (migration-097) the unit given back goes at once to the
+  -- order still waiting for stock (v_o3, 6 waiting), so 8 → 6 → 5.
+  PERFORM pg_temp.ck('Shopping list (On): a cancelled order drops out and its lot unit fills a waiting one (8 → 5)', v_int = 5, v_int::text);
+  PERFORM pg_temp.ck('On: cancelling gives the 1 lot unit back, to the waiting order (shop stock stays 0)',
+    (SELECT stock_quantity FROM products WHERE id = v_pk) = 0
+    AND (SELECT COALESCE(sum(units), 0) FROM order_item_lots WHERE order_id = v_o3) = 1,
+    format('stock %s, waiting order took %s', (SELECT stock_quantity FROM products WHERE id = v_pk),
+      (SELECT COALESCE(sum(units), 0) FROM order_item_lots WHERE order_id = v_o3)));
 
-  -- A lot of 4 comes in: it fills 4 of the 6 not-in-stock units.
+  -- A lot of 4 comes in: it fills 4 of the 5 not-in-stock units.
   PERFORM set_config('request.jwt.claims', c_admin, true);
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM inventory_save_lot(jsonb_build_object(
@@ -289,7 +294,7 @@ BEGIN
     'costs', '[]'::jsonb));
   v_int := pg_temp.to_buy(v_pk);
   EXECUTE 'RESET ROLE';
-  PERFORM pg_temp.ck('Shopping list (On): a new lot reduces it (partly covered: 6 → 2)', v_int = 2, v_int::text);
+  PERFORM pg_temp.ck('Shopping list (On): a new lot reduces it (partly covered: 5 → 1)', v_int = 1, v_int::text);
 
   UPDATE orders SET status = 'delivered' WHERE id = v_o3;
   PERFORM set_config('request.jwt.claims', c_admin, true);

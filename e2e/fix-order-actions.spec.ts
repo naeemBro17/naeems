@@ -142,9 +142,13 @@ test.describe('order page actions', () => {
 
     // Delete: one tap opens the confirmation only.
     await careful.getByTestId('careful-delete').click();
-    await expect(page.getByRole('dialog', { name: `Delete order ${order.orderNumber}?` })).toBeVisible();
+    const deleteDialog = page.getByRole('dialog', { name: `Delete order ${order.orderNumber}?` });
+    await expect(deleteDialog).toBeVisible();
     await expect(page.getByRole('button', { name: 'Delete order', exact: true })).toBeDisabled();
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    // Fix 167: the open careful line has its own Cancel (the order), so the
+    // dialog's Cancel is the one tapped.
+    await deleteDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(deleteDialog).toHaveCount(0);
     expect(await orderStatus(order.id)).toBe('pending');
 
     // A booked order put back to Confirmed: the warning names the consignment.

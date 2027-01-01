@@ -627,10 +627,12 @@ for (const width of [390, 1280]) {
     await expect(page.getByTestId('dash-sales')).toContainText('Sales');
     await expect(page.getByTestId('kpi-confirm')).toContainText('To confirm');
     await expect(page.getByTestId('kpi-way')).toContainText('With courier');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Good (morning|afternoon|evening)|Hello), \S+/);
-    // Batch 51: "Wednesday, 7 October" in the hero card (lib/homeStats homeDateLabel).
-    await expect(page.locator('.adm-hero__date')).toHaveText(/^[A-Z][a-z]+day, \d{1,2} [A-Z][a-z]+$/);
-    await expect(page.locator('.adm-home__section-title').filter({ hasText: 'Needs attention' })).toBeVisible();
+    // Fix 166 Part C: the greeting and the date are the first lines of the new
+    // Home (OwnerDashboard .n66-hi); the heading only names the role for screen readers.
+    await expect(page.locator('.n66-hi__name')).toHaveText(/^(Good (morning|afternoon|evening)|Hello), \S+/);
+    // Batch 51: "Wednesday, 7 October" (lib/homeStats homeDateLabel).
+    await expect(page.locator('.n66-hi__date')).toHaveText(/^[A-Z][a-z]+day, \d{1,2} [A-Z][a-z]+$/);
+    await expect(page.getByRole('region', { name: 'Needs attention' }).getByRole('heading', { name: 'Needs attention' })).toBeVisible();
     await expect(page.getByTestId('home-year-chart')).toContainText('by month');
 
     const boxes = await Promise.all(cards.map((c) => c.boundingBox()));
@@ -650,13 +652,14 @@ for (const width of [390, 1280]) {
 
     const due = await expectedDue();
     if (due.customers > 0) {
-      await expect(page.getByTestId('home-due-row')).toHaveText(
-        `${takaBd(due.total)} due from ${due.customers} customer${due.customers === 1 ? '' : 's'}`
-      );
-      await page.getByTestId('home-due-row').click();
+      // Fix 166 Part C: the due row is the "owe you" tile in Today's work.
+      const tile = page.getByTestId('home-due-tile');
+      await expect(tile).toContainText(takaBd(due.total));
+      await expect(tile).toContainText(`${due.customers} customer${due.customers === 1 ? ' owes' : 's owe'} you`);
+      await tile.click();
       await expect(page).toHaveURL(/tab=customers.*cshow=due|cshow=due.*tab=customers/);
     } else {
-      await expect(page.getByTestId('home-due-row')).toHaveCount(0);
+      await expect(page.getByTestId('home-due-tile')).toHaveCount(0);
     }
   });
 }
