@@ -201,9 +201,18 @@ test('Stock movements: All / Bought / Sold; an Order chip for every order that t
   await expect(page.getByTestId('f96-moves-sold')).toHaveAttribute('aria-pressed', 'true');
   const sold = await moves.count();
   expect(await moves.evaluateAll((els) => els.every((e) => e.getAttribute('data-type') === 'sale'))).toBe(true);
-  // Every Sold row has its chip, and the chips name exactly the orders in order_item_lots.
+  // Every Sold row whose order still takes units from this lot has its chip
+  // (a sale given back later, by a cancel or an edit, keeps its row but no
+  // chip: LotDetailView orderIds), and the chips name exactly the orders in
+  // order_item_lots. Fix 178: the live lot now has such given-back sales.
+  const sales = await select<{ reference: string | null }[]>(
+    admin.accessToken,
+    `stock_movements?select=reference,lot_items!inner(lot_id)&lot_items.lot_id=eq.${lotPick.lotId}&movement_type=eq.sale`
+  );
+  const withChip = (sales.data ?? []).filter((m) => m.reference !== null && lotPick!.orders.has(m.reference)).length;
+  expect(withChip).toBeLessThanOrEqual(sold);
   const chips = page.getByTestId('f96-move-order');
-  await expect(chips).toHaveCount(sold);
+  await expect(chips).toHaveCount(withChip);
   const shown = new Set((await chips.allInnerTexts()).map((t) => t.replace(/^Order\s+/, '').trim()));
   expect([...shown].sort()).toEqual([...lotPick.orders].sort());
 
