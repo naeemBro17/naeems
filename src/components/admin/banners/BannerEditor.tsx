@@ -341,7 +341,7 @@ export function BannerEditor({
             {uploading ? <span className="spinner" aria-hidden="true" /> : slide.image_url ? 'Change the picture' : 'Choose a picture'}
           </button>
           <p className="bna__hint">
-            Best size {PICTURE_SIZE.width} × {PICTURE_SIZE.height}. Any other shape is shown whole too, never cut.
+            Best size {PICTURE_SIZE.width} × {PICTURE_SIZE.height}. A long picture (like 1200 × 480) gets a lower banner. Keep words in the middle.
           </p>
           <h4>What does it open?</h4>
           <select

@@ -15,6 +15,12 @@
 .bnr__go { display: grid; place-items: center; flex: none; width: 42px; height: 42px; margin-top: auto; border-radius: 50%; background: #FBF8F0; color: #25221C; }
 .bnr__go svg { width: 20px; height: 20px; }
 .bnr .bnr__own--whole { object-fit: contain; }
+/* Fix 177: a long picture: a lower card of its own shape, no bars. */
+.bnr.bnr--long { height: auto; aspect-ratio: var(--bnr-shape); }
+.bnr--long .bnr__text { top: 10px; bottom: 10px; left: 12px; }
+.bnr--long .bnr__go { width: 34px; height: 34px; }
+.bnr--long .bnr__go svg { width: 17px; height: 17px; }
+.bnr--long .bnr__text b { font-size: 18px; -webkit-line-clamp: 2; }
 .bnr__blur { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); max-width: none; object-fit: cover; filter: blur(22px) brightness(0.8); }
 .bnr--picture .bnr__text { right: 20px; width: auto; justify-content: flex-end; pointer-events: none; }
 .bnr--picture .bnr__go { margin-top: 10px; }
@@ -22,7 +28,7 @@
 
 /* ---- the row of them ---- */
 .b71-banner .bnrs { position: relative; margin: 0 -16px; }
-.bnrs__track { display: flex; gap: 10px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+.bnrs__track { display: flex; align-items: center; gap: 10px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
 .bnrs__track::-webkit-scrollbar { display: none; }
 .bnrs__card { flex: 0 0 calc(100% - 28px); min-width: 0; scroll-snap-align: start; border-radius: 24px; text-decoration: none; -webkit-tap-highlight-color: transparent; transition: transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .bnrs__track--one .bnrs__card { flex-basis: 100%; }
