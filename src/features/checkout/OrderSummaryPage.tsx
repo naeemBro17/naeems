@@ -240,7 +240,10 @@ export function OrderSummaryPage() {
   // Nagad arrives with migration-049 (its setting rows); before that
   // place_order() refuses it, so it is not offered.
   const nagadAvailable = bkashAvailable && settings.advance_discount_type.trim() !== '';
-  const rule = advanceRuleFromSettings(settings);
+  // Fix 176: the first order has one discount, the coupon: with it on, paying
+  // in advance takes nothing more off (place_order_core does the same).
+  const savedRule = advanceRuleFromSettings(settings);
+  const rule = hasFirstOrder ? { ...savedRule, enabled: false } : savedRule;
   const offer = advanceOfferActive(rule);
   // The promo code first (to the paisa, as the database keeps it), then the
   // advance discount on what is left of the products.

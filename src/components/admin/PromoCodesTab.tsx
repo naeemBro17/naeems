@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRememberPageScroll } from '../../hooks/useRememberPlace';
 import { supabase } from '../../lib/supabase';
 import { PROMO_CODE_ADMIN_SELECT, emptyPromoCodeForm, promoCodeToForm } from '../../lib/promoCodes';
+import { useProducts } from '../../contexts/ProductContext';
 import { useToast } from '../../hooks/useToast';
+import { FIRST_ORDER_CODE, firstOrderMin, takaTight } from '../../lib/firstOrder';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { PromoCodeForm } from './PromoCodeForm';
 import type { PromoCode, PromoCodeFormData } from '../../types';
 import { AdminPageHeader, KebabMenu } from './ui/AdminUi';
 import { AdminIcon } from './ui/AdminIcon';
+import { useSaveKey } from './useSaveKey';
 
 function formatExpiry(expiresAt: string | null): string | null {
   if (!expiresAt) return null;
@@ -19,6 +22,11 @@ function formatExpiry(expiresAt: string | null): string | null {
 
 export function PromoCodesTab() {
   const { showToast } = useToast();
+  // Fix 176: the first-order coupon's smallest order is a setting.
+  const { settings } = useProducts();
+  const saveKey = useSaveKey();
+  const savedMin = firstOrderMin(settings.first_order_min);
+  const [minDraft, setMinDraft] = useState('');
 
   const [codes, setCodes] = useState<PromoCode[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -75,6 +83,8 @@ export function PromoCodesTab() {
     await load();
   };
 
+  const isFirstOrder = editingId !== null && codes.some((c) => c.id === editingId && c.code === FIRST_ORDER_CODE);
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!form) return;
@@ -89,6 +99,11 @@ export function PromoCodesTab() {
       expires_at: form.expires_at.trim() === '' ? null : new Date(form.expires_at).toISOString(),
       active: form.active,
     };
+
+    if (isFirstOrder && Number(minDraft.trim()) !== savedMin && !(await saveKey('first_order_min', minDraft.trim()))) {
+      setIsSaving(false);
+      return;
+    }
 
     const { error } = editingId
       ? await supabase.from('promo_codes').update(payload).eq('id', editingId)
@@ -138,6 +153,7 @@ export function PromoCodesTab() {
               setForm((current) => (current ? { ...current, ...patch } : current))
             }
             onSubmit={handleSubmit}
+            firstOrderMin={isFirstOrder ? { value: minDraft, onChange: setMinDraft } : undefined}
             onCancel={() => {
               setForm(null);
               setEditingId(null);
@@ -180,6 +196,7 @@ export function PromoCodesTab() {
                       {code.discount_type === 'percent'
                         ? `${code.discount_amount}% off`
                         : `৳${code.discount_amount} off`}
+                      {code.code === FIRST_ORDER_CODE && ` a first order of ${takaTight(savedMin)} or more`}
                       {' — '}
                       {code.times_used} / {code.max_uses ?? '∞'} used
                     </span>
@@ -201,6 +218,7 @@ export function PromoCodesTab() {
                           onSelect: () => {
                             setForm(promoCodeToForm(code));
                             setEditingId(code.id);
+                            setMinDraft(String(savedMin));
                           },
                         },
                         { label: 'Delete', icon: 'trash', danger: true, onSelect: () => setPendingDelete(code) },

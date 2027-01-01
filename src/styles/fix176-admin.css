@@ -1,0 +1,15 @@
+/* Fix 176: Admin → Banner, Expert page, Texts → Booking questions. */
+.bqa-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bqa-open { flex: 1; min-width: 0; min-height: 40px; font-size: 15.5px; font-weight: 600; line-height: 1.45; text-align: left; color: var(--color-text-primary); }
+.bqa-body { display: grid; gap: 12px; padding-top: 6px; }
+.bqa-field { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--color-text-secondary); }
+.bqa-field .form-input { width: 100%; }
+.bqa-sub { margin: 18px 0 2px; font-size: 16px; font-weight: 700; }
+.bqa-sub ~ .bqa-field { margin-top: 10px; }
+.bqa-body .bqa-sub { margin: 8px 0 0; }
+.bqa-body .bqa-field { margin-top: 0; }
+.bqa-options { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.bqa-options li { display: grid; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--color-border); }
+.bqa-small { display: block; margin-bottom: 6px; font-size: 13px; color: var(--color-text-secondary); }
+.bqa-example { margin: 0; font-size: 15px; line-height: 1.7; }
+.bqa-sub ~ .b71a-preview { margin-top: 14px; }

@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useProducts } from '../contexts/ProductContext';
 import { useToast } from '../hooks/useToast';
 import { averageRating, REVIEW_SELECT } from '../lib/reviews';
 import { openExternal, whatsAppUrl } from '../lib/expertLinks';
+import { EXPERT_FACE, takeExpertMorph } from '../lib/expertMorph';
 import { initialsOf } from '../lib/format';
+import { startFlight } from '../lib/orbFlight';
+import { orbSound, wakeOrbSound } from '../lib/orbSound';
+import { BookingPage, whenRouteReady } from '../lib/routePages';
+import { prefersReducedMotion } from '../lib/viewTransition';
 import { CollapsingHeader } from '../components/expert/CollapsingHeader';
 import { StatsRow } from '../components/expert/StatsRow';
-import { SocialLinks } from '../components/expert/SocialLinks';
+import { SocialLinks, WhatsAppIcon } from '../components/expert/SocialLinks';
 import { ReviewCard } from '../components/expert/ReviewCard';
 import { ReviewSubmitSheet } from '../components/expert/ReviewSubmitSheet';
 import { StarRating } from '../components/expert/StarRating';
@@ -59,6 +65,21 @@ export function ContactExpertPage() {
   const { settings } = useProducts();
   const { showToast } = useToast();
   const { isEditMode } = useAdminEdit();
+  const navigate = useNavigate();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const booking = useRef(false);
+  // Fix 176: opened from the Home card, the card's photo grows into this one.
+  const [fromCard, setFromCard] = useState(takeExpertMorph);
+  useEffect(() => {
+    if (!fromCard) return undefined;
+    const id = window.setTimeout(() => setFromCard(false), 900);
+    return () => window.clearTimeout(id);
+  }, [fromCard]);
+
+  // The booking page's file is here before the button is tapped.
+  useEffect(() => {
+    BookingPage.preload().catch(() => undefined);
+  }, []);
 
   const [editSection, setEditSection] = useState<ExpertEditSection | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -96,7 +117,6 @@ export function ContactExpertPage() {
     expert_title,
     expert_reply_time,
     expert_facebook_url,
-    expert_appointment_url,
     expert_whatsapp_url,
   } = settings;
 
@@ -127,20 +147,27 @@ export function ContactExpertPage() {
     openExternal(url);
   }, [expert_facebook_url, showToast]);
 
-  const handleBook = useCallback(() => {
-    const url = expert_appointment_url.trim();
-    if (url === '') {
-      showToast('Coming Soon');
+  /** Fix 176: the button rolls up into a ball and becomes the Orb on /book. */
+  const handleBook = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (booking.current) return;
+    booking.current = true;
+    wakeOrbSound();
+    orbSound.tap();
+    const open = () => whenRouteReady('/book', () => navigate('/book'));
+    if (prefersReducedMotion()) {
+      open();
       return;
     }
-    openExternal(url);
-  }, [expert_appointment_url, showToast]);
+    startFlight(e.currentTarget, pageRef.current).then(open, open);
+  };
 
   return (
-    <div className="expert-page">
+    <div className="expert-page" ref={pageRef}>
       <CollapsingHeader expertName={expert_name} expertPhotoUrl={expert_photo_url} />
 
-      <div className="exp-hero">
+      <div className="exp-hero" style={fromCard ? { viewTransitionName: EXPERT_FACE } : undefined}>
         {expert_photo_url !== '' && !heroImageFailed ? (
           <img
             className="exp-hero__photo"
@@ -156,19 +183,19 @@ export function ContactExpertPage() {
 
         <div className="exp-hero__scrim" aria-hidden="true" />
 
-        {expert_location.trim() !== '' && (
-          <span className="exp-pill exp-pill--location">
-            <MapPinIcon />
-            {expert_location}
-          </span>
-        )}
-
-        <button type="button" className="exp-pill exp-pill--follow" onClick={handleFollow}>
-          <PersonPlusIcon />
-          Follow
-        </button>
-
         <div className="exp-hero__name-block">
+          <div className="exp-hero__row">
+            {expert_location.trim() !== '' && (
+              <span className="exp-pill exp-pill--location">
+                <MapPinIcon />
+                {expert_location}
+              </span>
+            )}
+            <button type="button" className="exp-pill exp-pill--follow" onClick={handleFollow}>
+              <PersonPlusIcon />
+              Follow
+            </button>
+          </div>
           <h1 className="exp-hero__name">{expert_name}</h1>
           {expert_title.trim() !== '' && (
             <p className="exp-hero__subtitle">{expert_title}</p>
@@ -188,6 +215,35 @@ export function ContactExpertPage() {
           <span className="exp-reply__text">{expert_reply_time}</span>
         </div>
       )}
+
+      <section className="exp-section exp-actions">
+        <EditButton
+          label="Edit WhatsApp button"
+          className="edit-btn--actions"
+          onClick={() => setEditSection('actions')}
+        />
+        <a href="/book" className="exp-book" onClick={handleBook}>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M16 3v4M8 3v4M3 11h18" />
+          </svg>
+          Book Appointment
+        </a>
+
+        {whatsapp !== null && (
+          <button type="button" className="exp-message" onClick={() => openExternal(whatsapp)} aria-label="Message on WhatsApp">
+            <WhatsAppIcon />
+          </button>
+        )}
+      </section>
 
       <div className="exp-stats-wrap">
         <StatsRow stats={stats} />
@@ -224,50 +280,6 @@ export function ContactExpertPage() {
           />
         }
       />
-
-      <section className="exp-section exp-actions">
-        <EditButton
-          label="Edit action buttons"
-          className="edit-btn--actions"
-          onClick={() => setEditSection('actions')}
-        />
-        <button type="button" className="exp-book" onClick={handleBook}>
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="3" y="5" width="18" height="16" rx="2" />
-            <path d="M16 3v4M8 3v4M3 11h18" />
-          </svg>
-          Book Appointment
-        </button>
-
-        {whatsapp !== null && (
-          <button
-            type="button"
-            className="exp-message"
-            onClick={() => openExternal(whatsapp)}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
-            </svg>
-            Message on WhatsApp
-          </button>
-        )}
-      </section>
 
       <section className="exp-section">
         <div className="exp-reviews__header">

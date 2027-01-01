@@ -9,6 +9,9 @@ interface PromoCodeFormProps {
   onChange: (patch: Partial<PromoCodeFormData>) => void;
   onSubmit: (e: FormEvent) => void;
   onCancel: () => void;
+  /** Fix 176: only for FIRST-ORDER: its smallest order. Its name is fixed,
+   *  because checkout looks for it. */
+  firstOrderMin?: { value: string; onChange: (value: string) => void };
 }
 
 export function PromoCodeForm({
@@ -18,13 +21,15 @@ export function PromoCodeForm({
   onChange,
   onSubmit,
   onCancel,
+  firstOrderMin,
 }: PromoCodeFormProps) {
   const discountAmount = Number.parseFloat(form.discount_amount);
   const isValid =
     form.code.trim() !== '' &&
     Number.isFinite(discountAmount) &&
     discountAmount > 0 &&
-    (form.discount_type !== 'percent' || discountAmount <= 100);
+    (form.discount_type !== 'percent' || discountAmount <= 100) &&
+    (firstOrderMin === undefined || /^[1-9]\d{0,6}$/.test(firstOrderMin.value.trim()));
 
   return (
     <form onSubmit={onSubmit} className="form review-admin__form" noValidate>
@@ -41,9 +46,29 @@ export function PromoCodeForm({
           placeholder="WELCOME10"
           value={form.code}
           onChange={(e) => onChange({ code: e.target.value.toUpperCase() })}
+          readOnly={firstOrderMin !== undefined}
           required
         />
       </div>
+
+      {firstOrderMin !== undefined && (
+        <div className="form-field">
+          <label className="form-label" htmlFor="promo-first-min">
+            Smallest order <span className="form-required" aria-hidden="true">*</span>
+          </label>
+          <MoneyInput
+            id="promo-first-min"
+            min="1"
+            step="1"
+            inputMode="numeric"
+            value={firstOrderMin.value}
+            onChange={(e) => firstOrderMin.onChange(e.target.value)}
+          />
+          <p className="form-helper">
+            It comes off by itself on a customer&apos;s first order of this much or more. That order gets no advance payment discount.
+          </p>
+        </div>
+      )}
 
       <div className="form-row">
         <div className="form-field">

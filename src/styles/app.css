@@ -4272,137 +4272,29 @@ html[data-input='keyboard'] .focus-host :focus-visible {
    Expert profile page — /contact (Session 3)
    ============================================================ */
 
-/* Mode-specific values live as tokens on the page root so every rule below
-   reads one name and both themes stay correct. */
+/* Fix 176: every colour comes from the site's own tokens, so both themes
+   follow by themselves (cream / warm charcoal). */
 .expert-page {
-  --exp-bg: #F8F7F5;
-  --exp-glass-bg: rgba(0, 0, 0, 0.1);
-  --exp-glass-border: rgba(255, 255, 255, 0.08);
+  --exp-bg: var(--color-bg);
+  --exp-glass-bg: rgba(0, 0, 0, 0.28);
+  --exp-glass-border: rgba(255, 255, 255, 0.12);
   --exp-glass-fg: #FFFFFF;
-  --exp-header-bg: rgba(248, 247, 245, 0.88);
-  --exp-header-border: rgba(0, 0, 0, 0.06);
+  --exp-header-bg: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  --exp-header-border: var(--color-border);
   --exp-hero-scrim:
-    linear-gradient(to top, #F8F7F5 0%, rgba(248, 247, 245, 0.85) 30%,
-      rgba(248, 247, 245, 0.1) 60%, transparent 100%),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.25) 0%, transparent 25%);
-  --exp-pill-bg: rgba(255, 255, 255, 0.75);
-  --exp-pill-border: rgba(0, 0, 0, 0.1);
-  --exp-pill-icon: #555555;
-  --exp-pill-text: #333333;
-  --exp-name: #111111;
-  --exp-subtitle: rgba(0, 0, 0, 0.5);
-  --exp-hairline: rgba(0, 0, 0, 0.06);
-  --exp-reply-text: #AAAAAA;
-  --exp-card-bg: #FFFFFF;
-  --exp-card-border: rgba(0, 0, 0, 0.07);
-  --exp-card-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-  --exp-stat-value: #111111;
-  --exp-stat-label: #AAAAAA;
-  --exp-label: #AAAAAA;
-  --exp-body: #666666;
-  --exp-social-border: rgba(0, 0, 0, 0.07);
-  --exp-social-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-  --exp-icon-box: #F4F4F4;
-  --exp-icon-fg: rgba(80, 80, 80, 0.8);
-  --exp-social-name: #222222;
-  --exp-sub: #AAAAAA;
-  --exp-msg-border: rgba(0, 0, 0, 0.08);
-  --exp-msg-fg: #555555;
-  --exp-review-border: rgba(0, 0, 0, 0.06);
-  --exp-review-shadow: 0 1px 6px rgba(0, 0, 0, 0.04);
-  --exp-avatar-bg: #F0F0F0;
-  --exp-review-name: #222222;
-  --exp-star-off: rgba(0, 0, 0, 0.12);
+    linear-gradient(to top, var(--color-bg) 4%, color-mix(in srgb, var(--color-bg) 82%, transparent) 30%,
+      color-mix(in srgb, var(--color-bg) 8%, transparent) 58%, transparent 100%),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.3) 0%, transparent 24%);
+  --exp-card-bg: var(--color-surface);
+  --exp-card-border: var(--color-border);
+  --exp-muted: var(--color-text-secondary);
+  --exp-text: var(--color-text-primary);
 
   max-width: 480px;
   margin: 0 auto;
   min-height: 100vh;
   background: var(--exp-bg);
   padding-bottom: var(--space-10);
-}
-
-:root[data-theme='dark'] .expert-page {
-  --exp-bg: #080808;
-  --exp-glass-bg: rgba(255, 255, 255, 0.1);
-  --exp-glass-border: rgba(255, 255, 255, 0.08);
-  --exp-glass-fg: #FFFFFF;
-  --exp-header-bg: rgba(8, 8, 8, 0.88);
-  --exp-header-border: rgba(255, 255, 255, 0.05);
-  --exp-hero-scrim:
-    linear-gradient(to top, #080808 0%, rgba(8, 8, 8, 0.8) 35%,
-      rgba(8, 8, 8, 0.08) 65%, transparent 100%),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 25%);
-  --exp-pill-bg: rgba(255, 255, 255, 0.08);
-  --exp-pill-border: rgba(255, 255, 255, 0.1);
-  --exp-pill-icon: rgba(255, 255, 255, 0.6);
-  --exp-pill-text: rgba(255, 255, 255, 0.6);
-  --exp-name: #FFFFFF;
-  --exp-subtitle: rgba(255, 255, 255, 0.4);
-  --exp-hairline: rgba(255, 255, 255, 0.04);
-  --exp-reply-text: rgba(255, 255, 255, 0.28);
-  --exp-card-bg: rgba(255, 255, 255, 0.03);
-  --exp-card-border: rgba(255, 255, 255, 0.05);
-  --exp-card-shadow: none;
-  --exp-stat-value: #F0F0F0;
-  --exp-stat-label: rgba(255, 255, 255, 0.22);
-  --exp-label: rgba(255, 255, 255, 0.2);
-  --exp-body: rgba(255, 255, 255, 0.45);
-  --exp-social-border: rgba(255, 255, 255, 0.06);
-  --exp-social-shadow: none;
-  --exp-icon-box: rgba(255, 255, 255, 0.06);
-  --exp-icon-fg: rgba(255, 255, 255, 0.65);
-  --exp-social-name: rgba(255, 255, 255, 0.7);
-  --exp-sub: rgba(255, 255, 255, 0.22);
-  --exp-msg-border: rgba(255, 255, 255, 0.07);
-  --exp-msg-fg: rgba(255, 255, 255, 0.6);
-  --exp-review-border: rgba(255, 255, 255, 0.06);
-  --exp-review-shadow: none;
-  --exp-avatar-bg: rgba(255, 255, 255, 0.08);
-  --exp-review-name: rgba(255, 255, 255, 0.7);
-  --exp-star-off: rgba(255, 255, 255, 0.14);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .expert-page {
-    --exp-bg: #080808;
-    --exp-glass-bg: rgba(255, 255, 255, 0.1);
-    --exp-glass-border: rgba(255, 255, 255, 0.08);
-    --exp-glass-fg: #FFFFFF;
-    --exp-header-bg: rgba(8, 8, 8, 0.88);
-    --exp-header-border: rgba(255, 255, 255, 0.05);
-    --exp-hero-scrim:
-      linear-gradient(to top, #080808 0%, rgba(8, 8, 8, 0.8) 35%,
-        rgba(8, 8, 8, 0.08) 65%, transparent 100%),
-      linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, transparent 25%);
-    --exp-pill-bg: rgba(255, 255, 255, 0.08);
-    --exp-pill-border: rgba(255, 255, 255, 0.1);
-    --exp-pill-icon: rgba(255, 255, 255, 0.6);
-    --exp-pill-text: rgba(255, 255, 255, 0.6);
-    --exp-name: #FFFFFF;
-    --exp-subtitle: rgba(255, 255, 255, 0.4);
-    --exp-hairline: rgba(255, 255, 255, 0.04);
-    --exp-reply-text: rgba(255, 255, 255, 0.28);
-    --exp-card-bg: rgba(255, 255, 255, 0.03);
-    --exp-card-border: rgba(255, 255, 255, 0.05);
-    --exp-card-shadow: none;
-    --exp-stat-value: #F0F0F0;
-    --exp-stat-label: rgba(255, 255, 255, 0.22);
-    --exp-label: rgba(255, 255, 255, 0.2);
-    --exp-body: rgba(255, 255, 255, 0.45);
-    --exp-social-border: rgba(255, 255, 255, 0.06);
-    --exp-social-shadow: none;
-    --exp-icon-box: rgba(255, 255, 255, 0.06);
-    --exp-icon-fg: rgba(255, 255, 255, 0.65);
-    --exp-social-name: rgba(255, 255, 255, 0.7);
-    --exp-sub: rgba(255, 255, 255, 0.22);
-    --exp-msg-border: rgba(255, 255, 255, 0.07);
-    --exp-msg-fg: rgba(255, 255, 255, 0.6);
-    --exp-review-border: rgba(255, 255, 255, 0.06);
-    --exp-review-shadow: none;
-    --exp-avatar-bg: rgba(255, 255, 255, 0.08);
-    --exp-review-name: rgba(255, 255, 255, 0.7);
-    --exp-star-off: rgba(255, 255, 255, 0.14);
-  }
 }
 
 /* ---------- Collapsing header ---------- */
@@ -4481,7 +4373,7 @@ html[data-input='keyboard'] .focus-host :focus-visible {
   overflow: hidden;
   flex-shrink: 0;
   border: 1.5px solid rgba(128, 128, 128, 0.2);
-  background: var(--exp-avatar-bg);
+  background: var(--exp-bg);
   color: var(--color-text-muted);
 }
 
@@ -4510,7 +4402,7 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 .exp-hero {
   position: relative;
   width: 100%;
-  height: 460px;
+  height: 480px;
   /* Slides up behind the transparent header. */
   margin-top: -54px;
   overflow: hidden;
@@ -4548,24 +4440,30 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-pill {
-  position: absolute;
-  bottom: 116px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: 20px;
-  background: var(--exp-pill-bg);
-  border: 1px solid var(--exp-pill-border);
-  color: var(--exp-pill-text);
-  font-size: 10px;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+  border: 1px solid var(--exp-card-border);
+  color: var(--exp-text);
+  font-size: 12.5px;
   font-weight: 600;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
 
-.exp-pill--location { left: 18px; }
-.exp-pill--follow   { right: 18px; }
+/* Fix 176: where he is and Follow share one line above the name. */
+.exp-hero__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.exp-pill--follow { margin-left: auto; }
 
 .exp-pill--follow:active {
   transform: scale(0.96);
@@ -4573,32 +4471,32 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 
 /* Stroke follows the mode — white would vanish on light frosted glass. */
 .exp-pill__icon {
-  width: 11px;
-  height: 11px;
-  stroke: var(--exp-pill-icon);
+  width: 14px;
+  height: 14px;
+  stroke: var(--exp-text);
   flex-shrink: 0;
 }
 
 .exp-hero__name-block {
   position: absolute;
-  bottom: 22px;
-  left: 18px;
-  right: 18px;
+  bottom: 10px;
+  left: 16px;
+  right: 16px;
 }
 
 .exp-hero__name {
-  font-size: 40px;
-  font-weight: 900;
+  font-size: clamp(31px, 10vw, 40px);
+  font-weight: 800;
   letter-spacing: -1.5px;
-  line-height: 0.95;
-  color: var(--exp-name);
+  line-height: 1.02;
+  color: var(--exp-text);
 }
 
 .exp-hero__subtitle {
-  margin-top: 6px;
-  font-size: 13px;
+  margin-top: 9px;
+  font-size: 15px;
   font-weight: 500;
-  color: var(--exp-subtitle);
+  color: var(--exp-muted);
 }
 
 /* ---------- Reply status ---------- */
@@ -4607,8 +4505,7 @@ html[data-input='keyboard'] .focus-host :focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 18px 14px;
-  border-bottom: 1px solid var(--exp-hairline);
+  padding: 8px 16px 0;
 }
 
 .exp-reply__dot {
@@ -4633,8 +4530,8 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-reply__text {
-  font-size: 11px;
-  color: var(--exp-reply-text);
+  font-size: 13px;
+  color: var(--exp-muted);
 }
 
 /* ---------- Stats ---------- */
@@ -4645,10 +4542,9 @@ html[data-input='keyboard'] .focus-host :focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   grid-auto-flow: column;
   margin: 18px 16px 0;
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--exp-card-bg);
   border: 1px solid var(--exp-card-border);
-  box-shadow: var(--exp-card-shadow);
   overflow: hidden;
 }
 
@@ -4667,19 +4563,17 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 
 .exp-stat__value {
   font-size: 22px;
-  font-weight: 900;
-  color: var(--exp-stat-value);
+  font-weight: 800;
+  color: var(--exp-text);
   line-height: 1;
   /* Digits keep a fixed width so the count-up doesn't jitter. */
   font-variant-numeric: tabular-nums;
 }
 
 .exp-stat__label {
-  font-size: 8.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--exp-stat-label);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--exp-muted);
   text-align: center;
 }
 
@@ -4690,11 +4584,10 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-label {
-  font-size: 9.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: var(--exp-label);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--exp-text);
   margin-bottom: 10px;
 }
 
@@ -4718,9 +4611,9 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-bio {
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--exp-body);
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: var(--exp-text);
   /* Keeps the paragraph breaks the admin typed. */
   white-space: pre-line;
 }
@@ -4737,11 +4630,10 @@ html[data-input='keyboard'] .focus-host :focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 13px 14px;
-  border-radius: 14px;
+  padding: 11px 12px;
+  border-radius: 18px;
   background: var(--exp-card-bg);
-  border: 1px solid var(--exp-social-border);
-  box-shadow: var(--exp-social-shadow);
+  border: 1px solid var(--exp-card-border);
   text-align: left;
   min-width: 0;
   transition: transform var(--transition-fast);
@@ -4755,11 +4647,11 @@ html[data-input='keyboard'] .focus-host :focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--exp-icon-box);
-  color: var(--exp-icon-fg);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--exp-bg);
+  color: var(--exp-text);
   flex-shrink: 0;
 }
 
@@ -4776,14 +4668,14 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-social__name {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
-  color: var(--exp-social-name);
+  color: var(--exp-text);
 }
 
 .exp-social__sub {
-  font-size: 10px;
-  color: var(--exp-sub);
+  font-size: 12px;
+  color: var(--exp-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4794,60 +4686,46 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 .exp-actions {
   position: relative;
   display: flex;
-  flex-direction: column;
   gap: 10px;
+  margin-top: 16px;
 }
 
+/* Fix 176: right under the name; the one orange thing on the page. */
 .exp-book {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
-  width: 100%;
+  flex: 1;
   height: 54px;
-  border-radius: 15px;
-  background: linear-gradient(135deg, #FF7A45, #FF5220);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 800;
-  animation: expBookGlow 3s ease-in-out infinite;
+  border-radius: 99px;
+  background: #FF7A45;
+  color: #1c1a17;
+  font-size: 16.5px;
+  font-weight: 700;
+  text-decoration: none;
 }
 
 .exp-book svg {
-  width: 18px;
-  height: 18px;
-}
-
-@keyframes expBookGlow {
-  0%, 100% { box-shadow: 0 0 26px rgba(255, 100, 45, 0.3); }
-  50%      { box-shadow: 0 0 50px rgba(255, 100, 45, 0.55); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .exp-book {
-    animation: none;
-    box-shadow: 0 0 26px rgba(255, 100, 45, 0.3);
-  }
+  width: 20px;
+  height: 20px;
 }
 
 .exp-message {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  height: 48px;
-  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
   background: var(--exp-card-bg);
-  border: 1px solid var(--exp-msg-border);
-  color: var(--exp-msg-fg);
-  font-size: 12.5px;
-  font-weight: 700;
+  border: 1px solid var(--exp-card-border);
+  color: var(--exp-text);
 }
 
 .exp-message svg {
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
 }
 
 /* ---------- Stars ---------- */
@@ -4860,7 +4738,7 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-stars__star {
-  color: var(--exp-star-off);
+  color: var(--color-border-strong);
 }
 
 .exp-stars__star--on {
@@ -4878,8 +4756,9 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-reviews__title {
-  font-size: 13px;
+  font-size: 18px;
   font-weight: 800;
+  letter-spacing: -0.02em;
   color: var(--color-text-primary);
 }
 
@@ -4890,14 +4769,14 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-reviews__average {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
-  color: var(--exp-social-name);
+  color: var(--exp-text);
 }
 
 .exp-reviews__empty {
-  font-size: 12.5px;
-  color: var(--exp-sub);
+  font-size: 14px;
+  color: var(--exp-muted);
 }
 
 .exp-reviews__list {
@@ -4907,11 +4786,10 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-review {
-  padding: 14px;
-  border-radius: 16px;
+  padding: 16px;
+  border-radius: 20px;
   background: var(--exp-card-bg);
-  border: 1px solid var(--exp-review-border);
-  box-shadow: var(--exp-review-shadow);
+  border: 1px solid var(--exp-card-border);
   /* Newly revealed reviews ease in rather than snapping into place. */
   animation: expReviewIn 260ms ease-out;
 }
@@ -4943,8 +4821,8 @@ html[data-input='keyboard'] .focus-host :focus-visible {
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
-  background: var(--exp-avatar-bg);
-  color: var(--exp-review-name);
+  background: var(--exp-bg);
+  color: var(--exp-text);
   font-size: 14px;
   font-weight: 800;
 }
@@ -4964,16 +4842,16 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-review__name {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
-  color: var(--exp-review-name);
+  color: var(--exp-text);
 }
 
 .exp-review__location {
   display: flex;
   align-items: center;
-  font-size: 10px;
-  color: var(--exp-sub);
+  font-size: 12px;
+  color: var(--exp-muted);
 }
 
 /* flag-icons renders a real SVG flag, not an emoji. */
@@ -4987,21 +4865,20 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-review__quote {
-  font-size: 13px;
-  font-style: italic;
-  line-height: 1.65;
-  color: var(--exp-body);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--exp-text);
 }
 
 .exp-reviews__expand {
   width: 100%;
   margin-top: 10px;
-  padding: 11px;
-  border-radius: 12px;
+  padding: 13px;
+  border-radius: 99px;
   background: transparent;
-  border: 1px solid var(--exp-review-border);
-  color: var(--exp-msg-fg);
-  font-size: 11.5px;
+  border: 1px solid var(--exp-card-border);
+  color: var(--exp-text);
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -5013,11 +4890,10 @@ html[data-input='keyboard'] .focus-host :focus-visible {
   gap: 11px;
   width: 100%;
   margin-top: 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
+  padding: 13px 14px;
+  border-radius: 20px;
   background: var(--exp-card-bg);
-  border: 1px solid var(--exp-social-border);
-  box-shadow: var(--exp-social-shadow);
+  border: 1px solid var(--exp-card-border);
   text-align: left;
 }
 
@@ -5025,9 +4901,9 @@ html[data-input='keyboard'] .focus-host :focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
   background: var(--color-bg-tertiary);
   border: 1px solid var(--color-border);
   color: var(--color-text-primary);
@@ -5048,14 +4924,14 @@ html[data-input='keyboard'] .focus-host :focus-visible {
 }
 
 .exp-share-experience__title {
-  font-size: 12.5px;
+  font-size: 14.5px;
   font-weight: 700;
-  color: var(--exp-social-name);
+  color: var(--exp-text);
 }
 
 .exp-share-experience__sub {
-  font-size: 10px;
-  color: var(--exp-sub);
+  font-size: 12.5px;
+  color: var(--exp-muted);
 }
 
 .exp-share-experience__arrow {
@@ -5640,8 +5516,8 @@ html.vt-fade::view-transition-new(root) {
 }
 
 .edit-btn--actions {
-  top: -46px;
-  right: 10px;
+  top: -40px;
+  right: 0;
 }
 
 .hero-banner--empty {

@@ -1,0 +1,114 @@
+FIX 176 - THE ORB BOOKS THE CONSULTATION, NEW HOME CARD, TIDIER PROFILE, ONE DISCOUNT ON THE FIRST ORDER
+Version 1.176.0 - branch feature/fix-176-orb-booking
+
+1. WHAT I DID
+----------------------------------------------------------------
+I put the code from the Fix 176 prompt in place exactly as written. A script copied it out of the prompt and nothing was typed by hand. The 15 new files were written and the changes to the existing files went in cleanly on top of main (which has Fix 175, 1.175.0), with no hand fixing needed. Version set to 1.176.0.
+
+Home. The "Talk with Naeem" card is now one dark card, "Who is behind NAEEM'S?", with your photo. Tapping anywhere on it opens your profile. There is no booking on Home, as you decided.
+
+Profile (/contact). Same page, tidied: the shop's own colours in light and dark, readable sizes, place and Follow on one line, and "Book Appointment" (the one orange button) with a round WhatsApp button right under your name. Reviews, stats, links and Edit mode are unchanged.
+
+Booking (/book). The button rolls into a ball and becomes the Orb. It says hello, asks the 8 questions one at a time, and explains kindly when a budget or habit will not work (yes goes on, no says goodbye with a way back). At the end it writes the message word by word, and one button copies it and opens WhatsApp. Nothing a customer answers is saved or tracked; it only leaves in the WhatsApp message they send themselves.
+
+Admin -> More -> Banner, Expert page, Texts -> Booking questions. You can add, change, move, switch off or delete questions, choose which answers stop, write the stop screen, the first and last words of the message and the WhatsApp number. Until you save something, the built-in 8 questions are used. The old "Appointment booking URL" field is gone from the forms; its saved value is left alone.
+
+One discount on the first order. When the ৳50 first-order coupon comes off, paying in advance by bKash / Nagad takes nothing more off that order, and the "% OFF" badge is not shown there. Later orders, and first orders that are too small for the coupon, work as before. The smallest amount (৳1,500) can now be changed in Admin -> Promo codes -> FIRST-ORDER -> Edit. This needs the SQL below.
+
+Checks on this PC:
+- npm run build: passed, zero errors.
+- npm run test: all 1546 unit tests passed (129 files). I then put back the sample PDFs/pictures the tests had rewritten under reports/.
+- npx playwright test e2e/fix-176.spec.ts: 3 of 3 passed. The questions are answered inside the test, so nothing was saved or sent.
+- As the prompt said, I did not run verify:quick or the full suite.
+- Migration number 107 was free, so the files are named migration-107-... as planned.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+----------------------------------------------------------------
+Fix 175's SQL (migration-106) must have been run before this. Paste all of it into the Supabase SQL Editor and press Run. The last line must say "Fix 176: one discount on the first order, ready". It is safe to run twice. (Undo, only if ever needed: supabase/migration-107-fix176-one-first-discount-undo.sql.)
+
+-- Fix 176: the first order has ONE discount. When the first-order coupon
+-- (FIRST-ORDER, Fix 175) comes off, paying in advance by bKash / Nagad adds
+-- nothing more. Every other order keeps the advance discount as before.
+-- The smallest order for the coupon can now be changed in Admin → Promo
+-- codes → FIRST-ORDER → Edit (setting first_order_min; missing = 1500).
+--
+-- Needs Fix 175's SQL (migration-106) first. It replaces first_order_rule and
+-- adds one condition to place_order_core. No saved order, price, stock or
+-- payment is changed.
+-- Safe to run more than once. All or nothing.
+-- Undo: migration-107-fix176-one-first-discount-undo.sql.
+
+BEGIN;
+
+DO $$
+BEGIN
+  IF to_regprocedure('public.first_order_rule()') IS NULL THEN
+    RAISE EXCEPTION 'Run the Fix 175 SQL first, then this one.';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.first_order_rule(OUT code text, OUT min_total numeric, OUT days integer)
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  SELECT 'FIRST-ORDER'::text,
+         COALESCE((SELECT CASE WHEN trim(s.value) ~ '^[0-9]{1,7}$' AND trim(s.value)::numeric > 0 THEN trim(s.value)::numeric END
+                   FROM app_settings s WHERE s.key = 'first_order_min'), 1500::numeric),
+         7
+$$;
+REVOKE ALL ON FUNCTION public.first_order_rule() FROM PUBLIC, anon, authenticated;
+
+-- place_order_core is changed in place, not pasted whole: Fix 170 changed the
+-- live one in place too (orders without login), and that must stay.
+DO $patch$
+DECLARE
+  v_def  text := replace(pg_get_functiondef('public.place_order_core(jsonb, text, text, text, text, text, text, text, text, text, text, text, text, numeric)'::regprocedure), chr(13), '');
+  v_from text := $from$  IF v_method IN ('bkash', 'nagad') AND v_left >= 1000 THEN$from$;
+  v_to   text := $to$  -- Fix 176: an order with the first-order coupon has that one discount only.
+  IF v_method IN ('bkash', 'nagad') AND v_left >= 1000
+     AND upper(trim(COALESCE(p_promo_code, ''))) <> (SELECT r.code FROM first_order_rule() r) THEN$to$;
+BEGIN
+  IF position('Fix 176: an order with' IN v_def) > 0 THEN
+    RETURN;
+  END IF;
+  IF (length(v_def) - length(replace(v_def, v_from, ''))) <> length(v_from) THEN
+    RAISE EXCEPTION 'place_order_core is not as expected. Nothing was changed: send this message to Claude.';
+  END IF;
+  EXECUTE replace(v_def, v_from, v_to);
+END;
+$patch$;
+
+COMMIT;
+
+NOTIFY pgrst, 'reload schema';
+
+SELECT 'Fix 176: one discount on the first order, ready' AS result;
+
+3. WHAT I COULD NOT FINISH
+----------------------------------------------------------------
+Nothing in the task was left undone. Not checked (cannot be from this PC): a real phone, the real sound from a phone speaker, the live database after the SQL, and real WhatsApp. That is what steps 3 and 4 below are for.
+
+4. WHAT I FOUND ALONG THE WAY
+----------------------------------------------------------------
+- The SQL changes place_order_core by finding one exact line in the live version. If the live function was ever edited by hand so that line differs, the SQL stops with "place_order_core is not as expected. Nothing was changed" - nothing breaks, but send me that message.
+- public/sitemap.xml had an old, unrelated change on this PC (new dates from an earlier build). I left it out of the commit.
+
+5. DESIGN DECISIONS
+----------------------------------------------------------------
+None of my own: the design, words, pauses and sounds were approved by you on the demo and used exactly as written.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+----------------------------------------------------------------
+- Booking count (small). Because nothing is tracked, you cannot see how many people start the Orb, where they stop, or how many reach WhatsApp. A simple anonymous count per step (no answers, just "reached question 3") would show which question loses people. Only if you are comfortable with it.
+- Real-phone sound check (small). Phone speakers and silent mode differ a lot; a quick check on a cheap Android and an iPhone would confirm the five sounds are not too loud or too quiet.
+
+WHAT NAEEM MUST DO
+----------------------------------------------------------------
+1. Run the SQL of section 2 in Supabase, then merge the pull request and wait for Vercel.
+2. Admin -> More -> Banner, Expert page, Texts -> Expert page -> Title: write "Certified Dermocosmetic Consultant" and save.
+3. On a phone with the media volume up: Home -> the dark card -> Book Appointment -> answer everything -> the last button. WhatsApp must open with the message written. Use a second phone for this: your own number opens a chat with yourself.
+4. Once more, answering "৳2,500-এর কম": the Orb explains; try both buttons.
+5. Look at Admin -> More -> Banner, Expert page, Texts -> Booking questions. Nothing has to be changed there.
+6. Admin -> Promo codes -> FIRST-ORDER -> Edit: "Smallest order" shows 1500. Change it only if you want another amount. If you had switched the code off, switch it on again.

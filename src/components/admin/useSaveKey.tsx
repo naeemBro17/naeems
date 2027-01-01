@@ -16,7 +16,9 @@ export type PanelSettingKey =
   | 'routine_rules'
   | 'routine_fallback'
   | 'routine_questions'
-  | 'concern_list';
+  | 'concern_list'
+  | 'booking_form'
+  | 'first_order_min';
 
 /** Saves one app_settings row, reloads the shop's settings, says so. */
 export function useSaveKey() {

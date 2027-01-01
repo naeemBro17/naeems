@@ -51,6 +51,7 @@ function routePage<M>(load: () => Promise<M>, pick: (module: M) => ComponentType
 export const SearchPage = routePage(() => import('../pages/SearchPage'), (m) => m.SearchPage);
 export const ProductDetailPage = routePage(() => import('../pages/ProductDetailPage'), (m) => m.ProductDetailPage);
 export const ContactExpertPage = routePage(() => import('../pages/ContactExpertPage'), (m) => m.ContactExpertPage);
+export const BookingPage = routePage(() => import('../pages/BookingPage'), (m) => m.BookingPage);
 export const BrandsPage = routePage(() => import('../pages/BrandsPage'), (m) => m.BrandsPage);
 export const BrandPage = routePage(() => import('../pages/BrandPage'), (m) => m.BrandPage);
 export const CartPage = routePage(() => import('../features/checkout/CartPage'), (m) => m.CartPage);
@@ -92,6 +93,7 @@ export function pageForPath(pathname: string): RoutePage | null {
   const exact: Record<string, RoutePage> = {
     '/search': SearchPage,
     '/contact': ContactExpertPage,
+    '/book': BookingPage,
     '/brands': BrandsPage,
     '/cart': CartPage,
     '/checkout/delivery': DeliveryDetailsPage,
