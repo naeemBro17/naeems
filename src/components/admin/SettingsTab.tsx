@@ -46,11 +46,6 @@ const PROFILE_FIELDS = [
   { key: 'expert_threads_url', label: 'Threads URL', placeholder: 'https://threads.net/...' },
   { key: 'expert_threads_handle', label: 'Threads Handle', placeholder: '@naeem.skin' },
   { key: 'expert_youtube_url', label: 'YouTube URL', placeholder: 'https://youtube.com/@...' },
-  {
-    key: 'expert_appointment_url',
-    label: 'Appointment Booking URL',
-    placeholder: 'https://calendly.com/...',
-  },
   { key: 'expert_stat_1_value', label: 'Stat 1 Value', placeholder: '500+' },
   { key: 'expert_stat_1_label', label: 'Stat 1 Label', placeholder: 'Happy Clients' },
   { key: 'expert_stat_2_value', label: 'Stat 2 Value', placeholder: '5+' },

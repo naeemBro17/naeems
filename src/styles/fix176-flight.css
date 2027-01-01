@@ -1,0 +1,7 @@
+/* Fix 176: the ball between "Book Appointment" and the Orb (lib/orbFlight.ts). */
+.orb-flight { position: fixed; left: 0; top: 0; z-index: 90; width: 54px; height: 54px; pointer-events: none; will-change: transform; }
+.orb-flight span { position: absolute; left: 0; top: 0; }
+.orb-flight__cap { width: 54px; height: 54px; border-radius: 50%; background: #FF7A45; }
+.orb-flight .orb-flight__bar { left: 27px; height: 54px; background: #FF7A45; transform-origin: left; }
+.orb-flight .orb-flight__glow { left: -43px; top: -43px; width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 150, 90, 0.6), transparent 68%); opacity: 0; }
+.orb-flight__shine { width: 54px; height: 54px; border-radius: 50%; opacity: 0; background: radial-gradient(circle at 35% 30%, #ffc2a8, #ff7a45 55%, #e5602c); }

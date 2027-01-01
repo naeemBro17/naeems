@@ -294,6 +294,11 @@ export interface AppSettings {
   home_concerns?: string | null;
   home_combo_codes?: string | null;
   home_videos?: string | null;
+  /** Fix 176: the Orb booking's questions (JSON, lib/bookingQuestions.ts);
+   *  missing = the default eight. */
+  booking_form?: string | null;
+  /** Fix 176: the smallest order the first-order coupon works on (taka). */
+  first_order_min?: string | null;
   /** Batch 72: concerns, "Complete your routine" rules, its fallback switch
    *  and the side cart questions (all optional, JSON text, read like
    *  home_concerns). See lib/concerns.ts and lib/routine.ts. */

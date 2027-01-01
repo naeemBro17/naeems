@@ -144,7 +144,7 @@ export function CartFreeDeliveryCard() {
  *  the sign-in screen): the bar sat on top of the slide button. */
 export function showsFreeDeliveryBar(pathname: string, signedOut = false): boolean {
   if (signedOut && /^\/account\/?$/.test(pathname)) return false;
-  return !/^\/(cart|checkout|admin|admin-access|wholesaler-access)(\/|$)/.test(pathname);
+  return !/^\/(cart|checkout|book|admin|admin-access|wholesaler-access)(\/|$)/.test(pathname);
 }
 
 /** A sheet, dialog or the side cart is open (they lock the page scroll). */

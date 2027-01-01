@@ -1,0 +1,15 @@
+/* Fix 176: Home, "Who is behind NAEEM'S?". Dark in both themes on purpose:
+   the photo runs into its own background. The photo is cropped exactly like
+   the top of the profile page's photo, so any new photo still fits. */
+.hm-who { position: relative; display: block; height: 116px; margin-top: 26px; border-radius: 24px; overflow: hidden; background: #1d211c; color: #fff; text-decoration: none; transition: transform 0.15s; }
+.hm-who:active { transform: scale(0.985); }
+.hm-who::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); pointer-events: none; }
+.hm-who img { position: absolute; right: -22px; top: -4px; width: 270px; max-width: none; height: 318px; object-fit: cover; object-position: center top; }
+.hm-who > i { position: absolute; inset: 0; background: linear-gradient(90deg, #1d211c 0, #1d211c calc(100% - 242px), rgba(29, 33, 28, 0.7) calc(100% - 184px), transparent calc(100% - 120px)); }
+.hm-who h2 { position: absolute; left: 18px; top: 50%; margin: 0; transform: translateY(-50%); font-size: clamp(19px, 5.9vw, 23px); font-weight: 800; line-height: 1.12; letter-spacing: -0.03em; white-space: nowrap; color: #fff; }
+.hm-who__go { position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #FBF8F0; color: #1f1c18; }
+.hm-who__go svg { width: 18px; height: 18px; }
+
+/* The card's photo grows into the profile's (lib/expertMorph.ts). */
+::view-transition-group(expert-face) { animation-duration: 0.52s; animation-timing-function: cubic-bezier(0.25, 0.9, 0.25, 1); }
+::view-transition-old(expert-face), ::view-transition-new(expert-face) { width: 100%; height: 100%; object-fit: cover; object-position: 60% 20%; overflow: clip; }

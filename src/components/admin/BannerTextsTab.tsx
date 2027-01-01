@@ -4,6 +4,7 @@ import { TextsPanel } from './SettingsExtraPanels';
 import { SubPages, type SubPage } from './ui/SubPages';
 import { AccountIntroPicturePanel } from './AccountIntroPicturePanel';
 import { BestCombosPanel, ConcernsPanel, ShowOnHomePanel, SkinTipsPanel, VideosPanel } from './HomePagePanels';
+import { BookingQuestionsPanel } from './BookingQuestionsPanel';
 import { MySkinConcernsPanel, RoutinePanel } from './RoutinePanel';
 
 /**
@@ -15,6 +16,8 @@ export function BannerTextsTab() {
   const pages: SubPage[] = [
     { id: 'banner', group: 'HOME PAGE', label: 'Banner slides', icon: 'bento', render: () => <BannersPanel /> },
     { id: 'expert', group: 'HOME PAGE', label: 'Expert page (Talk to an Expert)', icon: 'profile', render: () => <ExpertSettingsPanel /> },
+    // Fix 176: what the Orb asks on /book.
+    { id: 'booking', group: 'HOME PAGE', label: 'Booking questions', icon: 'profile', render: () => <BookingQuestionsPanel /> },
     // Batch 71: the new Home's own content.
     { id: 'home-tips', group: 'HOME PAGE', label: 'Skin tips', icon: 'design', render: () => <SkinTipsPanel /> },
     { id: 'home-show', group: 'HOME PAGE', label: 'Show on Home', icon: 'design', render: () => <ShowOnHomePanel /> },

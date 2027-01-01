@@ -123,11 +123,9 @@ test('Home: the sections in order; the three optional rows hidden by default', a
     last = y;
   }
   expect(await top(page.locator('.site-footer'))).toBeGreaterThan(last);
-  await expect(page.getByTestId('home-expert')).toContainText('Skincare expert');
-  await expect(page.getByTestId('home-expert')).toContainText('Talk with Naeem');
-  await expect(page.getByTestId('home-expert')).toContainText('Not sure what suits your skin? Ask me.');
-  await expect(page.getByTestId('home-expert').getByText('Message')).toBeVisible();
-  await expect(page.getByTestId('home-expert').getByText('Book a session')).toBeVisible();
+  // Fix 176: one question, the whole card opens the profile, no booking here.
+  await expect(page.getByTestId('home-expert')).toContainText('Who is behind');
+  await expect(page.getByTestId('home-expert')).toHaveAttribute('href', '/contact');
 });
 
 test('Home: with the rows on, skin types, concerns, combos and videos sit in their places', async ({ page }) => {

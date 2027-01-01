@@ -28,7 +28,7 @@ const SHOW_AFTER_MS = 1200;
 /** Still here this long after the button: that browser did not open. */
 const DID_NOT_OPEN_MS = 1600;
 /** Pages the invitation never opens on by itself. */
-const NOT_HERE = /^\/(admin|balance|checkout|wholesaler)/;
+const NOT_HERE = /^\/(admin|balance|book|checkout|wholesaler)/;
 
 async function copyText(text: string): Promise<boolean> {
   try {

@@ -73,13 +73,8 @@ const SECTIONS: Record<ExpertEditSection, { title: string; fields: FieldSpec[] }
     ],
   },
   actions: {
-    title: 'Action Buttons',
+    title: 'WhatsApp button',
     fields: [
-      {
-        key: 'expert_appointment_url',
-        label: 'Appointment booking URL',
-        placeholder: 'https://calendly.com/…',
-      },
       {
         key: 'expert_whatsapp_url',
         label: 'WhatsApp (link or phone number)',

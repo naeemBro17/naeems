@@ -280,6 +280,9 @@ function rowsToSettings(rows: { key: string; value: string | null }[]): AppSetti
     home_concerns: map.get('home_concerns') ?? '',
     home_combo_codes: map.get('home_combo_codes') ?? '',
     home_videos: map.get('home_videos') ?? '',
+    // Fix 176: the Orb booking's questions (missing = defaults).
+    booking_form: map.get('booking_form') ?? '',
+    first_order_min: map.get('first_order_min') ?? '',
     // Batch 72: concerns and "Complete your routine" (missing = defaults).
     concern_list: map.get('concern_list') ?? '',
     routine_rules: map.get('routine_rules') ?? '',

@@ -1,7 +1,7 @@
 {
   "name": "naeem-price-hub",
   "private": true,
-  "version": "1.175.0",
+  "version": "1.176.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

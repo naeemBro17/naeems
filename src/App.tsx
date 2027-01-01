@@ -36,6 +36,7 @@ import {
   SearchPage,
   ProductDetailPage,
   ContactExpertPage,
+  BookingPage,
   BrandsPage,
   BrandPage,
   CartPage,
@@ -72,6 +73,7 @@ import './styles/batch78.css';
 import './styles/fix167-shop.css';
 import './styles/fix174.css';
 import './styles/fix174-home.css';
+import './styles/fix176.css';
 
 // Admin panel (product editor, CSV import, image editors, banner/bento
 // editors, etc.) is the single biggest chunk of this app's JS — a customer
@@ -195,6 +197,8 @@ export default function App() {
                           {/* Slug-based; the page also resolves a legacy SKU in this slot. */}
                           <Route path="/product/:slug" element={<ProductDetailPage />} />
                           <Route path="/contact" element={<ContactExpertPage />} />
+                          {/* Fix 176: the Orb asks, writes, opens WhatsApp. */}
+                          <Route path="/book" element={<BookingPage />} />
                           {/* Brands — Batch 26. */}
                           <Route path="/brands" element={<BrandsPage />} />
                           <Route path="/brand/:slug" element={<BrandPage />} />

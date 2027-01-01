@@ -161,15 +161,6 @@
 .b71-yt__img i { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: rgba(255, 255, 255, 0.9); display: grid; place-items: center; }
 .b71-yt p { margin: 8px 0 0; font-size: 13px; font-weight: 600; line-height: 1.3; }
 
-.b71-expert { margin-top: 26px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 22px; padding: 16px; display: grid; grid-template-columns: 56px 1fr; gap: 14px; align-items: center; }
-.b71-expert__av { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; background: var(--color-bg-secondary); }
-.b71-expert small { display: block; font-size: 12.5px; color: var(--color-text-muted); }
-.b71-expert b { display: block; font-size: 17px; font-weight: 800; margin-top: 2px; }
-.b71-expert p { margin: 4px 0 0; font-size: 13px; color: var(--color-text-secondary); }
-.b71-expert__btns { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.b71-btn-o { height: 44px; border-radius: 14px; border: 1px solid var(--color-border); background: var(--color-surface); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--color-text-primary); text-decoration: none; }
-.b71-btn-o svg { width: 17px; height: 17px; }
-
 /* ---------- Adapting the existing pieces to the Home ---------- */
 
 /* The tip is a button: its text and line read as blocks. */
@@ -178,11 +169,6 @@
 @media (prefers-reduced-motion: reduce) {
   .b71-tip--swap .b71-tip__txt { animation: none; }
 }
-
-/* The expert card's top part is one link to /contact. */
-.b71-expert__top { grid-column: 1 / -1; display: grid; grid-template-columns: 56px 1fr; gap: 14px; align-items: center; color: var(--color-text-primary); text-decoration: none; }
-.b71-expert__top b { color: var(--color-text-primary); }
-span.b71-expert__av { display: block; }
 
 /* Campaigns: the 20 px card, inside the Home gutter (own colours kept). */
 .b71-camps:empty { display: none; }

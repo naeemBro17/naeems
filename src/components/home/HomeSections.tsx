@@ -3,7 +3,7 @@ import { useAppNavigate } from '../../hooks/useAppNavigate';
 import { useComboLines } from '../../hooks/useComboLines';
 import { comboPath, comboTotals, fetchCombo, type ComboData } from '../../lib/combos';
 import { formatTaka } from '../../lib/format';
-import { openExternal, whatsAppUrl } from '../../lib/expertLinks';
+import { beginExpertMorph } from '../../lib/expertMorph';
 import { youtubeThumbnailUrl } from '../../lib/youtube';
 import { CONCERN_COLOURS, concernTitle, readVideoLink, type HomeConcern, type HomeVideo } from '../../lib/homeContent';
 import type { AppSettings } from '../../types';
@@ -282,67 +282,38 @@ export function Videos({ videos, channelUrl }: { videos: HomeVideo[]; channelUrl
 
 /* ----------------------------------------------------------- expert */
 
-function ChatIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 20.5l1.6-5.4A8.4 8.4 0 1 1 21 11.5z" />
-    </svg>
-  );
-}
-
-function CalendarIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
-      <path d="M3.5 10h17M8 3v4M16 3v4" />
-    </svg>
-  );
-}
-
+/** Fix 176: one card, one question, the whole of it opens the profile
+ *  (booking lives there, never here: Naeem wants people to meet him first). */
 export function ExpertCard({ settings }: { settings: AppSettings }) {
-  const open = useOpen();
+  const navigate = useAppNavigate();
   const [photoFailed, setPhotoFailed] = useState(false);
-  const wa = whatsAppUrl(settings.expert_whatsapp_url);
-  const booking = settings.expert_appointment_url.trim();
   const photo = settings.expert_photo_url.trim();
   return (
-    <section className="b71-expert" aria-label="Talk with Naeem" data-testid="home-expert">
-      <a href="/contact" onClick={open('/contact')} className="b71-expert__top">
-        {photo !== '' && !photoFailed ? (
-          <img className="b71-expert__av" loading="lazy" src={photo} alt="" decoding="async" onError={() => setPhotoFailed(true)} />
-        ) : (
-          <span className="b71-expert__av" aria-hidden="true" />
-        )}
-        <div>
-          <small>Skincare expert</small>
-          <b>Talk with Naeem</b>
-          <p>Not sure what suits your skin? Ask me.</p>
-        </div>
-      </a>
-      <div className="b71-expert__btns">
-        {wa ? (
-          <button type="button" className="b71-btn-o" onClick={() => openExternal(wa)}>
-            <ChatIcon />
-            Message
-          </button>
-        ) : (
-          <a href="/contact" className="b71-btn-o" onClick={open('/contact')}>
-            <ChatIcon />
-            Message
-          </a>
-        )}
-        {booking !== '' ? (
-          <button type="button" className="b71-btn-o" onClick={() => openExternal(booking)}>
-            <CalendarIcon />
-            Book a session
-          </button>
-        ) : (
-          <a href="/contact" className="b71-btn-o" onClick={open('/contact')}>
-            <CalendarIcon />
-            Book a session
-          </a>
-        )}
-      </div>
-    </section>
+    <a
+      href="/contact"
+      className="hm-who"
+      data-testid="home-expert"
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        beginExpertMorph(e.currentTarget);
+        navigate('/contact');
+      }}
+    >
+      {photo !== '' && !photoFailed && (
+        <img loading="lazy" src={photo} alt="" decoding="async" onError={() => setPhotoFailed(true)} />
+      )}
+      <i aria-hidden="true" />
+      <h2>
+        Who is behind
+        <br />
+        NAEEM&apos;S?
+      </h2>
+      <span className="hm-who__go" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
+      </span>
+    </a>
   );
 }

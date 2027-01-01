@@ -9,6 +9,14 @@ import { supabase } from './supabase';
  */
 export const FIRST_ORDER_CODE = 'FIRST-ORDER';
 
+/** Fix 176: the smallest order the coupon works on, as saved in Admin →
+ *  Promo codes. Missing or broken = 1500, like first_order_rule(). */
+export const FIRST_ORDER_MIN = 1500;
+export function firstOrderMin(saved: string | null | undefined): number {
+  const text = (saved ?? '').trim();
+  return /^\d{1,7}$/.test(text) && Number(text) > 0 ? Number(text) : FIRST_ORDER_MIN;
+}
+
 export interface FirstOrderOffer {
   amount: number;
   /** The smallest order it works on. */
