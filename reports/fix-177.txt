@@ -1,0 +1,41 @@
+FIX 177 - TRXID CHECK, NO BARS ON BANNERS, THE WHOLE FACE ON THE HOME CARD
+Version 1.177.0 - branch fix/fix-177-trxid-banner
+
+1. WHAT I DID
+
+TrxID at checkout and in My Wallet. When a customer pays in advance, the Transaction ID box now checks that the ID looks like a real one: 10 letters and digits for bKash, 8 for Nagad. Extra bits that come along when copying ("TrxID:", "#", spaces, a dot at the end) are removed by themselves. Anything else, like "abc", a phone number or "AAAAAAAAAA", stops the order with: "This doesn't look like a bKash TrxID. Copy it from your bKash message and paste it here." (Nagad says Nagad.) This only checks how the ID looks. Whether the money really came is still your own check in your app.
+
+The same TrxID twice. On an order waiting for its payment check, your admin order page now shows a red box above "Confirm received" when the same TrxID was already used in another order, another payment, or a My Wallet top-up: "This TrxID was already used in order NM-xxxxx. Check your app before you confirm." An old order whose ID does not look right gets a similar red box. Nothing is blocked: you can still confirm.
+
+Banners. A long banner picture (the old ones, about 1200 x 480) now gets a lower banner of its own shape, so the blurred bars above and below are gone and no words are cut. A picture of the right size (1320 x 860) fills the tall banner as before. The hint in Admin -> Banner now says this.
+
+Home card "Who is behind NAEEM'S?". The photo sits higher, so your whole face shows. The profile page is not changed.
+
+I applied the code exactly as given in the Fix 177 file, set the version to 1.177.0, built the site (passed, zero errors) and ran the Fix 177 unit tests (5 of 5 passed). As the file asked, no browser tests and no full suite were run.
+
+2. SQL NAEEM MUST RUN IN SUPABASE
+
+None needed.
+
+3. WHAT I COULD NOT FINISH
+
+Nothing. e2e/batch-60.spec.ts was changed (its made-up ID had 11 letters, now 10) but, as the file said, it was not run.
+
+4. WHAT I FOUND ALONG THE WAY
+
+- public/sitemap.xml had a change on this computer from before this fix. I left it out of this commit; it is still sitting uncommitted.
+- The TrxID check in the browser can be skipped by someone who knows how to send the order by hand. That is fine because you always check the money in your app before "Confirm received", but the database itself does not check the ID's shape.
+
+5. DESIGN DECISIONS
+
+None of my own: the code and design came in the Fix 177 file and were applied as written.
+
+6. INDUSTRY-LEVEL SUGGESTIONS
+
+- Check the TrxID shape in the database too (small). Today only the website checks it. A check in place_order_core would stop a wrong ID even when someone goes around the website. Business value: fewer fake advance orders to chase.
+- Warn about a reused TrxID at the moment the customer types it (medium). Today only you see the warning. Telling the customer early ("this ID was already used") would stop honest mistakes before the order is placed, but must be built carefully so nobody can use it to look up other people's IDs.
+
+WHAT NAEEM MUST DO
+1. Merge the pull request and wait for Vercel.
+2. Home on your phone: no bars on the banners, your whole face on the dark card.
+3. Checkout with bKash: type "abc" as Transaction ID and tap Place order. It must stop with the message. You do not have to place the order.

@@ -9096,6 +9096,21 @@ html.vt-fade::view-transition-new(root) {
   overflow-wrap: anywhere;
 }
 
+/* Fix 177: a TrxID used before, or one that does not look right. */
+.order-pay__trx-warning {
+  /* Above the button: read before it is tapped. */
+  order: -1;
+  flex-basis: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--color-danger-bg);
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
 .order-pay__pending-tag {
   margin-left: 6px;
   font-size: 11px;

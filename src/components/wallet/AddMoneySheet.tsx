@@ -5,6 +5,7 @@ import { WhatsAppIcon } from '../expert/SocialLinks';
 import { openExternal } from '../../lib/expertLinks';
 import { formatTaka } from '../../lib/format';
 import { takaTight } from '../../lib/advanceDiscount';
+import { TRX_EXAMPLE, cleanTrxId, trxIdProblem } from '../../lib/trxId';
 import {
   STORE_WALLET_CHIPS,
   STORE_WALLET_METHOD_NAMES,
@@ -85,12 +86,13 @@ export function AddMoneySheet({
     const value = Number(amount);
     const next: Errors = {};
     if (!Number.isFinite(value) || value < STORE_WALLET_MIN) next.amount = `Minimum ${takaTight(STORE_WALLET_MIN)}`;
-    if (trx.trim() === '') next.trx = 'Transaction ID is required';
+    const trxProblem = trxIdProblem(method, trx);
+    if (trxProblem !== null) next.trx = trxProblem;
     if (!isValidBangladeshiPhone(sender)) next.sender = 'Enter a valid number';
     setErrors(next);
     if (Object.keys(next).length > 0) return;
     setSaving(true);
-    const answer = await sendStoreWalletRequest({ amount: value, method, trxId: trx.trim(), sender: sender.trim() });
+    const answer = await sendStoreWalletRequest({ amount: value, method, trxId: cleanTrxId(trx), sender: sender.trim() });
     setSaving(false);
     if (!answer.ok) {
       const text = answer.error ?? 'Could not send. Please try again.';
@@ -100,7 +102,7 @@ export function AddMoneySheet({
       else setErrors({ form: text });
       return;
     }
-    setSent({ amount: answer.data?.amount ?? value, method, trx: answer.data?.trxId || trx.trim().toUpperCase() });
+    setSent({ amount: answer.data?.amount ?? value, method, trx: answer.data?.trxId || cleanTrxId(trx) });
     onSent();
   };
 
@@ -236,7 +238,7 @@ export function AddMoneySheet({
               autoComplete="off"
               value={trx}
               onChange={(e) => setTrx(e.target.value.toUpperCase())}
-              placeholder="e.g. 9AK2XYZ1AB"
+              placeholder={`e.g. ${TRX_EXAMPLE[method]}`}
               data-testid="wallet-trx"
             />
           </label>

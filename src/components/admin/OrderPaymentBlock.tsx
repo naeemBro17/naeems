@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { MoneyInput } from '../shared/MoneyInput';
 import { BottomSheet } from '../shared/BottomSheet';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
@@ -28,6 +28,7 @@ import { courierCod } from '../../lib/paymentPlan';
 import type { OrderWithDetails } from '../../types';
 import { formatTakaBd } from '../../lib/adminNav';
 import { formatDhakaDateTime } from '../../lib/orderTracking';
+import { looksLikeTrxId, otherUsesOfTrxId } from '../../lib/trxId';
 
 const STATE_TONE: Record<PaymentSummary['state'], 'neutral' | 'info' | 'success' | 'danger'> = {
   unpaid: 'neutral',
@@ -127,6 +128,39 @@ export function OrderPaymentBlock({
 
   // Batch 48: a Nagad advance waits for its check exactly like bKash.
   const pendingBkash = isWalletMethod(order.payment_method) && order.payment_status === 'pending_verification' && Boolean(order.bkash_trx_id);
+
+  // Fix 177: while it still waits for the check, say so when this TrxID was
+  // used before or does not look like one.
+  const [usedIn, setUsedIn] = useState<string[]>([]);
+  const waitingTrx = pendingBkash ? order.bkash_trx_id : null;
+  const waitingMethod = order.payment_method;
+  useEffect(() => {
+    setUsedIn([]);
+    if (waitingTrx === null) return undefined;
+    let live = true;
+    otherUsesOfTrxId(waitingTrx, order.id).then(
+      (uses) => {
+        if (live) setUsedIn(uses);
+      },
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [waitingTrx, order.id]);
+  const trxWarning =
+    waitingTrx === null
+      ? null
+      : usedIn.length > 0
+        ? `This TrxID was already used in ${usedIn.join(', ')}. Check your app before you confirm.`
+        : isWalletMethod(waitingMethod) && !looksLikeTrxId(waitingMethod, waitingTrx)
+          ? `This does not look like a ${WALLET_NAMES[waitingMethod]} TrxID. Check your app before you confirm.`
+          : null;
+  const trxWarningLine = trxWarning !== null && (
+    <p className="order-pay__trx-warning" role="alert" data-testid="trx-warning">
+      {trxWarning}
+    </p>
+  );
 
   const openAdd = () => {
     setForm({ amount: summary.due > 0 ? String(summary.due) : '', method: 'bkash', trxId: '', paidAt: toLocalInput(null), note: '', kind: 'payment' });
@@ -376,6 +410,7 @@ export function OrderPaymentBlock({
                 {isConfirmingBkash ? <span className="spinner" aria-hidden="true" /> : 'Confirm received'}
               </button>
             )}
+            {trxWarningLine}
           </div>
         )}
         {order.steadfast_status?.startsWith('partial_delivered') && (
@@ -447,6 +482,7 @@ export function OrderPaymentBlock({
               {isConfirmingBkash ? <span className="spinner" aria-hidden="true" /> : 'Confirm received'}
             </button>
           )}
+          {trxWarningLine}
         </div>
       )}
 

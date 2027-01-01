@@ -176,7 +176,7 @@ test('Add money: the errors, Submit, then "Almost there!" with the WhatsApp mess
   test.setTimeout(120_000);
   await mockRpc(page, 'store_wallet_my', myWallet());
   const requests = await mockRpc(page, 'store_wallet_request', (args) =>
-    String(args.p_trx_id) === 'USEDBEFORE1'
+    String(args.p_trx_id) === 'USEDBEFOR1'
       ? { status: 400, body: { code: 'P0001', message: 'This transaction ID has already been used.' } }
       : { body: { id: 'r2', amount: args.p_amount, method: args.p_method, trx_id: String(args.p_trx_id).toUpperCase(), status: 'waiting', created_at: '2026-11-23T12:00:00Z' } }
   );
@@ -197,8 +197,8 @@ test('Add money: the errors, Submit, then "Almost there!" with the WhatsApp mess
 
   // ৳499 is too little; the chips fill the amount.
   await page.getByTestId('wallet-amount').fill('499');
-  await page.getByTestId('wallet-trx').fill('usedbefore1');
-  await expect(page.getByTestId('wallet-trx')).toHaveValue('USEDBEFORE1');
+  await page.getByTestId('wallet-trx').fill('usedbefor1');
+  await expect(page.getByTestId('wallet-trx')).toHaveValue('USEDBEFOR1');
   await page.getByTestId('wallet-sender').fill('01712345678');
   await page.getByTestId('wallet-submit').click();
   await expect(sheet).toContainText('Minimum ৳500');

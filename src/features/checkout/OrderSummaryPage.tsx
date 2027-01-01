@@ -51,6 +51,7 @@ import { useCountTo } from '../../hooks/useCountTo';
 import { useMyStoreWallet } from '../../hooks/useMyStoreWallet';
 import { Switch } from '../../components/shared/Switch';
 import { advanceDiscountFor, advanceQualifies, splitStoreWallet } from '../../lib/storeWallet';
+import { TRX_EXAMPLE, cleanTrxId, trxIdProblem } from '../../lib/trxId';
 import '../../styles/checkoutFinish.css';
 import '../../styles/batch67.css';
 import { CheckIcon, ChevronRightIcon, CopyIcon, PinIcon, TagIcon, WalletIcon } from '../../components/checkout/b67Icons';
@@ -325,7 +326,9 @@ export function OrderSummaryPage() {
 
     if (wallet) {
       const errors: { trxId?: string; sender?: string } = {};
-      if (bkashTrxId.trim() === '') errors.trxId = 'Transaction ID is required';
+      // Fix 177: the ID has to look like one of this wallet's.
+      const trxProblem = trxIdProblem(wallet, bkashTrxId);
+      if (trxProblem !== null) errors.trxId = trxProblem;
       if (bkashSender.trim() === '') {
         errors.sender = `Your ${WALLET_NAMES[wallet]} number is required`;
       } else if (!isValidBangladeshiPhone(bkashSender)) {
@@ -361,7 +364,7 @@ export function OrderSummaryPage() {
       address,
       deliveryZone: zone.id,
       paymentMethod: method,
-      bkashTrxId: wallet ? bkashTrxId.trim() : undefined,
+      bkashTrxId: wallet ? cleanTrxId(bkashTrxId) : undefined,
       bkashSender: wallet ? bkashSender.trim() : undefined,
       promoCode: promo?.code ?? null,
       storeWallet: fromStore,
@@ -466,7 +469,7 @@ export function OrderSummaryPage() {
           autoComplete="off"
           value={bkashTrxId}
           onChange={(e) => setBkashTrxId(e.target.value.toUpperCase())}
-          placeholder="e.g. 9AK2XYZ1AB"
+          placeholder={`e.g. ${TRX_EXAMPLE[which]}`}
         />
         {fieldErrors.trxId && (
           <p className="form-error" role="alert">
