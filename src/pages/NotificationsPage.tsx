@@ -71,7 +71,7 @@ export function NotificationsPage() {
               />
               <Row
                 title="Offers and campaigns"
-                line="2 a week at most, never at night"
+                line="2 a week at most"
                 on={isOn && offers}
                 busy={busy || status === 'unknown'}
                 onToggle={() => void change({ offers: !(isOn && offers) })}

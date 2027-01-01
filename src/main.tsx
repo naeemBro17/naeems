@@ -27,6 +27,8 @@ import './styles/orderStatus.css';
 import './styles/fix91-footer.css';
 // Fix 149: the Delivery Details page (all under .dd).
 import './styles/fix149-delivery.css';
+// Fix 175: the Messenger invitation, the glass question, the login sheet.
+import './styles/fix175.css';
 // Fix 72.1: last, after app.css (App.tsx's own stylesheets load before it).
 import './styles/fix72-1.css';
 

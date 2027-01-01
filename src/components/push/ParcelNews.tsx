@@ -4,7 +4,6 @@ import { androidChromeIntentUrl, currentInApp, inAppAppName } from '../../lib/in
 import { readGuestClaims } from '../../lib/guestCheckout';
 import { linkGuestOrders, MAX_NOT_NOW, notNowCount } from '../../lib/push';
 import { supabase } from '../../lib/supabase';
-import { ChromeIcon } from '../shared/ChromeIcon';
 import { PushAskSheet } from './PushAskSheet';
 
 /** After the van scene has played. */
@@ -67,12 +66,12 @@ function ChromeCard({ orderId }: { orderId: string }) {
   if (!code) return null;
   return (
     <section className="n174-chrome" data-testid="parcel-chrome">
-      <b>পার্সেলের খবর ফোনে পেতে চান? 📦</b>
+      <b>অফার আর পার্সেল আপডেট চান? 🎁</b>
       <p>{inAppAppName(navigator.userAgent)}-এর ভেতরে notification আসে না 😔</p>
       <div className="n174-chrome__row">
         <div>
-          <strong>ক্রোমে খুলে &quot;Yes&quot; চাপুন 👉</strong>
-          <span>প্রতিটা ধাপের খবর পাবেন 🔔</span>
+          <strong>Chrome-এ খুলে লগইন করুন 👉</strong>
+          <span>এই অর্ডারটাও একাউন্টে চলে যাবে 📦</span>
         </div>
         <button
           type="button"
@@ -81,7 +80,6 @@ function ChromeCard({ orderId }: { orderId: string }) {
           }}
           data-testid="parcel-chrome-open"
         >
-          <ChromeIcon />
           খুলুন
         </button>
       </div>

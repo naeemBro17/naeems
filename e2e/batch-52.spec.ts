@@ -533,26 +533,27 @@ async function inAppPage(browser: Browser, userAgent: string, theme: 'light' | '
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`iPhone inside Facebook (${theme}): the dark box, How? sheet, Copy link, ✕ hides it; Google login shows the help instead`, async ({ browser }) => {
+  test(`iPhone inside Facebook (${theme}): the dark box, the steps for Safari, Copy link, ✕ hides it; Google login shows the invitation instead`, async ({ browser }) => {
     test.setTimeout(120_000);
     const page = await inAppPage(browser, IPHONE_FB, theme);
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-    // Fix 170: these are the bar's words while ordering needs login.
     await mockGuestCheckoutOff(page);
+    // Fix 175: the invitation opens by itself once a day; not in this test.
+    await page.addInitScript(() => localStorage.setItem('nph_inapp_invite_day', new Date().toDateString()));
     await page.goto('/shop');
     const bar = page.getByTestId('inapp-bar');
-    await expect(bar).toContainText('সাফারিতে খুলুন', { timeout: 30_000 });
-    await expect(page.getByTestId('inapp-how')).toHaveText('কীভাবে?');
+    await expect(bar).toContainText('Safari-তে খুলুন', { timeout: 30_000 });
     await expect(page.locator('.product-card').first()).toBeVisible({ timeout: 30_000 });
     await page.screenshot({ path: `${SHOTS}/${theme}-08-iphone-bar.png` });
 
-    await page.getByTestId('inapp-how').click();
-    await expect(page.getByTestId('inapp-sheet')).toContainText('Open in browser');
+    await page.getByTestId('inapp-open').click();
+    await page.getByTestId('inapp-open-invite').click();
+    await expect(page.getByTestId('inapp-steps')).toContainText('Open in browser');
     await page.waitForTimeout(350);
     await page.screenshot({ path: `${SHOTS}/${theme}-09-iphone-sheet.png` });
     await page.getByTestId('inapp-copy').click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/shop$/);
-    await page.getByRole('button', { name: 'Close' }).last().click();
+    await page.getByTestId('inapp-stay').click();
 
     await page.getByTestId('inapp-close').click();
     await expect(bar).toHaveCount(0);
@@ -561,7 +562,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Batch 68: the Google button is on the Sign in screen, after the Intro.
     await page.getByTestId('intro-slide').click();
 
-    // Google login inside the in-app browser: no trip to Google, the help sheet.
+    // Google login inside the in-app browser: no trip to Google, the invitation.
     const google = page.getByRole('button', { name: /Google/ }).first();
     await expect(google).toBeVisible({ timeout: 30_000 });
     const toGoogle: string[] = [];
@@ -569,27 +570,24 @@ for (const theme of ['light', 'dark'] as const) {
       if (/accounts\.google\.com|\/auth\/v1\/authorize/.test(r.url())) toGoogle.push(r.url());
     });
     await google.click();
-    await expect(page.getByTestId('inapp-sheet')).toContainText('সাফারি');
+    await expect(page.getByTestId('inapp-invite')).toContainText('Safari-তে');
     expect(toGoogle).toEqual([]);
     await page.context().close();
   });
 }
 
-test('Android inside Facebook: no jump to Chrome on arrival; the box has a button, and the steps show if Chrome does not open', async ({ browser }) => {
+test('Android inside Facebook: no jump to Chrome on arrival; the invitation has a button, and the steps show if Chrome does not open', async ({ browser }) => {
   const page = await inAppPage(browser, ANDROID_FB, 'light');
   await page.goto('/');
   const start = page.url();
-  await expect(page.getByTestId('inapp-bar')).toContainText('ক্রোমে খুলুন', { timeout: 30_000 });
-  // Fix 173: nothing was opened by itself, the visitor is still on the shop.
+  await expect(page.getByTestId('inapp-bar')).toContainText('Chrome-এ খুলুন', { timeout: 30_000 });
+  // Fix 175: the invitation comes by itself; nothing leaves the shop by itself.
+  await expect(page.getByTestId('inapp-invite')).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   expect(page.url()).toBe(start);
-  // A reload shows the box again (nothing was remembered, nothing loops).
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('inapp-bar')).toBeVisible({ timeout: 30_000 });
-  // The button is the only thing that tries Chrome. The test browser has no
-  // Chrome app, so the page stays and the steps sheet comes up.
-  await page.getByTestId('inapp-open').click();
-  await expect(page.getByTestId('inapp-sheet')).toContainText('Open in browser', { timeout: 10_000 });
+  // The test browser has no Chrome app, so the page stays and the steps come.
+  await page.getByTestId('inapp-open-invite').click();
+  await expect(page.getByTestId('inapp-steps')).toContainText('Open in browser', { timeout: 10_000 });
   await page.context().close();
 });
 

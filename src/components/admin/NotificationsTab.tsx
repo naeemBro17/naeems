@@ -136,7 +136,7 @@ export function NotificationsTab() {
           <h2 className="n174-adm__h">Offers and reminders</h2>
           {rows(OTHERS, data)}
           <p className="n174-set__foot">
-            {data.offer_phones} of {data.phones} {data.phones === 1 ? 'phone' : 'phones'} said yes to offers. Never more than 2 a week, never between 9 pm and 10 am.
+            {data.offer_phones} of {data.phones} {data.phones === 1 ? 'phone' : 'phones'} said yes to offers. Never more than 2 a week. A campaign is told the moment it starts; the others wait until 10 am.
           </p>
           {data.ready && status !== 'unsupported' && (
             <button type="button" className="n174-adm__test" onClick={() => void test()} disabled={busy} data-testid="push-test">

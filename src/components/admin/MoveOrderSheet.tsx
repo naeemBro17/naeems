@@ -8,6 +8,8 @@ interface MoveOrderSheetProps {
   orderNumber: string;
   /** The account the order belongs to now (null = none). */
   currentOwnerId: string | null;
+  /** Fix 175: an order without login starts with its own number searched. */
+  phone?: string;
   onClose: () => void;
   onMoved: (to: string) => Promise<void> | void;
 }
@@ -19,7 +21,7 @@ interface MoveOrderSheetProps {
  * My Orders and leaves the old account's. Its money, payments, stock,
  * lots, Steadfast and payout rows are not touched.
  */
-export function MoveOrderSheet({ isOpen, orderId, orderNumber, currentOwnerId, onClose, onMoved }: MoveOrderSheetProps) {
+export function MoveOrderSheet({ isOpen, orderId, orderNumber, currentOwnerId, phone = '', onClose, onMoved }: MoveOrderSheetProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CustomerSearchResult[]>([]);
   const [picked, setPicked] = useState<CustomerSearchResult | null>(null);
@@ -28,11 +30,11 @@ export function MoveOrderSheet({ isOpen, orderId, orderNumber, currentOwnerId, o
 
   useEffect(() => {
     if (!isOpen) return;
-    setQuery('');
+    setQuery(currentOwnerId === null ? phone : '');
     setResults([]);
     setPicked(null);
     setError(null);
-  }, [isOpen]);
+  }, [isOpen, currentOwnerId, phone]);
 
   useEffect(() => {
     const term = query.trim();
@@ -68,7 +70,7 @@ export function MoveOrderSheet({ isOpen, orderId, orderNumber, currentOwnerId, o
   };
 
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title={`Move ${orderNumber} to another customer`} panelClassName="adm-csheet" keyboardAware>
+    <BottomSheet isOpen={isOpen} onClose={onClose} title={currentOwnerId === null ? `Add ${orderNumber} to an account` : `Move ${orderNumber} to another customer`} panelClassName="adm-csheet" keyboardAware>
       <div className="adm-csheet__body" data-testid="move-order-sheet">
         {picked === null ? (
           <>

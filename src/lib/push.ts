@@ -1,5 +1,6 @@
 import { currentInApp, type InAppInfo } from './inAppBrowser';
-import { readGuestClaims } from './guestCheckout';
+import { keepCarriedCart } from './cartCarry';
+import { readGuestClaims, saveGuestClaim } from './guestCheckout';
 import { supabase } from './supabase';
 
 /**
@@ -266,6 +267,8 @@ export interface ArrivalLink {
   clean: string;
   tapped: string | null;
   follow: string | null;
+  /** Fix 175: the cart that came along (lib/cartCarry.ts). */
+  cart: string | null;
 }
 
 /** "?n=" = this notification was tapped; "?follow=" = came from Messenger. */
@@ -274,12 +277,15 @@ export function readArrival(pathname: string, search: string): ArrivalLink {
   const n = params.get('n');
   const code = params.get('follow');
   params.delete('n');
+  const cart = params.get('cart');
   params.delete('follow');
+  params.delete('cart');
   const rest = params.toString();
   return {
     clean: `${pathname}${rest === '' ? '' : `?${rest}`}`,
     tapped: n !== null && UUID.test(n) ? n : null,
     follow: code !== null && /^[0-9a-f]{64}$/.test(code) ? code : null,
+    cart: cart !== null && cart !== '' ? cart : null,
   };
 }
 
@@ -287,9 +293,12 @@ export function readArrival(pathname: string, search: string): ArrivalLink {
  *  shared link ever see these. */
 export function captureArrival(): void {
   const { pathname, search, hash } = window.location;
-  if (!/[?&](n|follow)=/.test(search)) return;
+  if (!/[?&](n|follow|cart)=/.test(search)) return;
   const link = readArrival(pathname, search);
   window.history.replaceState(window.history.state, '', `${link.clean}${hash}`);
+  // Still inside Messenger (a reload there): nothing has arrived anywhere.
+  if (currentInApp().inApp) return;
+  if (link.cart) keepCarriedCart(link.cart);
   if (link.follow) {
     try {
       sessionStorage.setItem(FOLLOW, link.follow);
@@ -316,6 +325,24 @@ export function dropFollowCode(): void {
   }
 }
 
+/** Fix 175: the code also hands over the right to add that order to an
+ *  account. Kept like an order placed on this browser, so logging in picks
+ *  it up (GuestOrderClaim), also after the trip to Google and back. */
+let claiming: Promise<void> | null = null;
+export function claimWithCode(): Promise<void> {
+  const code = waitingFollowCode();
+  if (!code) return Promise.resolve();
+  claiming ??= Promise.resolve(supabase.rpc('follow_code_claim', { p_code: code })).then(
+    ({ data }) => {
+      if (typeof data !== 'object' || data === null) return;
+      const c = data as Record<string, unknown>;
+      if (typeof c.order_id === 'string' && typeof c.token === 'string') saveGuestClaim({ order_id: c.order_id, token: c.token });
+    },
+    () => undefined
+  );
+  return claiming;
+}
+
 /** This phone follows the order the code stands for. */
 export async function followWithCode(): Promise<void> {
   const key = pushKey();
@@ -330,6 +357,13 @@ export async function followWithCode(): Promise<void> {
 /* ------------------------------------------------------------------ */
 
 const NOT_NOW = 'nph_push_notnow';
+/** Fix 175: from our own "Yes": parcel news and offers, both on. */
+export async function turnOnAll(): Promise<TurnOnResult> {
+  const result = await turnOnPush();
+  if (result === 'on') await savePushChoices({ orderUpdates: true, offers: true });
+  return result;
+}
+
 /** After this many "Not now" the question never comes again by itself. */
 export const MAX_NOT_NOW = 3;
 
@@ -340,4 +374,27 @@ export function notNowCount(): number {
 
 export function rememberNotNow(): void {
   write(NOT_NOW, String(notNowCount() + 1));
+}
+
+/* Fix 175: the installed app asks by itself when it opens, twice at most. */
+const APP_ASKED = 'nph_push_app_asked';
+export const APP_ASK_TIMES = 2;
+export const APP_ASK_AGAIN_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function appAskDue(status: PushStatus, offers: boolean, raw: string | null, now: number): boolean {
+  if (status !== 'off' && !(status === 'on' && !offers)) return false;
+  const [times, last] = (raw ?? '0:0').split(':').map(Number);
+  if (!Number.isFinite(times) || !Number.isFinite(last)) return true;
+  // Already gets parcel news: one question about offers is enough.
+  if (times >= (status === 'on' ? 1 : APP_ASK_TIMES)) return false;
+  return times === 0 || now - last >= APP_ASK_AGAIN_MS;
+}
+
+export function appAskedRecord(): string | null {
+  return read(APP_ASKED);
+}
+
+export function rememberAppAsked(now: number = Date.now()): void {
+  const times = Number((read(APP_ASKED) ?? '0').split(':')[0]) || 0;
+  write(APP_ASKED, `${times + 1}:${now}`);
 }

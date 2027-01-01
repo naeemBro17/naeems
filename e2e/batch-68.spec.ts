@@ -215,6 +215,7 @@ test('Sign in: a failed start shows the error text (Facebook in-app browser)', a
   test.setTimeout(60_000);
   const page = await inAppPage(browser);
   try {
+    await page.addInitScript(() => localStorage.setItem('nph_inapp_invite_day', new Date().toDateString()));
     await page.goto('/account');
     await expect(page.getByTestId('account-intro')).toBeVisible({ timeout: 20_000 });
     // The in-app bar would cover the bottom of the screen; close it first.
@@ -225,9 +226,9 @@ test('Sign in: a failed start shows the error text (Facebook in-app browser)', a
     const err = page.locator('.b68-err');
     await expect(err).toHaveText('Google login does not work inside this app. Open this page in your browser to log in.');
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
-    // The in-app help sheet opens over it; close it for the capture.
-    const sheetClose = page.getByRole('button', { name: 'Close' }).last();
-    if (await sheetClose.isVisible().catch(() => false)) await sheetClose.click();
+    // The invitation opens over it; Back closes it for the capture.
+    await expect(page.getByTestId('inapp-invite')).toBeVisible();
+    await page.goBack();
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/06-signin-error-390.png` });
   } finally {

@@ -126,7 +126,7 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('a price page takes ৳ from the tiny font, never Noto Sans Bengali; Bengali text still loads it', async ({ page }) => {
+test('a price page takes ৳ from the tiny font, never the full Bengali font; Bengali text still loads it', async ({ page }) => {
   const fontFiles: string[] = [];
   page.on('request', (request) => {
     const url = request.url();
@@ -138,7 +138,7 @@ test('a price page takes ৳ from the tiny font, never Noto Sans Bengali; Bengal
   const priceFaces = await loadedFaces(page);
   test.info().annotations.push({ type: 'price page fonts', description: `${priceFaces.join(', ')} | files: ${fontFiles.length}` });
   if (TAG === 'after') {
-    expect(priceFaces.some((f) => f.startsWith('Noto Sans Bengali'))).toBe(false);
+    expect(priceFaces.some((f) => f.startsWith('Hind Siliguri'))).toBe(false);
     expect(priceFaces.some((f) => f.startsWith('Naeems Taka'))).toBe(true);
     expect(fontFiles.some((u) => u.includes('/fonts/naeems-taka-'))).toBe(true);
   }
@@ -151,6 +151,6 @@ test('a price page takes ৳ from the tiny font, never Noto Sans Bengali; Bengal
     p.style.fontFamily = 'var(--font-sans)';
     document.querySelector('main, #root')?.prepend(p);
   });
-  await expect.poll(async () => (await loadedFaces(page)).some((f) => f.startsWith('Noto Sans Bengali'))).toBe(true);
+  await expect.poll(async () => (await loadedFaces(page)).some((f) => f.startsWith('Hind Siliguri'))).toBe(true);
   test.info().annotations.push({ type: 'Bengali text', description: `new font files: ${fontFiles.slice(before).length}` });
 });

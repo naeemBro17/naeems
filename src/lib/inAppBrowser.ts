@@ -6,7 +6,9 @@
  * page no longer jumps to Chrome by itself (that made the app ask "You're
  * leaving our app" the moment a visitor arrived). Instead a calm box at the
  * top, and the Google login help, invite the visitor to open Chrome on
- * Android (a button) or Safari on iPhone (a short how-to).
+ * Android (a button) or Safari on iPhone (a short how-to). Fix 175: the
+ * invitation is a pop-up that names the first-order money off, once a day
+ * and at Checkout; the cart and the last order come along in the link.
  */
 
 export type InAppPlatform = 'android' | 'ios' | 'other';
@@ -78,9 +80,27 @@ export function currentInApp(): InAppInfo {
   return detectInAppBrowser(navigator.userAgent);
 }
 
-/** Opens this address in Chrome (Android). Only ever from a tap. */
-export function reopenInChrome(): void {
-  window.location.href = androidChromeIntentUrl(window.location.href);
+/**
+ * Fix 175: the same address in whatever browser the phone itself uses, for
+ * a phone without Chrome (Samsung Internet, for example).
+ */
+export function androidAnyBrowserIntentUrl(href: string): string {
+  const url = new URL(href);
+  const scheme = url.protocol.replace(':', '');
+  return (
+    `intent://${url.host}${url.pathname}${url.search}#Intent;scheme=${scheme};` +
+    'action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end'
+  );
+}
+
+/** This page's address (or `path`) with what should come along to the other
+ *  browser: the cart, and the last order placed here without login. */
+export function carryUrl(input: { path?: string; cart: string | null; follow: string | null }): string {
+  const url = new URL(input.path ?? window.location.href, window.location.origin);
+  url.hash = '';
+  if (input.cart) url.searchParams.set('cart', input.cart);
+  if (input.follow) url.searchParams.set('follow', input.follow);
+  return url.toString();
 }
 
 export function barClosed(): boolean {
@@ -91,8 +111,14 @@ export function closeBar(): void {
   writeFlag(CLOSED_KEY);
 }
 
-/* The help sheet can be asked for from anywhere (the Google login buttons). */
-type Listener = () => void;
+/* ------------------------------------------------------------------ */
+/* Fix 175: the invitation to open Chrome (components/shared/InAppInvite) */
+/* ------------------------------------------------------------------ */
+
+/** Why it opened: arriving, the Checkout button, or a Google login tap. */
+export type InviteReason = 'arrival' | 'checkout' | 'login';
+
+type Listener = (reason: InviteReason) => void;
 const listeners = new Set<Listener>();
 
 export function onInAppHelpRequest(listener: Listener): () => void {
@@ -102,10 +128,60 @@ export function onInAppHelpRequest(listener: Listener): () => void {
   };
 }
 
-/**
- * Google login was tapped inside an in-app browser: the help sheet opens
- * (it explains why, and on Android has the button that opens Chrome).
- */
-export function requestInAppHelp(): void {
-  listeners.forEach((l) => l());
+/** Google login does not work inside an in-app browser, and checkout is
+ *  better in a real one: the invitation opens (it explains why). */
+export function requestInAppHelp(reason: InviteReason = 'login'): void {
+  listeners.forEach((l) => l(reason));
+}
+
+const DAY_KEY = 'nph_inapp_invite_day';
+
+/** By itself at most once a day on one phone. */
+export function inviteDueToday(now: Date = new Date()): boolean {
+  try {
+    return localStorage.getItem(DAY_KEY) !== now.toDateString();
+  } catch {
+    return true;
+  }
+}
+
+export function markInvitedToday(now: Date = new Date()): void {
+  try {
+    localStorage.setItem(DAY_KEY, now.toDateString());
+  } catch {
+    // Without storage it may ask again; harmless.
+  }
+}
+
+/** The way out was tried or refused once in this visit: from now on
+ *  "order here" is offered too, so an order is never lost. */
+const TRIED_KEY = 'nph_inapp_tried';
+
+export function wayOutTried(): boolean {
+  return readFlag(TRIED_KEY);
+}
+
+export function markWayOutTried(): void {
+  writeFlag(TRIED_KEY);
+}
+
+let open = false;
+const openListeners = new Set<() => void>();
+
+/** Other pop-ups wait while the invitation is on the screen. */
+export function inviteOpen(): boolean {
+  return open;
+}
+
+export function setInviteOpen(next: boolean): void {
+  if (open === next) return;
+  open = next;
+  openListeners.forEach((l) => l());
+}
+
+export function subscribeInviteOpen(listener: () => void): () => void {
+  openListeners.add(listener);
+  return () => {
+    openListeners.delete(listener);
+  };
 }

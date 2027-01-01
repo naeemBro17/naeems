@@ -117,15 +117,15 @@ describe('Part 1: asking before a text is saved empty', () => {
   });
 });
 
-describe('Part 6: Noto Sans Bengali', () => {
-  it('the site and the invoice use Noto Sans Bengali, not Hind Siliguri', () => {
+describe('Part 6: the Bengali font', () => {
+  it('Fix 175: the site uses Hind Siliguri, the invoice PDF stays with Noto Sans Bengali', () => {
     const tokens = readFileSync('src/styles/tokens.css', 'utf8');
     const html = readFileSync('index.html', 'utf8');
     // Fix 101: the tiny ৳-only font sits between them (unicode-range U+09F3).
-    expect(tokens).toContain("--font-price:    'Plus Jakarta Sans', 'Naeems Taka', 'Noto Sans Bengali'");
-    expect(tokens).toContain("--font-sans:     'Plus Jakarta Sans', 'Naeems Taka', 'Noto Sans Bengali'");
-    expect(html).toContain('family=Noto+Sans+Bengali:wght@400;600;700');
-    expect(`${tokens}${html}${readFileSync('src/styles/richText.css', 'utf8')}`).not.toMatch(/Hind/);
+    expect(tokens).toContain("--font-price:    'Plus Jakarta Sans', 'Naeems Taka', 'Hind Siliguri'");
+    expect(tokens).toContain("--font-sans:     'Plus Jakarta Sans', 'Naeems Taka', 'Hind Siliguri'");
+    expect(html).toContain('family=Hind+Siliguri:wght@400;500;600;700');
+    expect(`${html}${readFileSync('src/styles/richText.css', 'utf8')}`).not.toMatch(/Noto/);
     expect(Object.values(INVOICE_FONT_FILES.bengali).every((file) => file.startsWith('NotoSansBengali-'))).toBe(true);
   });
 });
