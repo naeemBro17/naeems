@@ -179,12 +179,13 @@ export function JoinCustomerPage({
                     <span>Due on orders</span>
                     <span className="ct-cmp__r">{formatTakaBd(preview.keep.due)}</span>
                     <span className="ct-cmp__r">{formatTakaBd(preview.remove.due)}</span>
-                    <span>Previous balance</span>
-                    <span className="ct-cmp__r">{formatTakaBd(preview.keep.previous)}</span>
-                    <span className="ct-cmp__r">{formatTakaBd(preview.remove.previous)}</span>
-                    <span>Kaarbar bills</span>
-                    <span className="ct-cmp__r">{preview.keep.bills}</span>
-                    <span className="ct-cmp__r">{preview.remove.bills}</span>
+                    {(preview.keep.previous !== 0 || preview.remove.previous !== 0) && (
+                      <>
+                        <span>Due with no order</span>
+                        <span className="ct-cmp__r">{formatTakaBd(preview.keep.previous)}</span>
+                        <span className="ct-cmp__r">{formatTakaBd(preview.remove.previous)}</span>
+                      </>
+                    )}
                     <span className="ct-cmp__total">After merging</span>
                     <span className="ct-cmp__total" />
                     <span className="ct-cmp__total ct-cmp__r" data-testid="join-after">{`${preview.after.orders} orders · ${formatTakaBd(preview.after.due)}`}</span>

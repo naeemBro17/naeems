@@ -434,7 +434,7 @@ async function mockRpc(page: Page, fn: string, reply: unknown | ((args: Record<s
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`Customer page at 390 px (${theme}): Old purchases (Kaarbar), Edit → Correct previous balance with the password (nothing real saved)`, async ({ page }) => {
+  test(`Customer page at 390 px (${theme}): Due with no order, Edit → correct it with the password (nothing real saved)`, async ({ page }) => {
     test.setTimeout(90_000);
     const corrected: Record<string, unknown>[] = [];
     await mockRpc(page, 'admin_customers_v3', [
@@ -456,19 +456,6 @@ for (const theme of ['light', 'dark'] as const) {
       payments: [],
       reminders: [],
     }));
-    await mockRpc(page, 'kaarbar_customer_old_bills', [
-      {
-        id: 'b1', kind: 'sale', bill_no: 'SS0877', date: '2026-05-18', items_total: 9700, bill_discount: 3601, delivery: 0, bill_total: 6099,
-        lines: [
-          { name: 'Test Serum A', quantity: 2, unit: null, rate: 2000, line_discount: 0, line_total: 4000 },
-          { name: 'Test Lotion 473ml', quantity: 100, unit: 'ml', rate: 8.5, line_discount: 0, line_total: 850 },
-        ],
-      },
-      { id: 'b2', kind: 'sale', bill_no: 'SS0858', date: '2025-11-12', items_total: 2100, bill_discount: 0, delivery: 130, bill_total: 2230, lines: [{ name: 'Test Cleanser', quantity: 1, unit: null, rate: 2750, line_discount: 650, line_total: 2100 }] },
-    ]);
-    await mockRpc(page, 'kaarbar_old_sales_status', {
-      cutoff: '2026-09-30', items: [], choices: [], bill_keys: [], bills: 0, locked_months: [], last_products: null, last_sales: null,
-    });
     await mockRpc(page, 'money_correct_previous_balance', (args) => {
       corrected.push(args);
       return { old: 1200, new: Number(args.p_new) };
@@ -479,20 +466,11 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript((t) => window.localStorage.setItem('theme', t), theme);
     await useSessionInPage(page, admin);
     await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
-    // Fix 74.3: the old purchases open under the Kaarbar import row.
-    await openProfileRow(page, 'kaarbar');
-
-    // Old purchases (Batch 54: receipt cards; a tap opens the receipt page).
-    const old = page.getByTestId('customer-old-purchases');
-    await expect(old.getByTestId('merge-receipt')).toHaveCount(2);
-    await expect(old.getByTestId('merge-receipt').first()).toContainText('SS0877');
-    await expect(old.getByTestId('merge-receipt').first()).toContainText('৳6,099');
-    await old.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${SHOTS}/${theme}-05-customer-old-purchases.png` });
-    await old.getByTestId('merge-receipt').first().click();
-    await expect(page.getByTestId('old-receipt-page')).toContainText('100 ML × ৳8.50', { timeout: 30_000 });
-    await expect(page.getByTestId('merge-totals')).toContainText('Bill discount');
-    await page.getByTestId('merge-done').click();
+    // Fix 179: no "Kaarbar import" row any more; the row of what is owed
+    // on no order shows (it is not 0 here) and has its new name.
+    await expect(page.getByTestId('customer-row-previous')).toContainText('Due with no order', { timeout: 30_000 });
+    await expect(page.getByTestId('customer-row-previous')).toContainText('৳1,200');
+    await expect(page.getByTestId('customer-row-kaarbar')).toHaveCount(0);
     await openProfileRow(page, 'previous');
     await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 30_000 });
 
@@ -515,6 +493,30 @@ for (const theme of ['light', 'dark'] as const) {
     expect(corrected[0]).toEqual({ p_phone: FAKE_PHONE, p_new: 900, p_note: 'Brought in twice' });
   });
 }
+
+test('Customer page at 390 px: no "Due with no order" row when nothing is owed outside the orders (Fix 179)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await mockRpc(page, 'admin_customers_v3', [
+    {
+      customer_key: FAKE_KEY, profile_id: null, full_name: 'E2E B50 Test Customer', email: '', phone: FAKE_PHONE, order_count: 1,
+      total_spent: 300, total_due: 300, last_order_at: '2026-11-01T08:00:00Z', joined_at: null, all_orders: 1, hidden: false,
+      note: null, alt_phone: null, added_by_hand: false, added_at: null,
+    },
+  ]);
+  await mockRpc(page, 'admin_customer_orders_v2', []);
+  await mockRpc(page, 'money_customer_dues', [
+    { customer_key: FAKE_KEY, phone_key: FAKE_PHONE, order_due: 300, previous_left: 0, latest_unpaid_order_id: null, latest_unpaid_order_number: null, last_reminder_at: null, last_reminder_amount: null, reminders: 0 },
+  ]);
+  await mockRpc(page, 'store_wallet_customer', { open: true, balance: 0, waiting: [] });
+  await page.setViewportSize({ width: WIDTH, height: 844 });
+  await useSessionInPage(page, admin);
+  await page.goto(`/admin/customers/${encodeURIComponent(FAKE_KEY)}/profile`);
+  // The wallet row shows its amount once the money figures are in.
+  await expect(page.getByTestId('customer-row-wallet')).toContainText('৳0', { timeout: 30_000 });
+  await expect(page.getByTestId('customer-row-previous')).toHaveCount(0);
+  await expect(page.getByTestId('customer-row-kaarbar')).toHaveCount(0);
+  await expect(page.getByText('Previous balance')).toHaveCount(0);
+});
 
 test('Profit & loss at 390 px: the old Kaarbar lines, with the note; the lines add up to Net profit', async ({ page }) => {
   test.setTimeout(60_000);

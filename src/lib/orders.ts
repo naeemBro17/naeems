@@ -383,18 +383,22 @@ export async function fetchKaarbarOrders(): Promise<Order[] | null> {
   return (data ?? []).map(normalizeOrderRow);
 }
 
-/** Batch 74: the day of the first old Kaarbar order (one tiny read, so the
- *  month bar can reach back without loading them), or null. */
-export async function fetchFirstKaarbarOrderAt(): Promise<string | null> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('created_at')
-    .eq('source', 'kaarbar')
-    .order('created_at', { ascending: true })
-    .limit(1);
-  if (error) return null;
-  const row = (data as { created_at: string }[] | null)?.[0];
-  return row ? row.created_at : null;
+export interface OldOrderRange {
+  first: string;
+  last: string;
+}
+
+/** Batch 74: the days of the first and (Fix 179) the last old order: two
+ *  tiny reads, so the month bar can reach back without loading them. Null
+ *  when there are none. */
+export async function fetchOldOrderRange(): Promise<OldOrderRange | null> {
+  const end = (ascending: boolean) =>
+    supabase.from('orders').select('created_at').eq('source', 'kaarbar').order('created_at', { ascending }).limit(1);
+  const [a, b] = await Promise.all([end(true), end(false)]);
+  if (a.error || b.error) return null;
+  const first = (a.data as { created_at: string }[] | null)?.[0]?.created_at;
+  const last = (b.data as { created_at: string }[] | null)?.[0]?.created_at;
+  return first && last ? { first, last } : null;
 }
 
 /** Admin: change an order's status, always leaving a history row — see

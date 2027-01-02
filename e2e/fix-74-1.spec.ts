@@ -138,13 +138,13 @@ test('the profile page opens from the name and shows the numbers with Delivery /
   await expect(main.getByTestId('customer-number-whatsapp')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('customer-login-line')).toContainText('No login');
   await expect(page.getByTestId('customer-name-edit')).toBeVisible();
-  // Fix 74.3: MONEY rows; the previous balance card opens under its row.
-  await expect(page.getByTestId('customer-row-previous')).toBeVisible();
+  // Fix 74.3: MONEY rows. Fix 179: the "Due with no order" row shows only
+  // when some of the due is on no order (nobody's is today), and the
+  // "Kaarbar import" row is gone.
   await expect(page.getByTestId('customer-due-card')).toHaveCount(0);
-  await openProfileRow(page, 'previous');
-  await expect(page.getByTestId('customer-due-card')).toBeVisible();
   await expect(page.getByTestId('customer-more')).toBeVisible();
-  await expect(page.getByTestId('customer-row-kaarbar')).toBeVisible();
+  await expect(page.getByTestId('customer-row-kaarbar')).toHaveCount(0);
+  await expect(page.getByText('Previous balance')).toHaveCount(0);
   await expect(page.getByTestId('customer-hide')).toBeVisible();
   await noSideScroll(page);
   await page.getByRole('button', { name: 'Back to customer' }).click();
@@ -210,12 +210,15 @@ test('Fix 74.3 frame captures at 390: list, a customer who owes, the profile (li
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.getByTestId('customer-open-profile').click();
     await expect(page.getByTestId('customer-profile-page')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('customer-row-previous')).toContainText(/৳[\d,]+/, { timeout: 20_000 });
-    await expect(page.getByTestId('customer-more')).toBeVisible();
+    await expect(page.getByTestId('customer-more')).toBeVisible({ timeout: 20_000 });
+    // Fix 179: the row of what is owed on no order, only when it is not 0.
+    const previousRow = page.getByTestId('customer-row-previous');
+    const hasPrevious = (await previousRow.count()) > 0;
+    if (hasPrevious) await expect(previousRow).toContainText(/Due with no order\s*৳[\d,]+/);
     expect(await orangeThings(page), 'nothing orange on the profile').toBe(0);
     await noSideScroll(page);
     await page.screenshot({ path: `${dir}/profile${end}.png`, fullPage: true });
-    if (theme === 'light') {
+    if (theme === 'light' && hasPrevious) {
       await openProfileRow(page, 'previous');
       await expect(page.getByTestId('customer-due-card')).toBeVisible({ timeout: 20_000 });
       await page.screenshot({ path: `${dir}/profile-money.png`, fullPage: true });

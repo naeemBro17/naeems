@@ -53,7 +53,7 @@ export const ORDER_SOURCE_LABELS: Record<OrderSource, string> = {
   shop: 'Shop',
   family: 'Family',
   other: 'Other',
-  kaarbar: 'Kaarbar',
+  kaarbar: 'Before the website',
 };
 
 /** Batch 74: an old Kaarbar bill turned into an order. It stays Delivered,

@@ -492,7 +492,6 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
                       <span className="cx-order__top">
                         <span className="cx-order__no">
                           Order #{o.order_number}
-                          {o.source === 'kaarbar' && <span className="cx-kb">Kaarbar</span>}
                         </span>
                         {o.total !== null && <span className="cx-order__amt">{formatTakaBd(o.total)}</span>}
                       </span>
@@ -500,7 +499,7 @@ export function CustomerPage({ customerKey, onBack, onOpenOrder, onOpenProfile, 
                       <span className="cx-order__mid">
                         <span className="cx-order__date">
                           {shortDate(o.created_at)}
-                          {o.source !== 'kaarbar' ? ` · ${label}` : ''}
+                          {` · ${label}`}
                         </span>
                         {pill}
                       </span>

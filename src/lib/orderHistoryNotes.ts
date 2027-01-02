@@ -12,5 +12,7 @@ const ENGLISH_NOTES: Record<string, string> = {
 };
 
 export function orderHistoryNote(note: string): string {
+  // Fix 179: an order from before the site has no "old bill" remark.
+  if (/^Old Kaarbar bill\b/.test(note.trim())) return '';
   return ENGLISH_NOTES[note.trim()] ?? note;
 }

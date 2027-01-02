@@ -18,7 +18,7 @@ export function sourceLabel(source: LotSourceType | 'import' | 'wholesale' | nul
 
 export function movementLabel(type: MovementType): string {
   const labels: Record<MovementType, string> = {
-    opening: 'Opening stock',
+    opening: 'First lot',
     purchase: 'Bought (lot)',
     sale: 'Sold',
     cancel: 'Order cancelled',

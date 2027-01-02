@@ -27,7 +27,7 @@ import {
 import { courierCod } from '../../lib/paymentPlan';
 import type { OrderWithDetails } from '../../types';
 import { formatTakaBd } from '../../lib/adminNav';
-import { formatDhakaDateTime } from '../../lib/orderTracking';
+import { dhakaWhen } from '../../lib/dhakaWhen';
 import { looksLikeTrxId, otherUsesOfTrxId } from '../../lib/trxId';
 
 const STATE_TONE: Record<PaymentSummary['state'], 'neutral' | 'info' | 'success' | 'danger'> = {
@@ -36,10 +36,6 @@ const STATE_TONE: Record<PaymentSummary['state'], 'neutral' | 'info' | 'success'
   paid: 'success',
   refunded: 'danger',
 };
-
-function paidTime(iso: string): string {
-  return new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-}
 
 /** datetime-local value in Dhaka time ("2026-10-05T14:30"). */
 function toLocalInput(iso: string | null): string {
@@ -362,7 +358,7 @@ export function OrderPaymentBlock({
                   : `${p.kind === 'refund' ? 'Refund' : 'Paid'}, ${PAYMENT_METHOD_NAMES[p.method]}`;
             const facts = [
               p.trx_id && !isHistoryPayment(p) ? `TrxID ${p.trx_id}` : null,
-              `${formatDhakaDateTime(p.paid_at)}${p.created_by_username && !isHistoryPayment(p) ? ` by ${p.created_by_username}` : ''}`,
+              `${dhakaWhen(p.paid_at)}${p.created_by_username && !isHistoryPayment(p) ? ` by ${p.created_by_username}` : ''}`,
               p.note && p.source !== 'previous_payment' && !p.customer_payment_id ? p.note : null,
               p.customer_payment_id ? 'Delete it on the customer’s page' : null,
             ].filter((f): f is string => f !== null);
@@ -517,7 +513,7 @@ export function OrderPaymentBlock({
                   )}
                 </span>
                 <span className="order-pay__row-sub">
-                  {paidTime(p.paid_at)}
+                  {dhakaWhen(p.paid_at)}
                   {p.created_by_username && !isHistoryPayment(p) ? ` · by ${p.created_by_username}` : ''}
                   {p.note && p.source !== 'previous_payment' && !p.customer_payment_id ? ` · ${p.note}` : ''}
                   {p.customer_payment_id ? ' · Delete it on the customer’s page' : ''}

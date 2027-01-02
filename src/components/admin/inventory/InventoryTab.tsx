@@ -173,7 +173,6 @@ function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNa
     { id: 'offers', label: 'Give an offer' },
     { id: 'profit', label: 'Sales profit' },
     { id: 'compare', label: 'Compare stock' },
-    { id: 'opening', label: 'Opening stock' },
   ];
 
   return (
@@ -270,7 +269,7 @@ function InventoryHome({ onOpen, lotHref }: { onOpen: ReturnType<typeof useInvNa
             <span className="f95-lot__num">Owed</span>
           </div>
           {rows.map(({ lot, totals, owed }) => {
-            const where = lot.kind === 'opening' ? 'Opening stock' : [lot.supplier, lot.country].filter((s) => s.trim() !== '').join(' · ') || 'No supplier';
+            const where = lot.kind === 'opening' ? 'First lot' : [lot.supplier, lot.country].filter((s) => s.trim() !== '').join(' · ') || 'No supplier';
             const isOwed = owed !== null && owed > 0.004;
             return (
               // Batch 47: a real link (Ctrl+click / "Open in new tab" work).

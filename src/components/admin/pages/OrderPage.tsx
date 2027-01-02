@@ -30,6 +30,7 @@ import { CarefulActionsCard, ConfirmSheet, OrderInvoiceCard, ReopenCard, orderDi
 import { copyToClipboard } from '../../../lib/clipboard';
 import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS, PAYMENT_STATUS_TONE } from '../../../lib/orderStatus';
 import { DISCOUNT_REASON_LABELS, ORDER_SOURCE_LABELS, isKaarbarOrder, sendsByCourier } from '../../../lib/manualOrders';
+import { dhakaWhen } from '../../../lib/dhakaWhen';
 import { forgetKaarbarOrders } from '../../../lib/kaarbarOrders';
 import { WALLET_NAMES, advanceLineLabel, isWalletMethod, orderDiscountParts } from '../../../lib/advanceDiscount';
 import type { OrderStatus, OrderWithDetails } from '../../../types';
@@ -54,7 +55,6 @@ import { fetchTracking, type TrackingAnswer } from '../../../lib/orderSteps';
 import {
   SAVED_STATUS_NAME,
   TRACK_STATUS,
-  formatDhakaDateTime,
   latestRider,
   savedTrack,
   translateCourierText,
@@ -519,8 +519,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // Batch 47: Shop/in person (and hand delivered) orders go by hand — no
   // Steadfast card and no "Book with Steadfast".
   const byCourier = order ? sendsByCourier(order) : true;
-  // Batch 74: an old Kaarbar bill: stays Delivered, never booked, never seen
-  // by the customer — only edit, payments, profit, print and the note.
+  // Batch 74: an order from before the site: stays Delivered, never booked,
+  // never seen by the customer. Fix 179: no label and no rules of its own on
+  // the screen; it can be deleted like any sent order (Safety Lock).
   const oldBill = isKaarbarOrder(order);
 
   // The one main action (orange) for this status.
@@ -537,7 +538,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
   // cancel_order() takes Processing and Confirmed orders only.
   const careful: CarefulAction[] = [];
   const addCareful = (action: CarefulAction) => {
-    if (!oldBill) careful.push(action);
+    if (!oldBill || action.key === 'delete') careful.push(action);
   };
   if (order && canChangeStatus && order.status === 'confirmed' && !order.steadfast_consignment_id) {
     addCareful({
@@ -600,7 +601,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
         ? isEarlyStageOrder(order)
           ? 'Removes it for good. Not booked, so no Safety Lock needed.'
           : 'Removes it for good. The Safety Lock is open.'
-        : "Booked or sent orders need the Safety Lock ('Allow deleting orders at any stage').",
+        : oldBill
+          ? "Needs the Safety Lock ('Allow deleting orders at any stage')."
+          : "Booked or sent orders need the Safety Lock ('Allow deleting orders at any stage').",
       button: 'Delete',
       disabled: !canDeleteNow,
       onOpen: () => setDeleteOpen(true),
@@ -740,15 +743,8 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                   {info.admin}
                 </h2>
                 <p className="n67-head__sub">
-                  {formatDhakaDateTime(order.created_at)}
-                  {'  '}
-                  {oldBill ? (
-                    <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">
-                      Kaarbar
-                    </span>
-                  ) : (
-                    ORDER_SOURCE_LABELS[order.source]
-                  )}
+                  {dhakaWhen(order.created_at)}
+                  {!oldBill && `  ${ORDER_SOURCE_LABELS[order.source]}`}
                 </p>
               </div>
               <div className="n67-head__sum">
@@ -819,12 +815,6 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
           )}
 
           {track.note === 'awaiting_confirmation' && <p className="n67-card n67-head__sub">Delivered, waiting for Steadfast to confirm.</p>}
-
-          {oldBill && (
-            <p className="n67-card n67-head__sub" data-testid="order-kaarbar-line">
-              Old Kaarbar bill
-            </p>
-          )}
 
           {order.status === 'returned' && (
             <p className="n67-card adm-rpay__row" data-testid="return-paid-row">
@@ -1088,9 +1078,9 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                                 ? `${SAVED_STATUS_NAME[row.old_status]} → ${SAVED_STATUS_NAME[row.new_status]}`
                                 : SAVED_STATUS_NAME[row.new_status]}
                               {'  '}
-                              {formatDhakaDateTime(row.changed_at)}
-                              {row.changed_by_username && <span className="order-admin-detail__history-by"> by {row.changed_by_username}</span>}
-                              {row.note && <span className="order-admin-detail__history-note">{orderHistoryNote(row.note)}</span>}
+                              {dhakaWhen(row.changed_at)}
+                              {row.changed_by_username && row.changed_by_username !== 'kaarbar' && <span className="order-admin-detail__history-by"> by {row.changed_by_username}</span>}
+                              {row.note && orderHistoryNote(row.note) !== '' && <span className="order-admin-detail__history-note">{orderHistoryNote(row.note)}</span>}
                             </li>
                           ))}
                         </ul>
@@ -1213,7 +1203,7 @@ export function OrderPage({ orderNumber, onBack, onChanged }: OrderPageProps) {
                       {latestUpdate && (
                         <p className="n67-sf__p" data-testid="admin-latest-update">
                           {translateCourierText(latestUpdate.text).friendly ?? latestUpdate.text}
-                          {latestUpdate.at && <small>{formatDhakaDateTime(latestUpdate.at)}</small>}
+                          {latestUpdate.at && <small>{dhakaWhen(latestUpdate.at)}</small>}
                         </p>
                       )}
                       {order.steadfast_status && (

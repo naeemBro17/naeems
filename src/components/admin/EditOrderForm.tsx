@@ -436,14 +436,10 @@ export function EditOrderForm({ order, isAdmin, formId, onState, dateSlot, payme
             ))}
             {/* Batch 47: Shop/in person is handed over by hand — picking it
                 sets the delivery fee to 0 (he can still type another). */}
+            {/* Fix 179: an order from before the site has nothing to pick here. */}
+            {!isKaarbarOrder(order) && (
             <div className="form-field">
               <span className="form-label">Order from</span>
-              {isKaarbarOrder(order) ? (
-                // Batch 74: an old Kaarbar bill stays a Kaarbar order.
-                <p className="form-hint" data-testid="edit-order-source">
-                  Kaarbar (old bill). This can&apos;t be changed.
-                </p>
-              ) : (
                 <div className="chip-group e69-src" role="group" aria-label="Order source" data-testid="edit-order-source">
                   {sourceChoices(order.source).map((opt) => (
                     <button
@@ -457,8 +453,8 @@ export function EditOrderForm({ order, isAdmin, formId, onState, dateSlot, payme
                     </button>
                   ))}
                 </div>
-              )}
             </div>
+            )}
             {altShown && (
               <div className="form-field">
                 <label className="form-label" htmlFor="edit-order-alt-phone">

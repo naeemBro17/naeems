@@ -457,13 +457,10 @@ test('Admin customer profile: the WALLET card below TO RECEIVE: balance, waiting
   await expect(card).toContainText('৳2,000 waiting · bKash · TrxID 9AK2XYZ1AB');
   await expect(card).toContainText('Used on order NM-5120');
   await expect(card).toContainText("Added by NAEEM'S");
-  // Fix 74.1 / 74.3: on the profile's MONEY, the Previous balance row first, then Wallet.
-  const below = await page.evaluate(() => {
-    const w = document.querySelector('[data-testid="customer-row-wallet"]');
-    const d = document.querySelector('[data-testid="customer-row-previous"]');
-    return Boolean(w && d && d.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  expect(below, 'TO RECEIVE comes before WALLET').toBe(true);
+  // Fix 179: nothing is owed outside the orders here, so MONEY has only the
+  // Wallet row (the "Due with no order" row shows only when it is not 0).
+  await expect(page.getByTestId('customer-row-previous')).toHaveCount(0);
+  await expect(page.getByTestId('customer-row-wallet')).toBeVisible();
   // No separate Credit line any more.
   await expect(page.getByTestId('customer-credit')).toHaveCount(0);
   await noSideScroll(page);

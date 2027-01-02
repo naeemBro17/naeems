@@ -185,7 +185,7 @@ export async function buildStatementPdf(input: StatementInput): Promise<Uint8Arr
     const total = o.total ?? 0;
     const due = voided ? 0 : Math.max(0, o.due ?? 0);
     p.text(dayText(o.created_at), COL.date, { size: 9.5 });
-    p.text(`#${o.order_number}${o.source === 'kaarbar' ? ' (Kaarbar)' : ''}${voided ? ` · ${o.status}` : ''}`, COL.number, { size: 9.5, weight: 'semibold' });
+    p.text(`#${o.order_number}${voided ? ` · ${o.status}` : ''}`, COL.number, { size: 9.5, weight: 'semibold' });
     p.text(moneyText(total), COL.total, money);
     p.text(voided ? '—' : moneyText(total - due), COL.paid, money);
     p.text(voided ? '—' : moneyText(due), COL.due, money);

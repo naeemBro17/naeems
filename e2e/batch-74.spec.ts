@@ -3,7 +3,6 @@ import type { Page, Route } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from './helpers/env';
 import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
-import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 74: old Kaarbar bills are orders (source 'kaarbar').
 //
@@ -39,7 +38,7 @@ function oldOrder(id: string, number: string, day: string, total: number): Recor
     order_number: number,
     customer_id: null,
     source: 'kaarbar',
-    customer_name: 'Test Kaarbar Customer',
+    customer_name: 'Test Older Customer',
     customer_phone: '01700000074',
     division: '',
     district: '',
@@ -163,45 +162,52 @@ const WIDTHS = [
   { name: '1280', width: 1280, height: 900 },
 ];
 
-test('Orders list in Aug 2025: old orders with a neutral Kaarbar tag', async ({ page }) => {
+// Fix 179: one book. Older orders sit in the list like any other, no tag.
+test('Orders list in Aug 2025: the older orders, with no tag of their own', async ({ page }) => {
   test.setTimeout(90_000);
   await mockKaarbar(page);
   await useSessionInPage(page, admin);
   for (const w of WIDTHS) {
     await page.setViewportSize({ width: w.width, height: w.height });
     await page.goto('/admin?tab=orders&month=2025-08');
-    const tags = page.getByTestId('order-kaarbar-tag');
-    await expect(tags).toHaveCount(2);
-    await expect(page.getByText('SS0945').first()).toBeVisible();
+    await expect(page.getByText('SS0945').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('SS0946').first()).toBeVisible();
+    await expect(page.getByTestId('order-kaarbar-tag')).toHaveCount(0);
+    await expect(page.locator('.adm-main')).not.toContainText('Kaarbar');
     await page.screenshot({ path: `${SHOTS}/orders-aug-2025-${w.name}.png` });
   }
 });
 
-test('a Kaarbar order: tag and line, read-only history payments, no status / Steadfast / customer cards', async ({ page }) => {
+test('an older order: no tag or line, the year on its date, its own payment editable, a balance share read-only, no Steadfast / customer cards', async ({ page }) => {
   test.setTimeout(90_000);
   await mockKaarbar(page);
   await useSessionInPage(page, admin);
   for (const w of WIDTHS) {
     await page.setViewportSize({ width: w.width, height: w.height });
     await page.goto('/admin/orders/SS0945');
-    await expect(page.getByTestId('order-kaarbar-line')).toHaveText('Old Kaarbar bill');
-    await expect(page.getByTestId('order-kaarbar-tag')).toBeVisible();
     const rows = page.getByTestId('payment-row');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0)).toContainText('Paid in Kaarbar (Cash)');
-    await expect(rows.nth(1)).toContainText('From a previous-balance payment, 1 Dec 2026');
-    await expect(rows.getByRole('button', { name: /Edit payment|Delete payment/ })).toHaveCount(0);
+    await expect(rows).toHaveCount(2, { timeout: 30_000 });
+    await expect(page.getByTestId('order-kaarbar-line')).toHaveCount(0);
+    await expect(page.getByTestId('order-kaarbar-tag')).toHaveCount(0);
+    // Fix 179: a date from another year shows the year.
+    await expect(page.locator('.n67-head__sub').first()).toContainText('20 Aug 2025');
+    // The payment it came with reads and works like any payment.
+    await expect(rows.nth(0)).toContainText('Paid, Cash');
+    await expect(rows.nth(0)).toContainText('2025');
+    await expect(rows.nth(0).getByRole('button', { name: /Edit payment/ })).toHaveCount(1);
+    // A share of a balance payment stays read-only.
+    await expect(rows.nth(1)).toContainText('Part of a balance payment, 1 Dec 2026');
+    await expect(rows.nth(1).getByRole('button', { name: /Edit payment|Delete payment/ })).toHaveCount(0);
+    await expect(page.locator('.adm-main')).not.toContainText('Kaarbar');
     await expect(page.getByTestId('fraud-card')).toHaveCount(0);
     await expect(page.getByTestId('note-to-customer')).toHaveCount(0);
-    await expect(page.getByTestId('careful-actions')).toHaveCount(0);
-    await expect(page.getByTestId('careful-toggle')).toHaveCount(0);
     // Fix 167: the private note is a line of the Notes card; its text shows.
     expect(await page.getByTestId('order-private-note-text').textContent()).toBe('Yeasin - (৳10,000/-);\n14 December 2025.');
     await page.screenshot({ path: `${SHOTS}/kaarbar-order-${w.name}.png`, fullPage: true });
   }
 });
 
-test("Tamanna Bhuiyan's page: old orders in ORDERS, Paid; no frozen copies of them", async ({ page }) => {
+test("Tamanna Bhuiyan's page: old orders in ORDERS, no Kaarbar tag; no Kaarbar import row on the profile", async ({ page }) => {
   test.setTimeout(90_000);
   const old = [
     ['SS1105', '2026-09-25', 5950], ['SS1039', '2026-07-24', 6951], ['SS1013', '2026-07-08', 15947],
@@ -234,12 +240,13 @@ test("Tamanna Bhuiyan's page: old orders in ORDERS, Paid; no frozen copies of th
     await page.goto(`/admin/customers/${encodeURIComponent(TAMANNA)}`);
     // A cold admin page plus the real orders answer: 20 s like the other admin pages.
     await expect(page.getByText('SS1105').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.cx-kb')).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/tamanna-customer-${w.name}.png`, fullPage: true });
     // Fix 74.1: OLD PURCHASES is on the profile page.
     await page.goto(`/admin/customers/${encodeURIComponent(TAMANNA)}/profile`);
-    // Fix 74.3: under its Kaarbar import row.
-    await openProfileRow(page, 'kaarbar');
-    await expect(page.getByTestId('merge-as-orders')).toContainText('All of them are in ORDERS on the customer page');
+    // Fix 179: the "Kaarbar import" row is gone from the profile.
+    await expect(page.getByTestId('customer-more')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('customer-row-kaarbar')).toHaveCount(0);
     await expect(page.getByTestId('merge-receipt')).toHaveCount(0);
   }
 });

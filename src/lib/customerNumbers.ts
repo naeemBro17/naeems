@@ -38,7 +38,7 @@ export interface CustomerNumber {
 /** The grey line under each number. */
 export function numberLabel(n: Pick<CustomerNumber, 'is_main' | 'source'>): string {
   if (n.is_main) return 'Main number · used for delivery';
-  if (n.source === 'kaarbar') return 'Old number · saved from Kaarbar';
+  if (n.source === 'kaarbar') return 'Old number';
   if (n.source === 'merge') return 'Old number · from a merged customer';
   return 'Other number';
 }

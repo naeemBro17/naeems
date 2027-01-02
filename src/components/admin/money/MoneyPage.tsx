@@ -178,7 +178,7 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
               </p>
             )}
             <Line label="To receive (customers)" value={pos.to_receive + pos.previous_balances} sign="=" testId="money-to-receive" />
-            {pos.previous_balances !== 0 && <p className="inv-muted">of it previous balances: {moneyText(pos.previous_balances)}</p>}
+            {pos.previous_balances !== 0 && <p className="inv-muted">of it on orders before {dayText(pos.start_date)}: {moneyText(pos.previous_balances)}</p>}
             <Line label="To give" value={pos.to_give} sign="=" testId="money-to-give" />
             <Line label="Stock at landed cost" value={pos.stock_value} sign="=" />
           </div>
@@ -219,7 +219,7 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
                 <Line label="Accounts" value={pos.accounts_total} sign="=" />
                 <Line label="With Steadfast" value={pos.with_steadfast} sign="=" />
                 <Line label="Customers owe (orders)" value={pos.to_receive} sign="=" />
-                <Line label="Previous balances" value={pos.previous_balances} sign="=" />
+                <Line label={`Customers owe (orders before ${dayText(pos.start_date)})`} value={pos.previous_balances} sign="=" />
                 <Line label="Stock at landed cost" value={pos.stock_value} sign="=" />
                 <Line label="Goods on orders not delivered yet" value={pos.goods_on_open_orders} sign="=" />
                 <p className="inv-muted">What it owes</p>
@@ -242,7 +242,7 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
                 <Line label="Not shop money (in − out)" value={pos.since_start.not_shop_money} sign="=" />
                 <Line label="Count differences" value={pos.since_start.count_differences} sign="=" />
                 <Line label="Old sales changed later, parcels with no order (outside profit)" value={pos.outside} sign="=" />
-                {(pos.previous_corrections ?? 0) !== 0 && <Line label="Previous balances corrected later" value={pos.previous_corrections ?? 0} sign="=" />}
+                {(pos.previous_corrections ?? 0) !== 0 && <Line label="Payments before the count, corrected later" value={pos.previous_corrections ?? 0} sign="=" />}
                 <Line label="Paisa rounding" value={paisaRounding(pos)} sign="=" />
                 {(pos.paid_in_advance ?? 0) > 0 && <Line label="Paid in advance" value={pos.paid_in_advance ?? 0} sign="−" testId="money-check-advance" />}
                 <Line label="Should be" value={pos.expected ?? 0} sign="=" strong />
@@ -273,7 +273,7 @@ export function MoneyPage({ onOpen }: { onOpen: MoneyOpen }) {
         <ListRow icon="restock" label="Monthly stock count" to="/admin?tab=money&m=stock-count" onClick={() => onOpen('stock-count')} />
         <ListRow icon="lock" label="Lock a month" to="/admin?tab=money&m=lock" onClick={() => onOpen('lock')} />
         <ListRow icon="settings" label="Expense categories" to="/admin?tab=money&m=categories" onClick={() => onOpen('categories')} />
-        <ListRow icon="lock" label="Opening balances" detail={data ? (data.confirmed ? `Since ${dayText(pos?.start_date ?? null)}` : 'Not confirmed') : undefined} to="/admin?tab=money&m=opening" onClick={() => onOpen('opening')} />
+        <ListRow icon="lock" label="The day you counted" detail={data ? (data.confirmed ? `Since ${dayText(pos?.start_date ?? null)}` : 'Not confirmed') : undefined} to="/admin?tab=money&m=opening" onClick={() => onOpen('opening')} />
       </ListGroup>
     </section>
   );

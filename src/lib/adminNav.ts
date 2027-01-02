@@ -82,6 +82,8 @@ export interface NavItem {
   group: NavGroupId;
   /** Shown with the small "Super Admin" pill on the More page. */
   superAdminOnly?: boolean;
+  /** Fix 179: opens by its address, but is not in any menu. */
+  hidden?: boolean;
   /** Not built yet — kept in the list so its place is fixed, never shown. */
   comingLater?: boolean;
 }
@@ -132,8 +134,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'team', label: 'Team', icon: 'team', group: 'admin', superAdminOnly: true },
   { id: 'activity', label: 'Activity Log', icon: 'activity', group: 'admin', superAdminOnly: true },
   // Batch 49: customers and expenses from Kaarbar; Super Admin only (the
-  // database refuses anyone else, is_admin()).
-  { id: 'kaarbar', label: 'Import from Kaarbar', icon: 'import', group: 'admin', superAdminOnly: true },
+  // database refuses anyone else, is_admin()). Fix 179: everything old is on
+  // the site now, so it left the menu (Money > Expenses keeps its Upload).
+  { id: 'kaarbar', label: 'Import from Kaarbar', icon: 'import', group: 'admin', superAdminOnly: true, hidden: true },
   { id: 'settings', label: 'Settings', icon: 'settings', group: 'admin' },
   { id: 'profile', label: 'My Profile', icon: 'profile', group: 'admin' },
 ];
@@ -183,7 +186,7 @@ export function canOpenSection(section: AdminSection, access: NavAccess): boolea
 
 /** The menu items this person sees, in menu order. */
 export function visibleNavItems(access: NavAccess): NavItem[] {
-  return NAV_ITEMS.filter((item) => !item.comingLater && canOpenSection(item.id, access));
+  return NAV_ITEMS.filter((item) => !item.comingLater && !item.hidden && canOpenSection(item.id, access));
 }
 
 /** Menu items grouped for the sidebar / More page; empty groups dropped. */
