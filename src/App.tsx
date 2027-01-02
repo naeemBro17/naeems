@@ -74,6 +74,7 @@ import './styles/fix167-shop.css';
 import './styles/fix174.css';
 import './styles/fix174-home.css';
 import './styles/fix176.css';
+import './styles/fix181.css';
 
 // Admin panel (product editor, CSV import, image editors, banner/bento
 // editors, etc.) is the single biggest chunk of this app's JS — a customer
