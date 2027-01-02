@@ -195,7 +195,7 @@ export function CustomerDueCard({
       showToast(answer.error ?? 'Could not save', 'error');
       return;
     }
-    showToast(`Previous balance paid: ${moneyText(value)}`);
+    showToast(`Payment saved: ${moneyText(value)}`);
     setPaying(false);
     setAmount('');
     setNote('');
@@ -220,12 +220,12 @@ export function CustomerDueCard({
     <div className="adm-ocard inv-stack money-due" data-testid="customer-due-card">
       <h3 className="adm-group__title">TO RECEIVE</h3>
       <div className="inv-line">
-        <span>Site orders</span>
+        <span>Orders</span>
         <span>{moneyText(sitesDue)}</span>
       </div>
       {(previous !== 0 || history.previous.length > 0 || history.corrections.length > 0 || (isAdmin && history.phone_key !== null)) && (
         <div className="inv-line money-prev-line">
-          <span>Previous balance</span>
+          <span>Due with no order</span>
           <span className="money-prev-line__amount">
             <span data-testid="customer-previous-balance">{moneyText(previous)}</span>
             {/* Batch 50: Super Admin only — the server checks the role and the password too. */}
@@ -264,7 +264,7 @@ export function CustomerDueCard({
 
       {history.payments.length > 0 && (
         <div className="inv-stack">
-          <p className="inv-muted">Previous balance payments</p>
+          <p className="inv-muted">Payments of it</p>
           {history.payments.map((p) => (
             <div key={p.id} className="inv-line">
               <span>
@@ -284,7 +284,7 @@ export function CustomerDueCard({
 
       {previous > 0 && !paying && (
         <button type="button" className="adm-btn" onClick={() => setPaying(true)} data-testid="customer-pay-previous">
-          Record a payment of the previous balance
+          Record a payment of it
         </button>
       )}
       {paying && (
@@ -335,7 +335,7 @@ export function CustomerDueCard({
         onClose={() => setCorrecting(false)}
         onSaved={async (value) => {
           setCorrecting(false);
-          showToast(`Previous balance corrected to ${moneyText(value)}`);
+          showToast(`Corrected to ${moneyText(value)}`);
           await load();
         }}
       />
@@ -350,7 +350,7 @@ export function CustomerDueCard({
         onConfirm={remove}
         onClose={() => setDeleting(null)}
       >
-        <p className="adm-csheet__text">The previous balance goes back up by this amount. Written to the Activity Log.</p>
+        <p className="adm-csheet__text">What this customer owes goes back up by this amount. Written to the Activity Log.</p>
       </ConfirmSheet>
     </div>
   );

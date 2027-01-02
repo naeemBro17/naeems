@@ -14,7 +14,6 @@ import { CustomerNotesEditor, CustomerTagChips } from '../CustomerNotes';
 import { fetchCustomerNotes, knownTags, type CustomerNote } from '../../../lib/brandAdmin';
 import { CustomerDueCard } from '../money/CustomerDueCard';
 import { CustomerWalletCard } from '../money/CustomerWalletCard';
-import { MergeOldSection } from '../kaarbar/merge/MergeOldSection';
 import { CustomerNumbersCard } from '../customers/CustomerNumbersCard';
 import { CustomerAvatar } from '../customers/CustomerAvatar';
 import { nameProblem, type ContactRoles, type NumberRole } from '../../../lib/customerProfile';
@@ -41,7 +40,7 @@ function loginLine(customer: CustomerRow, login: CustomerLogin | null): string {
   return 'No login · orders entered by you';
 }
 
-type ProfilePanel = 'due' | 'wallet' | 'kaarbar';
+type ProfilePanel = 'due' | 'wallet';
 
 /** Fix 74.3: one row of an iPhone-style group; tap opens its panel below. */
 function GroupRow({
@@ -375,15 +374,19 @@ export function CustomerProfilePage({ customerKey, onBack, onDeleted, onOpenJoin
             <section aria-label="Money">
               <h3 className="cx-group-title">MONEY</h3>
               <div className="cx-group">
-                <GroupRow
-                  icon="clock"
-                  label="Previous balance"
-                  value={money ? formatTakaBd(money.previous) : ''}
-                  open={panel === 'due'}
-                  onToggle={() => togglePanel('due')}
-                  testId="customer-row-previous"
-                />
-                {panel === 'due' && (
+                {/* Fix 179: what is owed is on the orders; this line shows only
+                    if some of it is on no order. */}
+                {money && money.previous !== 0 && (
+                  <GroupRow
+                    icon="clock"
+                    label="Due with no order"
+                    value={formatTakaBd(money.previous)}
+                    open={panel === 'due'}
+                    onToggle={() => togglePanel('due')}
+                    testId="customer-row-previous"
+                  />
+                )}
+                {money && money.previous !== 0 && panel === 'due' && (
                   <div className="cx-gpanel" data-own-save>
                     {/* Batch 41 Part 4 / Batch 50: previous balance with Edit (correction). */}
                     <CustomerDueCard
@@ -417,7 +420,7 @@ export function CustomerProfilePage({ customerKey, onBack, onDeleted, onOpenJoin
             </section>
           )}
 
-          {(isAdmin === true || canSeeMoney || mayManage) && (
+          {(isAdmin === true || mayManage) && (
             <>
               <h3 className="cx-group-title">MORE</h3>
               <div className="cx-group" data-testid="customer-more">
@@ -432,24 +435,6 @@ export function CustomerProfilePage({ customerKey, onBack, onDeleted, onOpenJoin
                       <AdminIcon name="chevron-right" className="cx-grow__chev" />
                     </span>
                   </ActionLink>
-                )}
-                {/* Batch 54: old Kaarbar purchases, with Undo merge. */}
-                {canSeeMoney && (
-                  <>
-                    <GroupRow
-                      icon="import"
-                      label="Kaarbar import"
-                      value=""
-                      open={panel === 'kaarbar'}
-                      onToggle={() => togglePanel('kaarbar')}
-                      testId="customer-row-kaarbar"
-                    />
-                    {panel === 'kaarbar' && (
-                      <div className="cx-gpanel" data-own-save>
-                        <MergeOldSection customerKey={customer.key} name={customer.full_name || customer.phone} phone={customer.phone} />
-                      </div>
-                    )}
-                  </>
                 )}
                 {mayManage && (
                   <button type="button" className="cx-grow" onClick={() => void toggleHidden()} disabled={isWorking} data-testid="customer-hide">

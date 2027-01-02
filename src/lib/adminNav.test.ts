@@ -23,7 +23,7 @@ describe('admin navigation', () => {
       ['CATALOG', ['Products', 'Inventory', 'Suppliers', 'Categories', 'Brands', 'Import / Export']],
       ['SALES', ['Promo Codes', 'Campaigns', 'Notifications', 'Wholesalers', 'Reviews']],
       ['STORE DESIGN', ['Banner & Texts']],
-      ['ADMIN', ['Team', 'Activity Log', 'Import from Kaarbar', 'Settings']],
+      ['ADMIN', ['Team', 'Activity Log', 'Settings']],
     ]);
   });
 
@@ -32,7 +32,7 @@ describe('admin navigation', () => {
     const tabs = bottomTabs(items);
     expect(tabs.map((t) => t.label)).toEqual(['Home', 'Orders', 'Products', 'Customers', 'More']);
     expect(moreItems(items, tabs).map((i) => i.id)).toEqual([
-      'shopping', 'combos', 'payouts', 'money', 'reports', 'inventory', 'suppliers', 'categories', 'brands', 'import-export', 'promo-codes', 'campaigns', 'notifications', 'wholesalers', 'reviews', 'design', 'team', 'activity', 'kaarbar', 'settings',
+      'shopping', 'combos', 'payouts', 'money', 'reports', 'inventory', 'suppliers', 'categories', 'brands', 'import-export', 'promo-codes', 'campaigns', 'notifications', 'wholesalers', 'reviews', 'design', 'team', 'activity', 'settings',
     ]);
   });
 

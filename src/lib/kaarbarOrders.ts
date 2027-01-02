@@ -1,5 +1,5 @@
 import type { Order } from '../types';
-import { fetchFirstKaarbarOrderAt, fetchKaarbarOrders } from './orders';
+import { fetchKaarbarOrders, fetchOldOrderRange, type OldOrderRange } from './orders';
 import { fetchAllPayments, type OrderPayment } from './payments';
 
 /**
@@ -9,9 +9,6 @@ import { fetchAllPayments, type OrderPayment } from './payments';
  * them, and kept in memory.
  */
 
-/** The last month that can hold an old Kaarbar order. */
-export const KAARBAR_LAST_MONTH = '2026-09';
-
 export interface KaarbarNeed {
   /** 'YYYY-MM' or 'all'. */
   month: string;
@@ -19,14 +16,16 @@ export interface KaarbarNeed {
   sourceFilter: string;
   /** The first old order's month; null = there are none (SQL not run). */
   firstMonth: string | null;
+  /** Fix 179: the last one's month (their dates can be changed now). */
+  lastMonth: string | null;
 }
 
 /** Whether the list must show old Kaarbar orders now: a month that can hold
- *  them, "All", a search, or the Kaarbar source filter. */
+ *  them, "All", a search, or the source filter of an old link. */
 export function needsKaarbarOrders(n: KaarbarNeed): boolean {
   if (n.firstMonth === null) return false;
   if (n.month === 'all' || n.searching || n.sourceFilter === 'kaarbar') return true;
-  return n.month >= n.firstMonth && n.month <= KAARBAR_LAST_MONTH;
+  return n.month >= n.firstMonth && n.month <= (n.lastMonth ?? n.firstMonth);
 }
 
 /** The earliest month the month bar offers: the earlier of the loaded
@@ -58,13 +57,14 @@ export interface KaarbarLoad {
   payments: Map<string, OrderPayment[]>;
 }
 
-let firstAt: Promise<string | null> | null = null;
+let range: Promise<OldOrderRange | null> | null = null;
 let load: Promise<KaarbarLoad | null> | null = null;
 
-/** The first old order's created_at (read once per page visit). */
-export function kaarbarFirstOrderAt(): Promise<string | null> {
-  firstAt ??= fetchFirstKaarbarOrderAt();
-  return firstAt;
+/** The first and last old order's created_at (read once per page visit,
+ *  and again after an old order changed). */
+export function oldOrderRange(): Promise<OldOrderRange | null> {
+  range ??= fetchOldOrderRange();
+  return range;
 }
 
 /** The old orders and their history payments (read once per page visit). */
@@ -79,9 +79,11 @@ export function loadKaarbarOrders(): Promise<KaarbarLoad | null> {
   return load;
 }
 
-/** After a change on an old order (payment, edit): read them again next time. */
+/** After a change on an old order (payment, edit, date, delete): read them
+ *  again next time. */
 export function forgetKaarbarOrders(): void {
   load = null;
+  range = null;
 }
 
 /** An old Kaarbar order's number ("SS0945"); website orders never look so. */

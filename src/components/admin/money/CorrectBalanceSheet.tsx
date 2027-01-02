@@ -71,7 +71,7 @@ export function CorrectBalanceSheet({
   };
 
   return (
-    <ConfirmSheet isOpen={isOpen} title="Correct previous balance" keepLabel="Cancel" confirmLabel="Save" onConfirm={saveCorrection} onClose={onClose}>
+    <ConfirmSheet isOpen={isOpen} title="Correct what is owed with no order" keepLabel="Cancel" confirmLabel="Save" onConfirm={saveCorrection} onClose={onClose}>
       {kaarbarDue !== null && (
         <div className="km-hint-row" data-testid="correct-kaarbar">
           <span>

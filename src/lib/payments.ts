@@ -109,9 +109,10 @@ function normalize(row: Record<string, unknown>): OrderPayment {
     method: row.method as PaymentMethodId,
     trx_id: (row.trx_id as string | null) ?? null,
     paid_at: row.paid_at as string,
-    note: (row.note as string | null) ?? null,
+    // Fix 179: the payment an older order came with reads like any other.
+    note: row.source === 'kaarbar_bill' && /^Paid in Kaarbar\b/.test((row.note as string | null) ?? '') ? null : ((row.note as string | null) ?? null),
     source: row.source as OrderPayment['source'],
-    created_by_username: (row.created_by_username as string | null) ?? null,
+    created_by_username: row.source === 'kaarbar_bill' ? null : ((row.created_by_username as string | null) ?? null),
     updated_by_username: (row.updated_by_username as string | null) ?? null,
     customer_payment_id: (row.customer_payment_id as string | null | undefined) ?? null,
     customer_payment_number: (row.customer_payments as { number?: number } | null | undefined)?.number ?? null,
@@ -144,19 +145,20 @@ export function customerPaymentTitle(p: Pick<OrderPayment, 'customer_payment_id'
 /** Batch 74: the payment rows that come with an old Kaarbar order. */
 export const KAARBAR_PAYMENT_SOURCES: readonly OrderPayment['source'][] = ['kaarbar_bill', 'previous_payment'];
 
-/** Batch 74: a payment row that can't be changed or deleted (history). */
+/** A payment row that can't be changed or deleted here: a share of a
+ *  balance payment. Fix 179: what an older order came with can be corrected
+ *  (the database keeps the customer's due and the Money check right). */
 export function isHistoryPayment(p: Pick<OrderPayment, 'source'>): boolean {
-  return KAARBAR_PAYMENT_SOURCES.includes(p.source);
+  return p.source === 'previous_payment';
 }
 
 /** Batch 74: the title of a history payment row, or null for a normal one.
- *  "Paid in Kaarbar (Cash)"; a previous-balance share says which payment
- *  it came from: "From a previous-balance payment, 1 Dec 2026". */
+ *  A share of a balance payment says which one it came from: "Part of a
+ *  balance payment, 1 Dec 2026". */
 export function historyPaymentTitle(p: Pick<OrderPayment, 'source' | 'method' | 'paid_at'>): string | null {
-  if (p.source === 'kaarbar_bill') return `Paid in Kaarbar (${PAYMENT_METHOD_NAMES[p.method]})`;
   if (p.source === 'previous_payment') {
     const day = new Date(p.paid_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', year: 'numeric' });
-    return `From a previous-balance payment, ${day}`;
+    return `Part of a balance payment, ${day}`;
   }
   return null;
 }

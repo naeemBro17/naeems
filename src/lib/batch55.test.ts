@@ -47,7 +47,7 @@ describe('Batch 55: phoneText', () => {
 describe('Batch 55: number labels', () => {
   it('main, Kaarbar, merged and added numbers', () => {
     expect(numberLabel({ is_main: true, source: null })).toBe('Main number · used for delivery');
-    expect(numberLabel({ is_main: false, source: 'kaarbar' })).toBe('Old number · saved from Kaarbar');
+    expect(numberLabel({ is_main: false, source: 'kaarbar' })).toBe('Old number');
     expect(numberLabel({ is_main: false, source: 'merge' })).toBe('Old number · from a merged customer');
     expect(numberLabel({ is_main: false, source: 'added' })).toBe('Other number');
   });

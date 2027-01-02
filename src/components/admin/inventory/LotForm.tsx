@@ -959,7 +959,7 @@ export function LotForm({
       </div>
       {isOpening ? (
         <>
-          <p className="n66-sb">Opening stock: what you had on {lotDate}. Edit quantities, buying prices and expiry like any lot.</p>
+          <p className="n66-sb">Your first lot: what was on your shelf on {lotDate}. Edit quantities, buying prices and expiry like any lot.</p>
           <label className="n66-gap">
             <span className="n66-lab">Date</span>
             <input className="n66-f" type="date" value={lotDate} onChange={(e) => setLotDate(e.target.value)} aria-label="Lot date" />

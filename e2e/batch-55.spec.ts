@@ -1,12 +1,10 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Page, Route } from '@playwright/test';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { test, expect } from './fixtures';
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD, E2E_EMAIL, E2E_PASSWORD } from './helpers/env';
 import { passwordSession, useSessionInPage, type TestSession } from './helpers/api';
 import { rowResult, runSql, sqlError, supabaseCli } from './helpers/sqlRunner';
-import { openProfileRow } from './helpers/customerProfile';
 
 // Batch 55: one customer, many numbers — extra numbers (screen 1), "Same
 // person?" in Merge old data (screen 2) and Merge two customers (screen 3).
@@ -156,38 +154,6 @@ function world(numbers: Num[] = [main(KEEP.phone)]): World {
   return { numbers, dupGone: false, added: [], merged: null };
 }
 
-// Kaarbar's newer layout (the column edges of a real statement), 2 paid bills.
-async function statementPdf(name: string, phone: string): Promise<Buffer> {
-  const TX = { date: 30, part: 109.1, total: 261.2, paid: 340.3, due: 419.4, bal: 498.4 };
-  const IT = { name: 109.1, total: 261.2, qty: 340.3, rate: 419.4, disc: 498.4 };
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const pg = doc.addPage([595, 842]);
-  const at = (s: string, x: number, y: number) => pg.drawText(s, { x, y, size: 9, font });
-  at(`Party Statement of ${name}`, 31.5, 744.4);
-  at('Total Sales (Sales - Sales Return):', 340.1, 740.7);
-  at('Tk. 3,200', 522, 740.7);
-  at('Phone', 32.2, 704.7);
-  if (phone) at(phone, 84.4, 698.7);
-  at('No:', 32.2, 693.4);
-  at('Total Receivables:', 340.1, 661.9);
-  at('Tk. 0', 522, 661.9);
-  at('Total Transactions : 2', 24, 621.4);
-  at('Report Generated on: 18 Nov 2026 - 6:56 PM', 392.8, 621.4);
-  let y = 598.9;
-  const line = (cells: [string, number][], dy = 17) => {
-    for (const [s, x] of cells) at(s, x, y);
-    y -= dy;
-  };
-  line([['Date', TX.date], ['Particulars', TX.part], ['Total', TX.total], ['Rec/Paid Amt', TX.paid], ['Due', TX.due], ['Running Balance', TX.bal]], 24);
-  for (const [date, no] of [['09 Nov 2025', 'T-840'], ['02 Feb 2026', 'T-912']]) {
-    line([[date, TX.date], [`Sale #${no}`, TX.part], ['Tk. 1,600', TX.total], ['Tk. 1,600', TX.paid], ['Tk. 0', TX.due], ['Tk. 0', TX.bal]]);
-    line([['Items', IT.name], ['Total', IT.total], ['Quantity', IT.qty], ['Rate', IT.rate], ['Discount', IT.disc]]);
-    line([['E2E Test Night Cream', IT.name], ['Tk. 1,600', IT.total], ['1', IT.qty], ['Tk. 1,600', IT.rate], ['--', IT.disc]]);
-  }
-  return Buffer.from(await doc.save());
-}
-
 async function open(page: Page, theme: 'light' | 'dark', path: string, width = WIDTH): Promise<void> {
   await page.setViewportSize({ width, height: 844 });
   await page.emulateMedia({ colorScheme: theme });
@@ -199,15 +165,6 @@ async function open(page: Page, theme: 'light' | 'dark', path: string, width = W
 async function openCustomer(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await open(page, theme, `/admin/customers/${encodeURIComponent(KEEP.key)}/profile`);
   await expect(page.getByTestId('customer-numbers')).toBeVisible({ timeout: 30_000 });
-}
-
-async function upload(page: Page, pdf: Buffer): Promise<void> {
-  // Fix 74.3: the Kaarbar import card opens under its row.
-  await openProfileRow(page, 'kaarbar');
-  await expect(page.getByTestId('merge-old-card')).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('merge-old-file').setInputFiles({ name: 'statement.pdf', mimeType: 'application/pdf', buffer: pdf });
-  await expect(page.getByTestId('merge-review')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('merge-chips')).toBeVisible({ timeout: 30_000 });
 }
 
 /** Before a screenshot: no toast left and every animation done. */
@@ -271,7 +228,7 @@ test('screen 1 at 390 px (light): add an extra number (right label), remove it; 
   await expect(card.getByTestId('customer-number').first()).toContainText('Main number');
   await expect(card.getByTestId('customer-number').first().getByTestId('customer-number-delivery')).toBeVisible();
   await expect(card.getByTestId('customer-number').first()).toContainText('Main');
-  await expect(card).toContainText('Orders, dues and Kaarbar bills on any of these numbers belong to this customer.');
+  await expect(card).toContainText('Orders and dues on any of these numbers belong to this customer.');
   // The phone line moved into the card; email / "(alternative)" / joined lines stay.
   await expect(page.locator('.adm-customer__facts')).not.toContainText('01799955301');
   await expect(page.getByTestId('customer-more')).toContainText('Merge with another customer');
@@ -312,12 +269,12 @@ test('screen 1 at 390 px (light): add an extra number (right label), remove it; 
 });
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`screen 1 picture (${theme}): main number + an old number from Kaarbar`, async ({ page }) => {
+  test(`screen 1 picture (${theme}): main number + an old number`, async ({ page }) => {
     test.setTimeout(90_000);
     const w = world([main(KEEP.phone), extra('01799955308', 'kaarbar')]);
     await answer(page, w);
     await openCustomer(page, theme);
-    await expect(page.getByTestId('customer-number').nth(1)).toContainText('Old number · saved from Kaarbar');
+    await expect(page.getByTestId('customer-number').nth(1)).toContainText('Old number');
     // The new sections add no orange (the page's own buttons are not this batch's).
     expect(await orangeThings(page, '[data-testid="customer-numbers"], [data-testid="customer-more"]'), 'nothing orange in PHONE NUMBERS / MORE').toEqual([]);
     await noSidewaysScroll(page);
@@ -334,68 +291,8 @@ for (const theme of ['light', 'dark'] as const) {
 
 /* ------------------------------------------ screen 2: same person? */
 
-for (const theme of ['light', 'dark'] as const) {
-  test(`screen 2 at 390 px (${theme}): the numbers are different → Yes, same person → the box goes and Merge is possible`, async ({ page }) => {
-    test.setTimeout(150_000);
-    const w = world();
-    await answer(page, w);
-    await openCustomer(page, theme);
-    await upload(page, await statementPdf('Test Rumana', '01799955308'));
-
-    const box = page.getByTestId('merge-number-question');
-    await expect(box).toBeVisible();
-    await expect(box).toContainText('The numbers are different');
-    await expect(box).toContainText('Kaarbar');
-    await expect(box).toContainText('Test Rumana · 01799 955308');
-    await expect(box).toContainText('This customer');
-    await expect(box).toContainText('Test Rumana Akter · 01799 955301');
-    await expect(box).toContainText('Is this the same person with an old number?');
-    await expect(page.getByText("If you say yes, 01799 955308 is saved as Test Rumana Akter's old number, and the receipts below can be merged.")).toBeVisible();
-    await expect(page.getByTestId('merge-receipts')).toHaveClass(/ct-dim/);
-    await expect(page.getByTestId('merge-go')).toBeDisabled();
-    await expect(page.getByTestId('merge-go-note')).toHaveText('Answer the question above first');
-    await expect(page.getByTestId('merge-wrong-customer')).toHaveCount(0);
-    expect(await orangeThings(page), 'nothing orange while Merge is off').toEqual([]);
-    await noSidewaysScroll(page);
-    await settle(page);
-    const shot = await page.screenshot({ path: `${SHOTS}/s2-same-person-390-${theme}.png` });
-    if (theme === 'light') await compare(page, 2, shot);
-
-    await page.getByTestId('merge-number-yes').click();
-    await expect(page.locator('.toast')).toContainText("Saved 01799 955308 as Test Rumana Akter's old number");
-    await expect(box).toHaveCount(0);
-    await expect(page.getByTestId('merge-receipts')).not.toHaveClass(/ct-dim/);
-    await expect(page.getByTestId('merge-go')).toBeEnabled();
-    expect(w.added).toEqual([{ phone: '01799955308', source: 'kaarbar' }]);
-  });
-}
-
-test('screen 2: the old number belongs to another customer → "Merge that customer into this one first" opens Merge with that customer picked; "No, wrong customer" merges nothing', async ({ page }) => {
-  test.setTimeout(150_000);
-  const w = world();
-  await answer(page, w);
-  await openCustomer(page, 'light');
-  await upload(page, await statementPdf('Test Rumana', DUP.phone));
-  await page.getByTestId('merge-number-yes').click();
-  const box = page.getByTestId('merge-number-question');
-  await expect(box).toContainText('01799 955302 belongs to Test Rumana (2 orders). Merge that customer into this one first.');
-  await expect(page.getByTestId('merge-number-yes')).toHaveCount(0);
-  await expect(page.getByTestId('merge-number-join')).toHaveText('Merge Test Rumana into Test Rumana Akter');
-  await expect(page.getByTestId('merge-go')).toBeDisabled();
-  await settle(page);
-  await page.screenshot({ path: `${SHOTS}/s2-belongs-to-390-light.png` });
-  await page.getByTestId('merge-number-join').click();
-  await expect(page).toHaveURL(/\/join\?pick=ph%3A01799955302$/);
-  await expect(page.locator('.ct-who--on')).toContainText('Test Rumana');
-
-  // Back to the statement, then "No, wrong customer".
-  await page.goBack();
-  await expect(page.getByTestId('merge-number-question')).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('merge-number-no').click();
-  await expect(page.locator('.toast')).toContainText('Nothing was merged.');
-  await expect(page.getByTestId('customer-numbers')).toBeVisible({ timeout: 30_000 });
-  expect(w.added).toEqual([]);
-});
+// Fix 179: screen 2 (a Kaarbar statement whose number differs) opened under
+// the customer's "Kaarbar import" row, which is gone; its tests went too.
 
 /* ------------------------------------------ screen 3: merge two customers */
 
@@ -426,8 +323,10 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(preview).toBeVisible();
     await expect(preview).toContainText(/Orders\s*3\s*2/);
     await expect(preview).toContainText(/Due on orders\s*৳27\s*৳0/);
-    await expect(preview).toContainText(/Previous balance\s*৳0\s*৳0/);
-    await expect(preview).toContainText(/Kaarbar bills\s*0\s*4/);
+    // Fix 179: no "Kaarbar bills" row, and "Due with no order" only when not 0.
+    await expect(preview).not.toContainText('Kaarbar');
+    await expect(preview).not.toContainText('Due with no order');
+    await expect(preview).not.toContainText('Previous balance');
     await expect(page.getByTestId('join-after')).toHaveText('5 orders · ৳27');
     await expect(pageEl).toContainText('Test Rumana Akter keeps their name, main number and address. 01799 955302 is added as their old number.');
     await expect(page.getByTestId('join-merge')).toBeEnabled();

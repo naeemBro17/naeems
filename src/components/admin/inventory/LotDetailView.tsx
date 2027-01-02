@@ -349,7 +349,7 @@ export function LotDetailView({ lotId, onBack, onEdit, onDeleted }: { lotId: str
       )}
       <Row k="Date">{formatLotDate(data.lot_date)}</Row>
       <Row k={isOpening ? 'Kind' : 'Kind · Currency'}>
-        {isOpening ? 'Opening stock' : `${sourceLabel(data.source_type)} · ${data.currency}${data.currency !== 'BDT' ? ` at ৳${data.exchange_rate}` : ''}`}
+        {isOpening ? 'First lot' : `${sourceLabel(data.source_type)} · ${data.currency}${data.currency !== 'BDT' ? ` at ৳${data.exchange_rate}` : ''}`}
       </Row>
       <Row k="Created by">{data.created_by_username || '-'}</Row>
       {data.costs_pending && <Row k="Costs pending">Some bills have not arrived yet</Row>}

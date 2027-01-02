@@ -154,7 +154,7 @@ export function ReceivePaymentSheet({
         showToast(answer.error ?? 'Could not save', 'error');
         return;
       }
-      showToast(`Previous balance paid: ${moneyText(value)}`);
+      showToast(`Payment saved: ${moneyText(value)}`);
     } else if (notReady) {
       if (!oldOrder) {
         setSaving(false);
@@ -194,7 +194,6 @@ export function ReceivePaymentSheet({
   const orderLabel = (d: DueOrder & { order: CustomerPageOrder }) => (
     <span className="l__main">
       #{d.order_number}
-      {d.kaarbar && <span className="cx-kb">Kaarbar</span>}
       <small>{shortDay(d.created_at)}</small>
     </span>
   );
@@ -219,14 +218,14 @@ export function ReceivePaymentSheet({
               <b>{moneyText(notReady ? (oldOrder?.due ?? 0) : totalDue)} due</b>
             </button>
             <button type="button" className="cx-sheet-order" aria-pressed={target === 'previous'} onClick={() => pick('previous')} data-testid="customer-pay-previous">
-              <span>Previous balance</span>
+              <span>Due with no order</span>
               <b>{moneyText(previous)}</b>
             </button>
           </div>
         )}
         {showPrevious && !showOrders && (
           <button type="button" className="cx-sheet-order" aria-pressed onClick={() => pick('previous')} data-testid="customer-pay-previous">
-            <span>Previous balance</span>
+            <span>Due with no order</span>
             <b>{moneyText(previous)}</b>
           </button>
         )}
@@ -370,7 +369,7 @@ export function ReceivePaymentSheet({
                 {problem && chosen.size > 0 && <p className="spread-warn">{problem}</p>}
                 {walletWithoutHome && (
                   <p className="spread-warn" data-testid="spread-no-wallet">
-                    This customer has only old Kaarbar orders, so extra money can&apos;t go to the wallet. Type {moneyText(totalDue)} or less.
+                    Extra money can&apos;t go to the wallet yet: this customer has no newer order. Type {moneyText(totalDue)} or less.
                   </p>
                 )}
                 <p className="spread-note">

@@ -163,7 +163,7 @@ export function LotPaymentsBody({ pay, isOpening }: { pay: LotPaymentsState; isO
   if (isOpening) {
     return (
       <div data-testid="lot-payments">
-        <p className="f96-empty">The opening stock was paid before the start date: nothing is owed for it.</p>
+        <p className="f96-empty">Everything in this lot was already paid for: nothing is owed for it.</p>
       </div>
     );
   }

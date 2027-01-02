@@ -23,7 +23,7 @@ import { CarefulActionsCard, ConfirmSheet } from '../OrderActionCards';
 const NOT_EDITABLE_HERE: readonly MoneyMovement['type'][] = ['opening_balance', 'steadfast_payout_in', 'lot_payment'];
 
 const WHERE_CHANGED: Partial<Record<MoneyMovement['type'], string>> = {
-  opening_balance: 'Opening balances change only by undoing the opening (Money → Opening balances).',
+  opening_balance: 'What you counted on the first day changes only in Money → The day you counted.',
   steadfast_payout_in: 'Change the account of a payout with the list "Steadfast payouts to place" — or delete it here and place it again.',
   lot_payment: 'Change a lot payment on the lot (Inventory → the lot → Paid for this lot).',
 };

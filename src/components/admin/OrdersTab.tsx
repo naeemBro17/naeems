@@ -5,11 +5,12 @@ import { useUrlParam, useUrlParams } from '../../hooks/useUrlParams';
 import { ORDER_SOURCE_LABELS, isKaarbarOrder } from '../../lib/manualOrders';
 import {
   earliestListMonth,
+  forgetKaarbarOrders,
   loadKaarbarOrders,
-  kaarbarFirstOrderAt,
   mergeOrderLists,
   mergePaymentMaps,
   needsKaarbarOrders,
+  oldOrderRange,
   type KaarbarLoad,
 } from '../../lib/kaarbarOrders';
 import { adminDeleteOrders, isEarlyStageOrder, refreshSteadfastStatus } from '../../lib/orders';
@@ -64,7 +65,6 @@ const SOURCE_OPTIONS: { value: SourceFilter; label: string }[] = [
   { value: 'shop', label: ORDER_SOURCE_LABELS.shop },
   { value: 'family', label: ORDER_SOURCE_LABELS.family },
   { value: 'other', label: ORDER_SOURCE_LABELS.other },
-  { value: 'kaarbar', label: ORDER_SOURCE_LABELS.kaarbar },
 ];
 
 // Batch 48: how the order is paid (Nagad joins bKash).
@@ -132,8 +132,7 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
   // early-stage orders, or any order for the Super Admin while his Safety
   // Lock is off. The database checks the same rule again.
   const canDeleteNow = (order: Order): boolean =>
-    // Batch 74: an old Kaarbar order is removed only by Undo merge.
-    !isKaarbarOrder(order) && ((isAdmin && openUntil !== null) || (canDeleteEarly && isEarlyStageOrder(order)));
+    (isAdmin && openUntil !== null) || (canDeleteEarly && isEarlyStageOrder(order));
   // Filters live in the URL so leaving the admin panel and coming Back keeps
   // them (hooks/useUrlParams.ts); prefixed so they can't clash with the
   // Products tab's own.
@@ -166,14 +165,17 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
       else params.set('month', next);
     });
   const isWide = useWideList();
-  // Batch 74: old Kaarbar orders join the list only when it needs them
-  // (a month before October 2026, All, a search or the Kaarbar filter).
+  // Batch 74: the older orders join the list only when it needs them (a
+  // month that can hold them, All or a search). Fix 179: one list, by date.
   const [firstKaarbarMonth, setFirstKaarbarMonth] = useState<string | null>(null);
+  const [lastKaarbarMonth, setLastKaarbarMonth] = useState<string | null>(null);
   const [kaarbar, setKaarbar] = useState<KaarbarLoad | null>(null);
   useEffect(() => {
     let alive = true;
-    void kaarbarFirstOrderAt().then((at) => {
-      if (alive) setFirstKaarbarMonth(at ? dhakaMonthKey(new Date(at)) : null);
+    void oldOrderRange().then((range) => {
+      if (!alive) return;
+      setFirstKaarbarMonth(range ? dhakaMonthKey(new Date(range.first)) : null);
+      setLastKaarbarMonth(range ? dhakaMonthKey(new Date(range.last)) : null);
     });
     return () => {
       alive = false;
@@ -184,6 +186,7 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
     searching: search.trim() !== '',
     sourceFilter,
     firstMonth: firstKaarbarMonth,
+    lastMonth: lastKaarbarMonth,
   });
   useEffect(() => {
     if (!wantKaarbar || kaarbar) return;
@@ -469,6 +472,10 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
     const failed = results.filter((r) => !r.deleted);
     setSelectedForDelete(new Set());
     setDeleteMode(false);
+    if (selectedOrders.some(isKaarbarOrder)) {
+      forgetKaarbarOrders();
+      setKaarbar(null);
+    }
     // Batch 45: deleted orders give their stock back; refresh the numbers.
     await Promise.all([onReload(), refetchProducts()]);
     if (failed.length === 0) {
@@ -610,13 +617,7 @@ export function OrdersTab({ orders: websiteOrders, onReload, initialOrderId }: O
     const sub = (
       <>
         {order.order_number}
-        {isKaarbarOrder(order) ? (
-          <span className="status-badge status-badge--neutral" data-testid="order-kaarbar-tag">
-            Kaarbar
-          </span>
-        ) : (
-          <span>{ORDER_SOURCE_LABELS[order.source]}</span>
-        )}
+        {!isKaarbarOrder(order) && <span>{ORDER_SOURCE_LABELS[order.source]}</span>}
         {order.source === 'web' && !order.customer_id && (
           <span className="status-badge status-badge--neutral" data-testid="order-guest-tag">
             Guest

@@ -9,7 +9,7 @@ import { hasRole, type ContactRoles, type NumberRole } from '../../../lib/custom
 import '../../../styles/kaarbarMerge.css';
 import '../../../styles/customerTools.css';
 
-const CANT_REMOVE = "Orders, dues or Kaarbar bills use this number, so it can't be removed.";
+const CANT_REMOVE = "Orders or dues use this number, so it can't be removed.";
 
 /** Runs `go` once a sheet that was just closed has taken its own history
  *  entry off (leaving in the same moment would step back twice). */
@@ -195,7 +195,7 @@ export function CustomerNumbersCard({
           </button>
         </div>
       </div>
-      <p className="km-note ct-pad">Orders, dues and Kaarbar bills on any of these numbers belong to this customer.</p>
+      <p className="km-note ct-pad">Orders and dues on any of these numbers belong to this customer.</p>
 
       <BottomSheet isOpen={adding} onClose={() => setAdding(false)} title="Add a number" panelClassName="km-sheet">
         <div className="km-sheet__body" data-testid="customer-number-sheet">

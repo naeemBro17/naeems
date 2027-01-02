@@ -79,8 +79,7 @@ function chunks<T>(list: readonly T[], size: number): T[][] {
 }
 
 function directLabel(row: PaymentRow): string {
-  if (row.source === 'kaarbar_bill') return 'Paid in Kaarbar';
-  if (row.source === 'previous_payment') return 'Previous balance';
+  if (row.source === 'previous_payment') return 'Balance payment';
   return PAYMENT_METHOD_NAMES[row.method] ?? 'Other';
 }
 

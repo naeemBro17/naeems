@@ -202,7 +202,8 @@ test('computer, 1280px: sidebar groups in the mockup order', async ({ page }) =>
     // Fix 174: Notifications (phone notifications) after Campaigns.
     'Promo Codes', 'Campaigns', 'Notifications', 'Wholesalers', 'Reviews',
     'Banner & Texts',
-    'Team', 'Activity Log', 'Import from Kaarbar', 'Settings',
+    // Fix 179: Import from Kaarbar left the menu (it still opens by its address).
+    'Team', 'Activity Log', 'Settings',
   ]);
   await expect(page.locator('.adm-sidebar__item--on')).toHaveText('Products');
   await expect(page.getByRole('link', { name: /View site/ })).toHaveAttribute('target', '_blank');

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../types';
 import {
-  KAARBAR_LAST_MONTH,
   earliestListMonth,
   isKaarbarOrderNumber,
   mergeOrderLists,
@@ -49,8 +48,8 @@ const payment = (over: Partial<OrderPayment>): OrderPayment => ({
 
 describe('the Kaarbar source', () => {
   it('has the label "Kaarbar" on orders and in reports', () => {
-    expect(ORDER_SOURCE_LABELS.kaarbar).toBe('Kaarbar');
-    expect(sourceLabel('kaarbar')).toBe('Kaarbar');
+    expect(ORDER_SOURCE_LABELS.kaarbar).toBe('Before the website');
+    expect(sourceLabel('kaarbar')).toBe('Before the website');
   });
 
   it('can never be picked for a new order or in Edit order', () => {
@@ -72,15 +71,17 @@ describe('the Kaarbar source', () => {
 });
 
 describe('the Orders list loads old orders only when needed', () => {
-  const base = { month: '2026-11', searching: false, sourceFilter: 'all', firstMonth: '2025-08' };
+  const base = { month: '2026-11', searching: false, sourceFilter: 'all', firstMonth: '2025-08', lastMonth: '2026-09' };
 
-  it('not for this month or any month from October 2026 on', () => {
+  it('not for this month or any month after the last old order', () => {
     expect(needsKaarbarOrders(base)).toBe(false);
     expect(needsKaarbarOrders({ ...base, month: '2026-10' })).toBe(false);
   });
 
   it('for a month that can hold them, All, a search, or the Kaarbar filter', () => {
-    expect(needsKaarbarOrders({ ...base, month: KAARBAR_LAST_MONTH })).toBe(true);
+    expect(needsKaarbarOrders({ ...base, month: '2026-09' })).toBe(true);
+    // Fix 179: an old order moved to November brings its month along.
+    expect(needsKaarbarOrders({ ...base, month: '2026-10', lastMonth: '2026-11' })).toBe(true);
     expect(needsKaarbarOrders({ ...base, month: '2025-08' })).toBe(true);
     expect(needsKaarbarOrders({ ...base, month: 'all' })).toBe(true);
     expect(needsKaarbarOrders({ ...base, searching: true })).toBe(true);
@@ -92,7 +93,7 @@ describe('the Orders list loads old orders only when needed', () => {
   });
 
   it('never when there are none (the SQL is not run yet)', () => {
-    expect(needsKaarbarOrders({ ...base, month: 'all', searching: true, sourceFilter: 'kaarbar', firstMonth: null })).toBe(false);
+    expect(needsKaarbarOrders({ ...base, month: 'all', searching: true, sourceFilter: 'kaarbar', firstMonth: null, lastMonth: null })).toBe(false);
   });
 
   it('the month bar reaches back to the first old order', () => {
@@ -125,14 +126,14 @@ describe('the due reminder never links to an old Kaarbar order', () => {
   });
 });
 
-describe('payments that come with an old bill are read-only history', () => {
-  it('"Paid in Kaarbar" and previous-balance shares, said plainly', () => {
-    expect(isHistoryPayment(payment({ source: 'kaarbar_bill' }))).toBe(true);
+describe('payments on an older order (Fix 179)', () => {
+  it('what it came with reads and works like any payment; a balance share is read only', () => {
+    expect(isHistoryPayment(payment({ source: 'kaarbar_bill' }))).toBe(false);
     expect(isHistoryPayment(payment({ source: 'previous_payment' }))).toBe(true);
     expect(isHistoryPayment(payment({ source: 'manual' }))).toBe(false);
-    expect(historyPaymentTitle(payment({ source: 'kaarbar_bill' }))).toBe('Paid in Kaarbar (Cash)');
+    expect(historyPaymentTitle(payment({ source: 'kaarbar_bill' }))).toBeNull();
     expect(historyPaymentTitle(payment({ source: 'previous_payment', paid_at: '2026-12-01T06:00:00Z' }))).toBe(
-      'From a previous-balance payment, 1 Dec 2026'
+      'Part of a balance payment, 1 Dec 2026'
     );
     expect(historyPaymentTitle(payment({ source: 'manual' }))).toBeNull();
   });
