@@ -232,7 +232,8 @@ test('Order page: a Steadfast bill paid outside the payout — "Record payment" 
   expect(typeof saves[0].p_account).toBe('string');
   expect(saves[0].p_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   await expect(page.getByTestId('order-bill-owed')).toHaveCount(0);
-  await expect(page.getByTestId('order-bill-paid')).toHaveText(' · paid from bKash on 21 Nov');
+  // Fix 167 Part C: '. ' between the parts of the payout line.
+  await expect(page.getByTestId('order-bill-paid')).toHaveText('. paid from bKash on 21 Nov');
   await paid.scrollIntoViewIfNeeded();
   await paid.screenshot({ path: `${SHOTS}/05-order-bill-paid-390.png` });
 });

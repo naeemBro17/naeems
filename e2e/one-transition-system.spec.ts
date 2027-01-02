@@ -122,10 +122,10 @@ test.describe('fix-one-transition-system — exactly one mechanism, no double an
   });
 
   test.describe('Home <-> Expert', () => {
-    // Batch 71: the "Talk with Naeem" card is on the new Home.
+    // Batch 71: the expert card is on the new Home. Fix 176: it is the "Who is behind NAEEM'S?" card.
     async function openExpert(page: Page) {
       await page.goto('/');
-      await page.getByRole('link', { name: /Talk with Naeem/ }).click();
+      await page.getByRole('link', { name: /Who is behind/ }).click();
       await expect(page).toHaveURL('/contact');
     }
 

@@ -101,11 +101,13 @@ function sampleRows(): Record<string, unknown>[] {
     rows.push(movement(d(m, 10), 15000, 'Salaries', 'Staff pay'));
   }
   const last = shift(thisMonth, -1);
-  rows.push(movement(d(last, 2), 1200, 'Shipping Cost', 'Cargo'));
+  // Day 1, so "the same days of last month" has it even on the 1st (Fix 178).
+  rows.push(movement(d(last, 1), 1200, 'Shipping Cost', 'Cargo'));
   rows.push(movement(d(thisMonth, 1), 1500, 'Materials', 'Bubble wrap'));
   rows.push(movement(d(thisMonth, Math.max(1, day - 4)), 900, 'Materials', 'Tape'));
   rows.push(movement(d(thisMonth, day), 600, 'Materials', 'Labels'));
-  rows.push(movement(d(thisMonth, 2), 2400, 'Subscriptions', 'Design app'));
+  // Day 1 too: on the 1st only that day counts, and the two bills must both be in.
+  rows.push(movement(d(thisMonth, 1), 2400, 'Subscriptions', 'Design app'));
   rows.push(movement(d(thisMonth, day), 3100, 'Subscriptions', 'Chat app'));
   rows.push(movement(d(thisMonth, day), 9000, 'Shipping Cost', 'Cargo from Sydney'));
   rows.push(movement(d(thisMonth, 5), 15000, 'Salaries', 'Staff pay'));
@@ -258,7 +260,16 @@ for (const width of [390, 1680] as const) {
       await expect(page).toHaveURL(new RegExp(`id=${shift(thisMonth, -1)}`));
       await expect(page.getByTestId('exp-compare')).not.toContainText('same days');
       await page.locator('.exp-bar.is-on').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-      await page.getByRole('button', { name: new RegExp(`^${monthName(thisMonth)}:`) }).click();
+      if (shift(thisMonth, -1).slice(0, 4) === thisMonth.slice(0, 4)) {
+        await page.getByRole('button', { name: new RegExp(`^${monthName(thisMonth)}:`) }).click();
+      } else {
+        // January: last month's page shows last year's bars, so a bar of that
+        // year is tapped, then the arrow crosses into this year (Fix 178).
+        await page.getByRole('button', { name: new RegExp(`^${monthName(shift(thisMonth, -2))}:`) }).click();
+        await expect(month).toHaveText(monthName(shift(thisMonth, -2)));
+        await page.getByRole('button', { name: 'Next month' }).click();
+        await page.getByRole('button', { name: 'Next month' }).click();
+      }
       await expect(month).toHaveText(monthName(thisMonth));
       if (aheadMonth !== thisMonth) {
         await page.getByRole('button', { name: 'Next month' }).click();

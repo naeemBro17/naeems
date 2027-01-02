@@ -379,7 +379,8 @@ for (const [utc, expected] of [
     await page.clock.setFixedTime(new Date(utc));
     await useSessionInPage(page, admin);
     await page.goto('/admin');
-    await expect(page.getByRole('heading', { level: 1 }).first()).toHaveText(new RegExp(`^${expected}, `), { timeout: 15_000 });
+    // Fix 166 Part C: the owner's greeting is the first line of the new Home.
+    await expect(page.locator('.n66-hi__name')).toHaveText(new RegExp(`^${expected}, `), { timeout: 15_000 });
   });
 }
 

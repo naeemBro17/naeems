@@ -413,19 +413,20 @@ for (const theme of ['light', 'dark'] as const) {
   for (const width of [WIDTH, 1440]) {
     test(`admin home at ${width} px (${theme}): greeting (no clock since Batch 75 Part 2), Shopping list tile`, async ({ page }) => {
       await openAdmin(page, theme, width, '/admin');
-      await expect(page.locator('.adm-page-header__title')).toHaveText(/^Good (morning|afternoon|evening), /, { timeout: 30_000 });
+      // Fix 166 Part C: the owner's greeting is the first line of the new Home (OwnerDashboard).
+      await expect(page.locator('.n66-hi__name')).toHaveText(/^Good (morning|afternoon|evening), /, { timeout: 30_000 });
       // Batch 75 Part 2: the glass clock is no longer on the hero card.
       await expect(page.getByTestId('admin-clock')).toHaveCount(0);
       // Batch 75 Part 1: the owner's Shopping list is the "To buy" tile in Today's work.
       await expect(page.getByTestId('home-shopping')).toContainText('3');
       await expect(page.getByTestId('home-shopping')).toContainText('To buy');
       if (width > 1000) {
-        const hero = await page.getByTestId('admin-hero').boundingBox();
-        const greet = await page.locator('.adm-hero__greeting').boundingBox();
+        const hero = await page.getByTestId('dashboard').boundingBox();
+        const greet = await page.locator('.n66-hi__name').boundingBox();
         expect(greet && hero && greet.x - hero.x < 80, 'greeting at the left of the card').toBe(true);
         expect(hero?.width ?? 0).toBeGreaterThan(900);
       } else {
-        await expect(page.locator('.adm-hero__greeting')).toBeVisible();
+        await expect(page.locator('.n66-hi__name')).toBeVisible();
         await noSidewaysScroll(page);
       }
       await page.screenshot({ path: `${SHOTS}/${theme}-13-admin-home-${width}.png` });

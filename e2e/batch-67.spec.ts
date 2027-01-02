@@ -389,6 +389,12 @@ interface Placed {
 async function openSummary(page: Page, lines: Line[], balance = 0): Promise<Placed[]> {
   await page.setViewportSize({ width: WIDTH, height: 844 });
   await signInAsTestCustomer(page);
+  // Fix 175: the test customer has no kept orders, so FIRST-ORDER would sit in
+  // the promo row by itself. These tests type their own code, so the customer
+  // is answered as one who has ordered before (in the browser only).
+  await page.route(/\/rest\/v1\/rpc\/my_first_order_coupon(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: 'null' })
+  );
   await withFakeProducts(page);
   await withShopSettings(page);
   await mockPromo(page);

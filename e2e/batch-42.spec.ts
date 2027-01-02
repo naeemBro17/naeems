@@ -290,7 +290,11 @@ test('Dashboard (phone): Your profit with ▲ %, You took, Left in the business,
   await expect(page.getByTestId('dash-balance-ok').first()).toHaveText('All figures match');
   // Needs attention: the new lines (each taps to its screen).
   await expect(page.getByText('products expiring before they sell')).toBeVisible();
-  await expect(page.getByText('sold without stock (still open)')).toBeVisible();
+  // Fix 166 Part C: for the owner "sold without stock" (1 here) is the tile in
+  // Today's work, so Needs attention leaves that row out.
+  await expect(page.getByTestId('home-shortfalls-count')).toHaveText('1');
+  await expect(page.getByTestId('home-shortfalls-tile')).toContainText('Sold without stock');
+  await expect(page.getByText('sold without stock (still open)')).toHaveCount(0);
   await expect(page.getByText('customers owing for over 30 days (৳4,600)')).toBeVisible();
   // Batch 45: weight is no longer part of cost, so Home has no "no weight" alert.
   await expect(page.getByText('products with no weight')).toHaveCount(0);
@@ -369,7 +373,10 @@ test('Reports menu: 10 reports and the monthly routine; Profit & loss with month
   await expect(page.getByTestId('pnl-table')).toContainText('Left in the business');
   await expect(page.locator('.adm-btn--primary:visible')).toHaveCount(1);
   await shot(page, '04-report-pnl-month-phone.png');
-  await page.getByRole('button', { name: 'This year', exact: true }).click();
+  // Fix 178: in January "This year" is one month, which rightly has no month
+  // columns, so All time (which crosses months) is used then.
+  const january = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(5, 7) === '01';
+  await page.getByRole('button', { name: january ? 'All time' : 'This year', exact: true }).click();
   await expect(page.getByTestId('pnl-table')).toContainText('Sep 2026 (locked)');
   await expect(page.getByTestId('report-locked')).toContainText('Locked: Sep 2026');
   await shot(page, '05-report-pnl-year-phone.png');
@@ -380,11 +387,16 @@ test('Reports menu: 10 reports and the monthly routine; Profit & loss with month
 test('Excel: Profit & loss downloads with real numbers and the totals equal the screen', async ({ page }) => {
   test.setTimeout(90_000);
   await mockReports(page);
-  await adminAt(page, '/admin?tab=reports&r=pnl&rp=year');
+  // Fix 178: in January this year is one month (no month columns), so two
+  // whole months are asked for instead.
+  const january = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(5, 7) === '01';
+  await adminAt(page, january ? '/admin?tab=reports&r=pnl&rp=custom&rf=2026-09-01&rt=2026-10-31' : '/admin?tab=reports&r=pnl&rp=year');
   await expect(page.getByTestId('pnl-table')).toBeVisible({ timeout: 20_000 });
   const screenNet = (await page.getByTestId('pnl-table').locator('tr', { hasText: 'Net profit' }).locator('td').last().innerText()).trim();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('report-excel').click()]);
-  expect(download.suggestedFilename()).toMatch(/^naeem-profit-loss-\d{4}-01-01-to-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  expect(download.suggestedFilename()).toMatch(
+    january ? /^naeem-profit-loss-2026-09-01-to-2026-10-31\.xlsx$/ : /^naeem-profit-loss-\d{4}-01-01-to-\d{4}-\d{2}-\d{2}\.xlsx$/
+  );
   const path = await download.path();
   const sheets = (await readXlsxFile(path)) as unknown as { sheet: string; data: unknown[][] }[];
   const pnl = sheets.find((s) => s.sheet === 'Profit & loss');

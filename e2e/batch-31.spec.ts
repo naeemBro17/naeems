@@ -123,7 +123,8 @@ test('Part 2: courier history card — numbers and colour, cached on the second 
   await expect(card.getByTestId('fraud-parcels')).toHaveText('50+');
   await expect(card.getByTestId('fraud-success')).toHaveText('92%');
   await expect(card.getByTestId('fraud-returned')).toHaveText('7%');
-  await expect(card.locator('.fraud-card__hint')).toHaveCount(0);
+  // Fix 167 Part C: the order page's card (inCustomer) has the hint as a plain line.
+  await expect(card).not.toContainText('High return risk');
   expect(calls.filter((c) => c.action === 'fraud_check')).toHaveLength(1);
   expect(calls.find((c) => c.action === 'fraud_check')?.phone).toBe('01712345678');
 
@@ -155,12 +156,13 @@ test('Part 2: New order — amber 50–79 %, red < 50 % with the hint, neutral w
   await expect(card).toHaveAttribute('data-tone', 'warn', { timeout: 15_000 });
   await expect(card.getByTestId('fraud-success')).toHaveText('64%');
   await expect(card).toContainText('Reported 1 time by other merchants');
-  await expect(card.locator('.fraud-card__hint')).toHaveCount(0);
+  // Fix 166 Part B: New order shows the compact card (FraudCheckCard compact).
+  await expect(card.locator('.n66-cour__hint')).toHaveCount(0);
 
   await phone.fill('01711000002');
   await expect(card).toHaveAttribute('data-tone', 'risk', { timeout: 15_000 });
   await expect(card.getByTestId('fraud-success')).toHaveText('30%');
-  await expect(card.locator('.fraud-card__hint')).toHaveText('High return risk — consider an advance payment');
+  await expect(card.locator('.n66-cour__hint')).toHaveText('High return risk: consider an advance payment');
 
   await phone.fill('8801711000003');
   await expect(card).toHaveAttribute('data-tone', 'none', { timeout: 15_000 });

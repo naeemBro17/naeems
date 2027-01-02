@@ -261,7 +261,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('inv-item')).toHaveCount(3);
     await expect(page.getByTestId('inv-import-problems')).toContainText('Not matched');
     await expect(page.getByTestId('inv-import-problems')).toContainText('Anua Azelaic Acid');
-    await expect(page.getByPlaceholder('Pick or type a supplier')).toHaveValue('YesStyle Bangladesh');
+    // Fix 166 Part A: the supplier box (placeholder now 'Pick or type').
+    await expect(page.getByTestId('inv-supplier')).toHaveValue('YesStyle Bangladesh');
     await expect(page.getByLabel('Lot date').first()).toHaveValue('2026-12-21');
     await expect(page.getByLabel('Notes')).toHaveValue('Invoice quo-467-261221 (YesStyle Bangladesh)');
     await expect(page.getByTestId('inv-pdf-note')).toHaveCount(0);
@@ -291,7 +292,7 @@ test('New lot → Import from PDF: a remembered line starts picked; Cancel chang
   await page.getByTestId('lpm-cancel').click();
   await expect(page.getByTestId('lpm-sheet')).toBeHidden();
   await expect(page.getByTestId('inv-item')).toHaveCount(0);
-  await expect(page.getByPlaceholder('Pick or type a supplier')).toHaveValue('');
+  await expect(page.getByTestId('inv-supplier')).toHaveValue('');
   expect(saved).toEqual([]);
 });
 

@@ -206,20 +206,25 @@ function pnlMonth(month: number, sales: number, expenses: number, yourProfit: nu
   return { ...PROFIT, month: `${YEAR}-${String(month).padStart(2, '0')}-01`, sales, expenses, your_profit: yourProfit, gross_profit: sales / 2, expenses_by_category: [], locked: true };
 }
 
-const MONTHS = [
-  pnlMonth(1, 50900, 1510, 14463),
-  pnlMonth(2, 30365, 400, 10863),
-  pnlMonth(3, 32690, 1736, 9863),
-  pnlMonth(4, 30143, 5295, 3558),
-  pnlMonth(5, 71000, 18180, 14203),
-  pnlMonth(6, 47133, 24801, -3818),
-  pnlMonth(7, 39240, 6902, 10277),
-  pnlMonth(8, 45655, 9960, 14447),
-  pnlMonth(9, 42725, 7853, 12961),
-  pnlMonth(10, 46268, 9575, 13597),
-  pnlMonth(11, 47423, 11816, 12483),
-  pnlMonth(12, 8579, 1450, 2837),
-].filter((m) => m.month.slice(0, 7) <= TODAY.slice(0, 7));
+// The months before this one, then this month (the Sales card's ৳8,579).
+// Fix 178: this month is always the last one, so the test works in January too.
+const EARLIER: [number, number, number][] = [
+  [50900, 1510, 14463],
+  [30365, 400, 10863],
+  [32690, 1736, 9863],
+  [30143, 5295, 3558],
+  [71000, 18180, 14203],
+  [47133, 24801, -3818],
+  [39240, 6902, 10277],
+  [45655, 9960, 14447],
+  [42725, 7853, 12961],
+  [46268, 9575, 13597],
+  [47423, 11816, 12483],
+];
+const THIS_MONTH = Number(TODAY.slice(5, 7));
+const MONTHS = Array.from({ length: THIS_MONTH }, (_, i) =>
+  i + 1 === THIS_MONTH ? pnlMonth(i + 1, 8579, 1450, 2837) : pnlMonth(i + 1, ...EARLIER[i])
+);
 
 const PROFIT_LOSS = {
   from: `${YEAR}-01-01`,

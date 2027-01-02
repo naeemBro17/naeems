@@ -382,7 +382,8 @@ test('Under the Total: Paid now, Courier collects (COD), Due after delivery, the
   // Below the Total, not inside PaymentSection.
   await expect(page.getByTestId('payment-section').getByTestId('payment-summary')).toHaveCount(0);
   for (const mode of ['cod', 'pay_later'] as const) {
-    if (mode === 'pay_later') await page.getByRole('radio', { name: 'Customer pays later' }).click();
+    // Fix 166 Part B: the choice reads 'Pay later' now.
+    if (mode === 'pay_later') await page.getByRole('radio', { name: 'Pay later', exact: true }).click();
     const plan = planPayment({ total, paidNowInput: '300', mode, formatMoney: formatTaka });
     await expect(summary.getByTestId('summary-paid-now')).toHaveText(formatTaka(plan.paidNow));
     await expect(summary.getByTestId('summary-courier')).toHaveText(formatTaka(plan.courierCollects));
@@ -417,8 +418,10 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByTestId('smart-paste-open').click();
       await page.getByTestId('smart-paste').screenshot({ path: name('02-smart-paste-open') });
       await page.reload();
-      await expect(page.getByTestId('smart-paste')).toHaveAttribute('data-state', 'collapsed', { timeout: 30_000 });
-      await page.getByTestId('smart-paste').screenshot({ path: name('02-smart-paste-collapsed') });
+      // Fix 166 Part B: closed, smart paste is only its button (NewOrderForm smart-paste-open).
+      await expect(page.getByTestId('smart-paste-open')).toHaveAttribute('aria-expanded', 'false', { timeout: 30_000 });
+      await expect(page.getByTestId('smart-paste')).toHaveCount(0);
+      await page.getByTestId('smart-paste-open').screenshot({ path: name('02-smart-paste-collapsed') });
 
       await page.locator('#manual-order-customer').fill('01');
       await expect(page.getByTestId('customer-result')).toHaveCount(2);

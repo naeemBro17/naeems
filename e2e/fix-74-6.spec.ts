@@ -252,11 +252,11 @@ async function orangeThings(page: Page, selector: string): Promise<number> {
 
 test('Home: the search box sits under the greeting card and finds all four groups', async ({ page }) => {
   await openAdmin(page, '/admin', 1280);
-  await expect(page.getByTestId('admin-hero')).toBeVisible({ timeout: 20_000 });
-  // Batch 75 Part 1: on the owner's Home the search is the first thing of
-  // the dashboard, which comes directly after the greeting card.
-  const next = await page.evaluate(() => document.querySelector('[data-testid="admin-hero"]')?.nextElementSibling?.getAttribute('data-testid'));
-  expect(next).toBe('dashboard');
+  // Fix 166 Part C: the greeting (.n66-hi) opens the dashboard's first row
+  // and the search box comes directly after it.
+  await expect(page.locator('.n66-hi__name')).toBeVisible({ timeout: 20_000 });
+  const next = await page.evaluate(() => document.querySelector('[data-testid="dashboard"] .n66-hi')?.nextElementSibling?.querySelector('[data-testid="universal-search"]') instanceof HTMLElement);
+  expect(next).toBe(true);
   const first = await page.evaluate(() => document.querySelector('[data-testid="dashboard"] [data-testid="universal-search"]') !== null && document.querySelector('[data-testid="dashboard"]')?.firstElementChild?.contains(document.querySelector('[data-testid="universal-search"]')) === true);
   expect(first).toBe(true);
   // The same search box as the other admin lists.

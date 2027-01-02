@@ -634,12 +634,18 @@ type Row = Record<string, unknown> & { id: string; name: string; slug: string };
 async function routineFallbackOff(page: Page): Promise<void> {
   await page.route(/\/rest\/v1\/app_settings\?/, async (route: Route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    const res = await route.fetch();
-    const rows = ((await res.json()) as { key: string; value: string }[]).filter(
-      (r) => r.key !== 'routine_fallback' && r.key !== 'routine_rules'
-    );
-    rows.push({ key: 'routine_fallback', value: '0' }, { key: 'routine_rules', value: '[]' });
-    await route.fulfill({ response: res, json: rows });
+    // Fix 178: a read still on its way when the test ends must not fail it
+    // ("route.fetch: Test ended"), as in shopReadCache.
+    try {
+      const res = await route.fetch();
+      const rows = ((await res.json()) as { key: string; value: string }[]).filter(
+        (r) => r.key !== 'routine_fallback' && r.key !== 'routine_rules'
+      );
+      rows.push({ key: 'routine_fallback', value: '0' }, { key: 'routine_rules', value: '[]' });
+      await route.fulfill({ response: res, json: rows });
+    } catch {
+      await route.abort('failed').catch(() => undefined);
+    }
   });
 }
 
@@ -713,11 +719,23 @@ test.describe('Part 4 — You may also like', () => {
       await page.goto('/product/aveeno-baby-daily-moisture-lightly-scented-wash-shampoo-236ml');
       const row = page.getByTestId('related-products');
       await expect(row).toBeVisible();
+      // Fix 178: the page may still grow above the row (late parts), moving it;
+      // wait until the row stands still, then place it, then read where we are
+      // right before the tap (the position Back must give back).
+      let lastTop = Number.NaN;
+      await expect
+        .poll(async () => {
+          const top = await row.evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
+          const still = top === lastTop;
+          lastTop = top;
+          return still;
+        }, { intervals: [300] })
+        .toBe(true);
       await scrollElementTo(row, 200);
-      const y = await page.evaluate(() => window.scrollY);
       const firstUrl = page.url();
       const target = row.locator('.product-card').first();
       const targetName = (await target.locator('.product-card__name').textContent())?.trim() ?? '';
+      const y = await page.evaluate(() => window.scrollY);
       await target.locator('.product-card__image-wrap').click();
       await expect(page).not.toHaveURL(firstUrl);
       await expect(page.locator('.product-detail__name')).toHaveText(targetName);

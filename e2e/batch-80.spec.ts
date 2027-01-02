@@ -235,10 +235,11 @@ test('campaign page at 360 px: bundle cards above the grid, the Bundles chip, th
   const grid = await page.locator('.cmp-page__grid .product-grid').boundingBox();
   const box = await hair.boundingBox();
   if (!grid || !box) throw new Error('no grid or card');
-  // Fix 85: the Bundle deals section has 16 px each side, so the card is
-  // the grid's width less 32 px, centred under it.
-  expect(Math.abs(box.width - (grid.width - 32)), 'the card is as wide as its section').toBeLessThanOrEqual(1);
-  expect(Math.abs(box.x - (grid.x + 16))).toBeLessThanOrEqual(1);
+  // Fix 85: the Bundle deals section has 16 px each side. Fix 172: the
+  // product cards got the same 16 px side margin, so the card lines up
+  // exactly with the product grid.
+  expect(Math.abs(box.width - grid.width), 'the card is as wide as its section').toBeLessThanOrEqual(1);
+  expect(Math.abs(box.x - grid.x)).toBeLessThanOrEqual(1);
   const line = await hair.locator('.cmpb__line').boundingBox();
   const was = await hair.locator('.cmpb__was').boundingBox();
   const save = await hair.locator('.cmpb__save').boundingBox();
