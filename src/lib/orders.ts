@@ -987,11 +987,13 @@ export async function fetchOrderNumberFormat(): Promise<OrderNumberFormat | null
   return { prefix: row.prefix, nextNumber: Number(row.next_number), suffix: row.suffix };
 }
 
-export async function saveOrderNumberFormat(format: OrderNumberFormat): Promise<{ error: string | null }> {
+/** Only the next number can be changed (Fix 180): the letters and the year
+ *  are made by the database, and Steadfast's payouts are matched by them. */
+export async function saveNextOrderNumber(nextNumber: number): Promise<{ error: string | null }> {
   const { error } = await supabase.rpc('admin_set_order_number_format', {
-    p_prefix: format.prefix,
-    p_next_number: format.nextNumber,
-    p_suffix: format.suffix,
+    p_prefix: '',
+    p_next_number: nextNumber,
+    p_suffix: '',
   });
   return { error: error?.message ?? null };
 }

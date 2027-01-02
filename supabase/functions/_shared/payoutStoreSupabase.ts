@@ -81,9 +81,9 @@ export function supabasePayoutStore(db: SupabaseClient): PayoutStore {
           .select('payout_id')
           .in('payout_id', ids)
           .eq('match_status', 'to_check')
-          // Parcels booked directly on Steadfast (not an NM- invoice)
+          // Parcels booked directly on Steadfast (not an NM- or NM27- invoice)
           // will never match — they don't make the payout read again.
-          .or('match_reason.neq.order_not_found,invoice.ilike.NM-*');
+          .or('match_reason.neq.order_not_found,invoice.ilike.NM-*,invoice.ilike.NM__-*');
         if (openErr) fail('Reading payout items', openErr.message);
         for (const r of (open ?? []) as { payout_id: string }[]) toCheck.add(r.payout_id);
         // Batch 53: a payout last split by an older copy of this code (no

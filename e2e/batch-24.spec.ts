@@ -41,7 +41,6 @@ let customer: TestSession;
 let moderatorId = '';
 let product: { id: string; name: string };
 const createdOrderIds: string[] = [];
-let originalFormat: { prefix: string; next_number: number; suffix: string } | null = null;
 let originalTexts: { key: string; value: string }[] = [];
 
 async function freshAdmin(): Promise<TestSession> {
@@ -108,11 +107,6 @@ test.beforeAll(async () => {
 
   await deleteTestRole();
 
-  const format = await rpc<{ prefix: string; next_number: number; suffix: string }[]>(
-    admin.accessToken,
-    'admin_order_number_info'
-  );
-  originalFormat = format.data?.[0] ?? null;
   const texts = await select<{ key: string; value: string }[]>(
     null,
     'app_settings?select=key,value&key=in.(text_checkout_signin_title,text_checkout_signin_message)'
@@ -131,14 +125,6 @@ test.afterAll(async () => {
     await callFunction(admin.accessToken, 'admin-team', { action: 'delete', userId: moderatorId });
   }
   await deleteTestRole();
-  if (originalFormat) {
-    const now = await rpc<{ next_number: number }[]>(admin.accessToken, 'admin_order_number_info');
-    await rpc(admin.accessToken, 'admin_set_order_number_format', {
-      p_prefix: originalFormat.prefix,
-      p_next_number: now.data?.[0]?.next_number ?? originalFormat.next_number,
-      p_suffix: originalFormat.suffix,
-    });
-  }
   const restore = ['text_checkout_signin_title', 'text_checkout_signin_message'].map((key) => ({
     key,
     value: originalTexts.find((t) => t.key === key)?.value ?? '',
@@ -277,44 +263,33 @@ test('Activity Log shows who did what, by username', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`lperson=${MOD_USERNAME.replace('.', '\\.')}`));
 });
 
-test('Order number preview, and the next order uses it', async ({ page }) => {
+test('Order numbers: the year, the next number, and a test order never uses one', async ({ page }) => {
   test.setTimeout(60_000);
   await useSessionInPage(page, admin);
   await page.goto('/admin?tab=settings&sset=order-number');
   const preview = page.getByTestId('order-number-preview');
-  await expect(preview).toContainText('Next order will be:', { timeout: 15_000 });
-  const before = await rpc<{ prefix: string; next_number: number; suffix: string }[]>(admin.accessToken, 'admin_order_number_info');
-  const format = before.data![0];
-  await expect(preview).toContainText(`${format.prefix}${format.next_number}${format.suffix}`);
+  await expect(preview).toContainText(/Next order will be: NM\d{2}-\d{5,}/, { timeout: 15_000 });
+  const info = () => rpc<{ prefix: string; next_number: number; suffix: string }[]>(admin.accessToken, 'admin_order_number_info');
+  const format = (await info()).data![0];
+  expect(format.prefix).toMatch(/^NM\d{2}-$/);
 
-  const panel = page.locator('.admin-panel', { hasText: 'Orders: order number' });
-  // The next number can never go down.
+  // Nothing is saved here: this is the live shop's own numbering. The
+  // next number can never go down.
+  const panel = page.locator('.admin-panel', { hasText: 'Order numbers' });
   await page.getByLabel('Next number').fill(String(format.next_number - 1));
   await panel.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(/can only go up/).first()).toBeVisible();
   const down = await rpc(admin.accessToken, 'admin_set_order_number_format', {
-    p_prefix: format.prefix,
+    p_prefix: '',
     p_next_number: format.next_number - 1,
-    p_suffix: format.suffix,
+    p_suffix: '',
   });
   expect(down.error).toContain('can only go up');
 
-  await page.getByLabel('Next number').fill(String(format.next_number));
-  await page.getByLabel('Suffix').fill('-T');
-  const expected = `${format.prefix}${format.next_number}-T`;
-  await expect(preview).toContainText(`Next order will be: ${expected}`);
-  await panel.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Order number format saved')).toBeVisible({ timeout: 15_000 });
-
+  // A test order (its customer's name starts with "E2E") gets a number of
+  // the old kind, so real orders follow each other without gaps.
   const order = await newOrder();
-  expect(order.orderNumber).toBe(expected);
-
-  const restore = await rpc(admin.accessToken, 'admin_set_order_number_format', {
-    p_prefix: format.prefix,
-    p_next_number: format.next_number + 1,
-    p_suffix: format.suffix,
-  });
-  expect(restore.ok, restore.error ?? '').toBe(true);
+  expect(order.orderNumber).toMatch(/^NM-\d+$/);
 });
 
 test('Deleting an order: the typed number, the message, the Activity Log', async ({ page }) => {

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useUrlParam } from '../../hooks/useUrlParams';
 import {
-  ACTIVITY_PAGE_SIZE,
   ACTIVITY_TYPES,
   fetchActivityLog,
   fetchActivityPeople,
@@ -45,7 +44,7 @@ export function ActivityLogTab() {
 
   const [people, setPeople] = useState<string[]>([]);
   const [rows, setRows] = useState<ActivityLogEntry[]>([]);
-  const [total, setTotal] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(search);
@@ -70,7 +69,7 @@ export function ActivityLogTab() {
     void fetchActivityLog({ person, type, from, to, search, page }).then((result) => {
       if (!active) return;
       setRows(result.rows);
-      setTotal(result.total);
+      setHasMore(result.hasMore);
       setError(result.error);
       setIsLoading(false);
     });
@@ -79,7 +78,6 @@ export function ActivityLogTab() {
     };
   }, [person, type, from, to, search, page]);
 
-  const pageCount = Math.max(1, Math.ceil(total / ACTIVITY_PAGE_SIZE));
   const setFilter = (setter: (value: string) => void) => (value: string) => {
     setter(value);
     setPageParam('1');
@@ -156,7 +154,7 @@ export function ActivityLogTab() {
         <div className="full-screen-center" style={{ minHeight: 120 }}>
           <span className="spinner spinner--large" aria-hidden="true" />
         </div>
-      ) : rows.length === 0 ? (
+      ) : error ? null : rows.length === 0 ? (
         <p className="admin-panel__description">Nothing recorded for these filters.</p>
       ) : (
         <ul className="admin-list activity-list">
@@ -177,7 +175,7 @@ export function ActivityLogTab() {
         </ul>
       )}
 
-      {pageCount > 1 && (
+      {(page > 1 || hasMore) && (
         <nav className="activity-pager" aria-label="Pages">
           <button
             type="button"
@@ -187,13 +185,11 @@ export function ActivityLogTab() {
           >
             Newer
           </button>
-          <span>
-            Page {page} of {pageCount}
-          </span>
+          <span>Page {page}</span>
           <button
             type="button"
             className="button button--secondary button--small"
-            disabled={page >= pageCount}
+            disabled={isLoading || !hasMore}
             onClick={() => setPageParam(String(page + 1))}
           >
             Older
