@@ -7,35 +7,29 @@ import { PasswordField } from './PasswordField';
 import {
   fetchOrderNumberFormat,
   previewOrderNumber,
-  saveOrderNumberFormat,
+  saveNextOrderNumber,
   type OrderNumberFormat,
 } from '../../lib/orders';
 import { EDITABLE_TEXT_GROUPS, siteText, type EditableTextKey } from '../../lib/editableTexts';
 import { formatCountdown, SAFETY_LOCK_MINUTES, useSafetyLock } from '../../contexts/SafetyLockContext';
 
 /**
- * Admin → Settings → Orders (Batch 24 Part 3): order number prefix, next
- * number and suffix. The number itself is made in the database
- * (next_order_number()), so two orders at the same moment can never get
- * the same one, and the next number can only go up.
+ * Admin → Settings → Orders: order numbers (Batch 24, by year since Fix 180).
+ * The number is made in the database (next_order_number()): NM, the year,
+ * then a number that starts at 10001 every 1 January. Two orders at the
+ * same moment can never get the same one, and it can only go up.
  */
 export function OrderNumberPanel() {
   const { showToast } = useToast();
   const [saved, setSaved] = useState<OrderNumberFormat | null>(null);
-  const [prefix, setPrefix] = useState('');
   const [nextNumber, setNextNumber] = useState('');
-  const [suffix, setSuffix] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const load = async () => {
     const format = await fetchOrderNumberFormat();
     setSaved(format);
-    if (format) {
-      setPrefix(format.prefix);
-      setNextNumber(String(format.nextNumber));
-      setSuffix(format.suffix);
-    }
+    if (format) setNextNumber(String(format.nextNumber));
   };
 
   useEffect(() => {
@@ -43,11 +37,6 @@ export function OrderNumberPanel() {
   }, []);
 
   const parsedNext = Number.parseInt(nextNumber, 10);
-  const preview = previewOrderNumber({
-    prefix,
-    nextNumber: Number.isFinite(parsedNext) ? parsedNext : (saved?.nextNumber ?? 0),
-    suffix,
-  });
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -58,76 +47,51 @@ export function OrderNumberPanel() {
       return;
     }
     setIsSaving(true);
-    const result = await saveOrderNumberFormat({ prefix: prefix.trim(), nextNumber: parsedNext, suffix: suffix.trim() });
+    const result = await saveNextOrderNumber(parsedNext);
     setIsSaving(false);
     if (result.error) {
       setError(result.error);
       return;
     }
-    showToast('Order number format saved');
+    showToast('Next order number saved');
     await load();
   };
 
   return (
     <div className="admin-panel">
-      <h3 className="admin-panel__title">Orders: order number</h3>
+      <h3 className="admin-panel__title">Order numbers</h3>
       <p className="admin-panel__description">
-        How new order numbers look. Existing orders keep their numbers. The next number can only go up, so a
-        number is never used twice.
+        NM, the year, then the number. Every 1 January it starts again at 10001 with the new year. Older orders
+        keep their numbers.
       </p>
       {!saved ? (
         <p className="admin-panel__description">Loading…</p>
       ) : (
         <form onSubmit={handleSave} className="form" noValidate>
-          <div className="form-row order-number-form">
-            <div className="form-field">
-              <label className="form-label" htmlFor="settings-order-prefix">
-                Prefix
-              </label>
-              <input
-                id="settings-order-prefix"
-                className="form-input"
-                value={prefix}
-                maxLength={12}
-                onChange={(e) => setPrefix(e.target.value.replace(/\s/g, ''))}
-              />
-            </div>
-            <div className="form-field">
-              <label className="form-label" htmlFor="settings-order-next">
-                Next number
-              </label>
-              <input
-                id="settings-order-next"
-                className="form-input"
-                type="number"
-                inputMode="numeric"
-                min={saved.nextNumber}
-                value={nextNumber}
-                onChange={(e) => setNextNumber(e.target.value)}
-              />
-            </div>
-            <div className="form-field">
-              <label className="form-label" htmlFor="settings-order-suffix">
-                Suffix
-              </label>
-              <input
-                id="settings-order-suffix"
-                className="form-input"
-                value={suffix}
-                maxLength={12}
-                onChange={(e) => setSuffix(e.target.value.replace(/\s/g, ''))}
-              />
-            </div>
+          <div className="form-field">
+            <label className="form-label" htmlFor="settings-order-next">
+              Next number
+            </label>
+            <input
+              id="settings-order-next"
+              className="form-input"
+              type="number"
+              inputMode="numeric"
+              min={saved.nextNumber}
+              value={nextNumber}
+              onChange={(e) => setNextNumber(e.target.value)}
+            />
           </div>
           <p className="order-number-preview" data-testid="order-number-preview">
-            Next order will be: <strong>{preview}</strong>
+            Next order will be:{' '}
+            <strong>{previewOrderNumber({ ...saved, nextNumber: Number.isFinite(parsedNext) ? parsedNext : saved.nextNumber })}</strong>
           </p>
           {error && (
             <p className="form-error" role="alert">
               {error}
             </p>
           )}
-          <button type="submit" className="button button--primary" disabled={isSaving}>
+          <button type="submit" className="button button--primary" disabled={isSaving || parsedNext === saved.nextNumber}>
             {isSaving ? <span className="spinner" aria-hidden="true" /> : 'Save'}
           </button>
         </form>

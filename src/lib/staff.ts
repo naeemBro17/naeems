@@ -241,12 +241,13 @@ export function dhakaDayStartIso(date: string): string {
 
 export async function fetchActivityLog(
   filters: ActivityFilters
-): Promise<{ rows: ActivityLogEntry[]; total: number; error: string | null }> {
+): Promise<{ rows: ActivityLogEntry[]; hasMore: boolean; error: string | null }> {
+  // Fix 180: no exact count. Counting every entry (over 42,000) took longer
+  // than the database allows, so the page never opened. One row more than
+  // a page is read instead: it says whether there are older ones.
   let query = supabase
     .from('activity_log')
-    .select('id, created_at, actor_username, action, entity_type, entity_id, entity_label, summary, details', {
-      count: 'exact',
-    })
+    .select('id, created_at, actor_username, action, entity_type, entity_id, entity_label, summary, details')
     .order('created_at', { ascending: false })
     .order('id', { ascending: false });
 
@@ -264,11 +265,12 @@ export async function fetchActivityLog(
   }
 
   const start = (filters.page - 1) * ACTIVITY_PAGE_SIZE;
-  const { data, error, count } = await query.range(start, start + ACTIVITY_PAGE_SIZE - 1);
+  const { data, error } = await query.range(start, start + ACTIVITY_PAGE_SIZE);
   if (error) {
-    return { rows: [], total: 0, error: 'Could not load the activity log.' };
+    return { rows: [], hasMore: false, error: 'Could not load the activity log.' };
   }
-  return { rows: (data ?? []) as ActivityLogEntry[], total: count ?? 0, error: null };
+  const rows = (data ?? []) as ActivityLogEntry[];
+  return { rows: rows.slice(0, ACTIVITY_PAGE_SIZE), hasMore: rows.length > ACTIVITY_PAGE_SIZE, error: null };
 }
 
 export async function fetchActivityPeople(): Promise<string[]> {

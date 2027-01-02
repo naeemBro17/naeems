@@ -852,7 +852,7 @@ export function SettingsTab() {
   // (?sset=...). Every panel is the same one as before, only moved. The
   // banner, expert page and texts moved to Store design → Banner & Texts.
   const pages: SubPage[] = [
-    { id: 'order-number', group: 'ORDERS', label: 'Order number format', icon: 'receipt', render: () => <OrderNumberPanel /> },
+    { id: 'order-number', group: 'ORDERS', label: 'Order numbers', icon: 'receipt', render: () => <OrderNumberPanel /> },
     {
       id: 'payment',
       group: 'ORDERS',

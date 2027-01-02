@@ -335,9 +335,10 @@ export function returnPaidPaisa(order: OrderForMatch): number | null {
   return paid > 0 ? paid : null;
 }
 
-/** Our order numbers ("NM-1979", migration-021); the site books every
- *  parcel with one as its invoice. */
-export const SITE_ORDER_NUMBER = /^NM-\d+$/i;
+/** Our order numbers: "NM-1979" (until Fix 180) and "NM27-10001" (the year,
+ *  then the number, migration-109). The site books every parcel with one as
+ *  its invoice. */
+export const SITE_ORDER_NUMBER = /^NM(?:\d{2})?-\d+$/i;
 
 /** "Order not found" for a parcel whose invoice is not one of our order
  *  numbers (none, "N/A", or Steadfast's own code): it was booked directly

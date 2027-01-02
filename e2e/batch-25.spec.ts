@@ -44,7 +44,7 @@ const ADMIN_PAGES: { name: string; query: string }[] = [
   { name: 'Team', query: '?tab=team&tview=roles' },
   { name: 'Activity Log', query: '?tab=activity' },
   { name: 'Settings', query: '?tab=settings' },
-  { name: 'Order number format', query: '?tab=settings&sset=order-number' },
+  { name: 'Order numbers', query: '?tab=settings&sset=order-number' },
   { name: 'Delivery fees and bKash', query: '?tab=settings&sset=payment' },
   { name: 'Low-stock alert', query: '?tab=settings&sset=low-stock' },
   { name: 'Checkout WhatsApp number', query: '?tab=settings&sset=whatsapp' },

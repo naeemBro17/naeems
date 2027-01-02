@@ -15,9 +15,10 @@ import { fetchInvoicePrintedAt, recordInvoicePrints } from '../../lib/invoice/in
 import { formatDhakaDateTime } from '../../lib/orderTracking';
 import { AdminIcon } from './ui/AdminIcon';
 
-/** "NM-2851" → "2851": what the admin types to confirm a careful action. */
+/** "NM-2851" → "2851", "NM27-10001" → "10001": what the admin types to
+ *  confirm a careful action (the last number, without the year). */
 export function orderDigits(orderNumber: string): string {
-  return orderNumber.replace(/\D/g, '');
+  return orderNumber.match(/\d+(?=\D*$)/)?.[0] ?? '';
 }
 
 function Svg({ children }: { children: ReactNode }) {
