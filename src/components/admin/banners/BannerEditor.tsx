@@ -62,7 +62,8 @@ function photosFor(slide: BannerSlide, shop: BannerShop): Photo[] {
   return [];
 }
 
-function ProductPick({ shop, value, onPick }: { shop: BannerShop; value: string; onPick: (p: ProductListItem) => void }) {
+/** Fix 181: also used by Notifications → New message. */
+export function ProductPick({ shop, value, onPick }: { shop: BannerShop; value: string; onPick: (p: ProductListItem) => void }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(value === '');
   const chosen = shop.products.find((p) => p.id === value);

@@ -4,6 +4,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useProducts } from '../../contexts/ProductContext';
 import { useWishlist } from '../../contexts/WishlistContext';
 import { usePush } from '../../hooks/usePush';
+import { useSunscreenReminder } from '../../hooks/useSunscreenReminder';
+import { dailyWords } from '../../lib/pushOwn';
 import { BellIcon } from '../push/pushIcons';
 import { useToast } from '../../hooks/useToast';
 import { Modal } from '../shared/Modal';
@@ -58,6 +60,7 @@ export function AccountHome({
   const { showToast } = useToast();
   const navigate = useNavigate();
   const push = usePush();
+  const sun = useSunscreenReminder();
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -225,6 +228,30 @@ export function AccountHome({
         {wallet}
 
         <div className="b68-card b68-list" data-testid="account-list">
+          {/* Fix 181: on top, because the video shows it there. */}
+          {sun && (
+            <div className="b68-li n181-sun" data-testid="account-sunscreen">
+              <span className="b68-ic">
+                <SunIcon />
+              </span>
+              <span>
+                <b>Sunscreen reminder</b>
+                <small>{dailyWords(sun.reminder.minute)}</small>
+              </span>
+              <button
+                type="button"
+                className={`n174-switch${sun.reminder.on ? ' is-on' : ''}`}
+                role="switch"
+                aria-checked={sun.reminder.on}
+                aria-label="Sunscreen reminder"
+                onClick={() => (push.status === 'unsupported' || push.status === 'blocked' ? navigate('/notifications') : void sun.toggle())}
+                disabled={sun.busy || push.status === 'unknown'}
+                data-testid="account-sunscreen-switch"
+              >
+                <i />
+              </button>
+            </div>
+          )}
           {/* Batch 72: only once migration-064 has added the skin fields. */}
           {isCustomer && 'skin_type' in profile && (
             <Link to="/my-skin" className="b68-li" data-testid="account-my-skin">

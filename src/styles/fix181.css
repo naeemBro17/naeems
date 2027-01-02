@@ -1,0 +1,45 @@
+/* Fix 181: Naeem's own messages and the sunscreen reminder. Built on Fix
+   174's rows and switches. One orange per screen: New message, Send, Save. */
+.n181-phone { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-surface); }
+.n181-phone img { flex: none; width: 40px; height: 40px; border-radius: 50%; }
+.n181-phone > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.n181-phone small { display: flex; justify-content: space-between; font-size: 12px; color: var(--color-text-secondary); }
+.n181-phone b { display: block; margin: 2px 0 1px; font-size: 15px; font-weight: 700; line-height: 1.35; color: var(--color-text-primary); }
+.n181-phone p { margin: 0; font-size: 14px; line-height: 1.4; color: var(--color-text-secondary); }
+
+.n181 .form-input,
+.n181-sheet .form-input { width: 100%; box-sizing: border-box; font-size: 16px; min-height: 48px; }
+.n181 .form-textarea,
+.n181-sheet .form-textarea { min-height: 76px; resize: none; }
+.n181__label { display: flex; justify-content: space-between; margin: 16px 4px 7px; font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.n181__label span { font-size: 12.5px; font-weight: 500; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.n181__sub { margin-top: 9px; }
+.n181__gap { margin-top: 14px; }
+.n181__who { margin: 16px 4px 0; font-size: 13.5px; line-height: 1.5; color: var(--color-text-secondary); }
+.n181__who b { color: var(--color-text-primary); }
+.n181 .n181__time { flex: none; width: 124px; }
+.n181-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.n181-two > * { min-width: 0; }
+.n181__end { margin: 16px 0 24px; }
+.n181__end .n174-adm__test { margin: 0; min-height: 50px; }
+.n181__end .button--primary,
+.n181-new { width: 100%; min-height: 50px; border-radius: 999px; font-size: 15px; font-weight: 700; }
+.n181-new { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 4px; }
+
+.n181-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: var(--color-bg-secondary); }
+.n181-seg button { min-height: 42px; border: 0; border-radius: 999px; background: none; color: var(--color-text-secondary); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.n181-seg .is-on { background: var(--color-surface); color: var(--color-text-primary); }
+
+.n181-row { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.n181-row > svg { flex: none; color: var(--color-text-secondary); }
+.n181-row em { flex: none; padding: 3px 9px; border-radius: 999px; background: var(--color-bg-secondary); color: var(--color-text-secondary); font-size: 12px; font-style: normal; font-weight: 600; }
+.n181-row--add > svg { color: var(--color-text-primary); }
+.n181-ic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: var(--color-bg-secondary); color: var(--color-text-primary); }
+.n181-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.n181-link > div { flex: 1; min-width: 0; }
+
+/* Account: the row is not a link, only its switch works. */
+.b68-li.n181-sun { cursor: default; }
+.b68-li.n181-sun .b68-ic svg { width: 21px; height: 21px; }
+/* "My skin" was underlined like a text link; the rows beside it are not. */
+a.b68-li { text-decoration: none; }
